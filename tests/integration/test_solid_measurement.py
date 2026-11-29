@@ -297,7 +297,7 @@ def test_worker_fault_never_registers_staged_asset(saved, monkeypatch):
     count = _assets(app)
 
     def forged(data, work, _checkpoint, **limits):
-        assert limits == {'timeout': 25, 'max_memory': 768 * 1024**2}
+        assert limits == {'timeout': 25, 'max_memory': 1536 * 1024**2}
         base, cmd = data['scene'], data['command']
         bound = solid_measurement.binding(base, cmd)
         out = work / 'out'
