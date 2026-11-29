@@ -13,13 +13,7 @@
 
 ## Hard "never do" rules
 
-1. **Follow plan §0 and §23.4 without exception:**
-   - Never mutate or overwrite immutable original uploads.
-   - Never add an AI edit path that bypasses the shared revisioned operation API and undo history.
-   - Never treat exit-0 or a visual preview as a valid slice without artifact/hash verification.
-   - Never auto-retry an ambiguous physical print start or paid remote creation; reconcile state instead.
-   - Never log, persist in SQLite, or export secrets, access codes, API keys, or raw private payloads.
-   - Never represent simulator, mock, or Windows-dev checks as real Mac mini, physical P2S, GUI parity, or live-provider proof.
+1. **Follow all rules in [`docs/vocs-3d-studio-implementation-plan.md`](../../docs/vocs-3d-studio-implementation-plan.md) §0 (Non-negotiable principles) and §23.4 (Release evidence) without exception** — read the source sections directly rather than relying on a summary.
 2. **Never push directly to `main` or auto-merge into `main`.** `develop` is the integration branch; `main` is reserved for human-approved releases only.
 3. **Never trigger real hardware, live paid APIs, or unverified slicer capabilities** during tests or development runs, and never edit [`profiles/slicer-capabilities.json`](../../profiles/slicer-capabilities.json) or advertise new slicer presets/overrides without matching native receipts per ADR-004.
 4. **No speculative offline printability checks.** Do not add new mesh/printability advisory passes or micro-checks without an explicit user-approved spec/grill (`vgrill` → `vspec`).
