@@ -151,6 +151,8 @@ test('§17.1: ambiguous proxy reply stays read-only across navigation and fresh 
   expect(committed).toMatch(/^[a-f0-9]{32}$/);
   expect(exactReads).toBe(2); // Before the POST and after the non-Studio 408.
   await navigate(page, 'Library');
+  // Let the Library route render and close the phone drawer before reopening it.
+  await expect(page.getByRole('heading', { name: 'Model library', exact: true })).toBeVisible();
   await navigate(page, 'History');
   await expect(check).toBeEnabled();
   await expect(retry).toHaveCount(0);
