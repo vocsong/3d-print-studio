@@ -2,7 +2,7 @@
 
 ## Canonical rules files (Standards reviewer reads these)
 
-- [`docs/vocs-3d-studio-implementation-plan.md`](../../docs/vocs-3d-studio-implementation-plan.md) — especially **§0 (Non-negotiable principles)** and **§23.4 (Release evidence)**.
+- [`docs/vocs-3d-studio-implementation-plan.md`](../../docs/vocs-3d-studio-implementation-plan.md) — especially **§0 (Read this first)** and **§23.4 (Release evidence)**.
 - [`docs/adr/architecture-decisions.md`](../../docs/adr/architecture-decisions.md) — ADR-001 through ADR-010 (especially ADR-004 pinned verified slicer recipes).
 - [`README.md`](../../README.md) and [`.github/workflows/check.yml`](../../.github/workflows/check.yml) — build, lint, contract-sync, and test invariants.
 - Domain boundaries & compatibility contracts: [`docs/compatibility/geometry.md`](../../docs/compatibility/geometry.md), [`docs/compatibility/slicer.md`](../../docs/compatibility/slicer.md), [`docs/compatibility/printer.md`](../../docs/compatibility/printer.md), [`docs/compatibility/providers.md`](../../docs/compatibility/providers.md), and [`docs/progress.md`](../../docs/progress.md).
@@ -13,7 +13,7 @@
 
 ## Hard "never do" rules
 
-1. **Follow all rules in [`docs/vocs-3d-studio-implementation-plan.md`](../../docs/vocs-3d-studio-implementation-plan.md) §0 (Non-negotiable principles) and §23.4 (Release evidence) without exception** — read the source sections directly rather than relying on a summary.
+1. **Follow all rules in [`docs/vocs-3d-studio-implementation-plan.md`](../../docs/vocs-3d-studio-implementation-plan.md) §0 (Read this first — implementation rules that take precedence over convenience) and §23.4 (Release evidence) without exception** — read the source sections directly rather than relying on a summary.
 2. **Never push directly to `main` or auto-merge into `main`.** `develop` is the integration branch; `main` is reserved for human-approved releases only.
 3. **Never trigger real hardware, live paid APIs, or unverified slicer capabilities** during tests or development runs, and never edit [`profiles/slicer-capabilities.json`](../../profiles/slicer-capabilities.json) or advertise new slicer presets/overrides without matching native receipts per ADR-004.
 4. **No speculative offline printability checks.** Do not add new mesh/printability advisory passes or micro-checks without an explicit user-approved spec/grill (`vgrill` → `vspec`).
