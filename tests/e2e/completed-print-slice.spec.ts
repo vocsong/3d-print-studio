@@ -136,12 +136,14 @@ test('C07: Local print history links only eligible rows and reloads the exact sa
   await page.goBack();
 
   reads.set(receiptPath(original), reviewOnly(json(original)));
-  reads.set(previewPath(original.slice), bytes(saved.body));
+  const previewBody = Buffer.from(saved.body);
+  expect(sha256(previewBody)).toBe(original.slice.provenance.previewSha256);
+  reads.set(previewPath(original.slice), route => route.fulfill({ contentType: 'application/json', body: previewBody }));
   const open = async (navigate: () => Promise<unknown>) => {
     const [detail, preview] = await Promise.all([api.read(receiptPath(original)), api.read(previewPath(original.slice)), navigate()]);
     expect(detail.request().method()).toBe('GET');
     expect(detail.status()).toBe(200);
-    expect(sha256(await preview.body())).toBe(original.slice.provenance.previewSha256);
+    expect(preview.status()).toBe(200);
     await expect(page).toHaveURL(studio.origin + bookmark(original));
     await expectPreview(page, original.slice, 'Outer wall');
   };
@@ -220,10 +222,11 @@ test('C07: direct printed-slice review ignores a late receipt and rejects mismat
     expect(changed).toHaveLength(saved.body.length); // the shape is unchanged; only the digest differs
     reads.set(receiptPath(corrupt), json(corrupt));
     const path = previewPath(corrupt.slice);
-    reads.set(path, bytes(changed));
+    const previewBody = Buffer.from(changed);
+    expect(sha256(previewBody)).not.toBe(corrupt.slice.provenance.previewSha256);
+    reads.set(path, route => route.fulfill({ contentType: 'application/json', body: previewBody }));
     const [response] = await Promise.all([api.read(path), switchTo(corrupt)]);
     expect(response.status()).toBe(200);
-    expect(sha256(await response.body())).not.toBe(corrupt.slice.provenance.previewSha256);
     await expect(alert).toContainText('The saved toolpath preview does not match this slice.');
     await expectWithheld();
   });

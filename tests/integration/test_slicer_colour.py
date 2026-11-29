@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from runpy import run_path
 from xml.etree import ElementTree as ET
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 import pytest
 
@@ -38,6 +38,20 @@ def test_colour_fixture_matches_control_geometry_and_reviewed_bytes(probe):
         settings = json.loads(candidate.read(bambu.SETTINGS_PATH))
         assert settings == {"version": probe["VERSION"], "filament_colour": ["#0080C0", "#FF0000"],
                             "filament_type": ["PLA", "PLA"], "filament_settings_id": [probe["FILAMENT_PRESET"]] * 2}
+
+
+def test_colour_fixtures_are_os_independent_zip_bytes(probe, monkeypatch):
+    class PosixZipInfo(ZipInfo):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.create_system = 3
+
+    monkeypatch.setitem(probe["control_fixture"].__globals__, "ZipInfo", PosixZipInfo)
+    control, colour = probe["control_fixture"](), probe["colour_fixture"]()
+    assert sha256(control).hexdigest() == "243260eac6435539027ce717dd2f89fb477160dfc924c39ef08dbe87e1c1d418"
+    assert sha256(colour).hexdigest() == "e757bf7070db7adca61845011d5a57b0565e068a26bfc5ea57f3c5a97f819120"
+    for payload in (control, colour):
+        assert all(info.create_system == 0 for info in ZipFile(BytesIO(payload)).infolist())
 
 
 def test_geometry_only_adapter_rejects_candidate(tmp_path, probe):
