@@ -2,7 +2,7 @@
 
 ## Canonical rules files (Standards reviewer reads these)
 
-- [`docs/vocs-3d-studio-implementation-plan.md`](../../docs/vocs-3d-studio-implementation-plan.md) — especially **§0 (non-negotiable principles)** and **§23.4 (honest capability gates)**.
+- [`docs/vocs-3d-studio-implementation-plan.md`](../../docs/vocs-3d-studio-implementation-plan.md) — especially **§0 (Non-negotiable principles)** and **§23.4 (Release evidence)**.
 - [`docs/adr/architecture-decisions.md`](../../docs/adr/architecture-decisions.md) — ADR-001 through ADR-010 (especially ADR-004 pinned verified slicer recipes).
 - [`README.md`](../../README.md) and [`.github/workflows/check.yml`](../../.github/workflows/check.yml) — build, lint, contract-sync, and test invariants.
 - Domain boundaries & compatibility contracts: [`docs/compatibility/geometry.md`](../../docs/compatibility/geometry.md), [`docs/compatibility/slicer.md`](../../docs/compatibility/slicer.md), [`docs/compatibility/printer.md`](../../docs/compatibility/printer.md), [`docs/compatibility/providers.md`](../../docs/compatibility/providers.md), and [`docs/progress.md`](../../docs/progress.md).
