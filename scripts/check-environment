@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Non-invasive R0 inventory. Never connects to a printer or provider."""
+
+import argparse
+import importlib.metadata
+import json
+import os
+import platform
+import plistlib
+import shutil
+import sqlite3
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root))
+
+
+def version_command(args):
+    try:
+        return subprocess.run(args, check=True, capture_output=True, text=True, timeout=6).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def installed(name):
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def application_inventory():
+    if sys.platform == 'darwin':
+        results = {}
+        for name, bundle in [('bambu', 'BambuStudio.app'), ('orca', 'OrcaSlicer.app')]:
+            plist = Path('/Applications') / bundle / 'Contents' / 'Info.plist'
+            try:
+                if plist.stat().st_size > 1024 * 1024:
+                    raise ValueError('Oversized Info.plist')
+                with plist.open('rb') as stream:
+                    metadata = plistlib.load(stream)
+                exe = metadata.get('CFBundleExecutable')
+                results[name] = {'bundleFound': True, 'bundleVersion': metadata.get('CFBundleShortVersionString'),
+                                 'build': metadata.get('CFBundleVersion'), 'executablePresent': isinstance(exe, str) and Path(exe).name == exe and (plist.parent / 'MacOS' / exe).is_file()}
+            except (OSError, ValueError, plistlib.InvalidFileException):
+                results[name] = {'bundleFound': plist.is_file(), 'executablePresent': None}
+        return results
+    if sys.platform == 'win32':
+        prefix = Path(os.environ.get('ProgramFiles', 'C:/Program Files'))
+        return {name: {'executablePresent': (prefix / folder / binary).is_file() or shutil.which(binary) is not None}
+                for name, folder, binary in [('bambu', 'Bambu Studio', 'bambu-studio.exe'), ('orca', 'OrcaSlicer', 'orca-slicer.exe')]}
+    return {name: {'executablePresent': shutil.which(binary) is not None} for name, binary in [('bambu', 'bambu-studio'), ('orca', 'orca-slicer')]}
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--json', action='store_true')
+    cli.add_argument('--output', type=Path, help='Write the inventory to this new path')
+    args = cli.parse_args()
+    try:
+        import psutil
+        ram, cpus = psutil.virtual_memory().total, psutil.cpu_count()
+    except ImportError:
+        ram, cpus = None, None
+    try:
+        from services.api.adapters.slicers import capabilities
+        sl = capabilities({})
+    except ImportError:
+        sl = {'engines': [], 'reason': 'Install the locked application dependencies first.'}
+    result = {
+        'schemaVersion': 1, 'checkedAt': datetime.now(timezone.utc).isoformat(),
+        'operatingSystem': platform.system(), 'systemBuild': platform.version(), 'architecture': platform.machine(),
+        'macOSVersion': platform.mac_ver()[0] or None, 'installedApplications': application_inventory(),
+        'gitRevision': version_command(['git', '-C', str(root), 'rev-parse', '--verify', 'HEAD']) if shutil.which('git') else None,
+        'macModel': version_command(['/usr/sbin/sysctl', '-n', 'hw.model']) if sys.platform == 'darwin' else None,
+        'memoryBytes': ram, 'logicalCPUs': cpus, 'diskFreeBytes': shutil.disk_usage(root).free,
+        'runtime': {'python': platform.python_version(), 'sqlite': sqlite3.sqlite_version, 'node': version_command(['node', '--version'])},
+        'packages': {name: installed(name) for name in ('fastapi', 'cadquery', 'cadquery-ocp', 'trimesh', 'manifold3d', 'paho-mqtt')},
+        'scope': 'Host inspection; no service account, live device, engine execution or credentialed provider check.',
+        'slicers': sl,
+    }
+    if args.output:
+        with args.output.open('x', encoding='utf-8') as out:
+            out.write(json.dumps(result, indent=2) + '\n')
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"{result['operatingSystem']} {result['architecture']} · Python {result['runtime']['python']} · SQLite {result['runtime']['sqlite']}")
+        print(f"RAM: {ram / 1024**3:.1f} GiB" if ram else 'RAM unavailable (install psutil)')
+        print(f"Free: {result['diskFreeBytes'] / 1024**3:.1f} GiB · Node: {result['runtime']['node'] or 'missing'}")
+        for e in sl.get('engines', []):
+            print(f"{e['id']}: {e['activeVariant'] if e['available'] else 'no verified binary/profile for this host'}")
+        print(result['scope'])
+
+
+if __name__ == '__main__':
+    main()

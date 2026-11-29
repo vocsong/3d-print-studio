@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Synthetic, pinned Bambu colour probe. Optional reference inspection never runs an engine."""
+
+import argparse
+from collections import Counter
+from hashlib import md5, sha256
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+import sys
+from tempfile import TemporaryDirectory, gettempdir
+from uuid import NAMESPACE_URL, uuid5
+from xml.etree import ElementTree as ET
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.slicer_reference import CORNER_TOLERANCE_MM, check_placed_cuboids  # noqa: E402
+from services.api.adapters.slicers import SliceError, bambu, catalog, windows  # noqa: E402
+from services.api.adapters.slicers.package import (  # noqa: E402
+    CORE, CT, FORMAT_ERRORS, MODEL, MODEL_REL, MODEL_TYPE, PROD, REL, RELS_TYPE, ROOT_RELS, TYPES, ZIP_BYTES, Package,
+    meshes, need,
+)
+from services.api.adapters.slicers.presets import PROFILE_LIMIT, bounded_read, json_bytes, load_json  # noqa: E402
+
+VERSION = "02.09.01.70"
+VARIANT = "bambu-win-x64-02.09.01.70"
+PLA = "bambu-p2s-04-pla-standard"
+FILAMENT_PRESET = "Bambu PLA Basic @BBL P2S"
+COLOURS = ["#0080C0", "#FF0000"]
+BOXES = {"probe-left": ((95, 108, 0), (105, 118, 1)), "probe-right": ((154, 139, 0), (166, 147, 1.4))}
+CORNERS = ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))
+FACES = ((0, 2, 1), (0, 3, 2), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5),
+         (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7), (4, 5, 6), (4, 6, 7))
+MODEL_SETTINGS = "Metadata/model_settings.config"
+COMPONENT_RELS = "3D/_rels/3dmodel.model.rels"
+IDENTITY = "1 0 0 0 1 0 0 0 1"
+ASSIGNMENTS = {"probe-left": 1, "probe-right": 2}
+
+
+def _uid(label):
+    return str(uuid5(NAMESPACE_URL, f"urn:vocs:slicer-colour:{label}"))
+
+
+def _model():
+    return ET.Element("model", xmlns=CORE[1:-1], unit="millimeter", **{
+        "xmlns:p": PROD[1:-1], "requiredextensions": "p",
+    })
+
+
+def _metadata(node, **fields):
+    for key, value in fields.items():
+        ET.SubElement(node, "metadata", key=key, value=str(value))
+
+
+def _rels(targets):
+    node = ET.Element("Relationships", xmlns=REL[1:-1])
+    for i, target in enumerate(targets, 1):
+        ET.SubElement(node, "Relationship", Id=f"rel-{i}", Target=f"/{target}", Type=MODEL_REL)
+    return node
+
+
+def _mesh(obj, lo, hi):
+    mesh = ET.SubElement(obj, "mesh")
+    vertices, triangles = ET.SubElement(mesh, "vertices"), ET.SubElement(mesh, "triangles")
+    for corner in CORNERS:
+        xyz = {axis: str(c * (b - a)) for axis, c, a, b in zip("xyz", corner, lo, hi, strict=True)}
+        ET.SubElement(vertices, "vertex", xyz)
+    for a, b, c in FACES:
+        ET.SubElement(triangles, "triangle", v1=str(a), v2=str(b), v3=str(c))
+
+
+def _archive(root, *, extras=None, project=None):
+    ct = ET.Element("Types", xmlns=TYPES[1:-1])
+    for ext, mime in (("rels", RELS_TYPE), ("model", MODEL_TYPE)):
+        ET.SubElement(ct, "Default", Extension=ext, ContentType=mime)
+    buffer = BytesIO()
+    with ZipFile(buffer, "w", ZIP_STORED) as z:
+        for name, node in {CT: ct, ROOT_RELS: _rels([MODEL]), MODEL: root, **(extras or {})}.items():
+            z.writestr(ZipInfo(name), ET.tostring(node, encoding="utf-8", xml_declaration=True))
+        if project is not None:
+            z.writestr(ZipInfo(bambu.SETTINGS_PATH), json_bytes(project))
+    return buffer.getvalue()
+
+
+def control_fixture():
+    root = ET.Element("model", xmlns=CORE[1:-1], unit="millimeter")
+    resources, build = ET.SubElement(root, "resources"), ET.SubElement(root, "build")
+    for i, (name, (lo, hi)) in enumerate(BOXES.items(), 3):
+        _mesh(ET.SubElement(resources, "object", id=str(i), type="model", name=name), lo, hi)
+        ET.SubElement(build, "item", objectid=str(i), printable="1",
+                      transform=IDENTITY + " " + " ".join(map(str, lo)))
+    return _archive(root)
+
+
+def colour_fixture():
+    """The exact tested data-only candidate, not a general vendor project writer."""
+    root, cfg = _model(), ET.Element("config")
+    ET.SubElement(root, "metadata", name="Application").text = f"BambuStudio-{VERSION}"
+    ET.SubElement(root, "metadata", name="BambuStudio:3mfVersion").text = "1"
+    resources = ET.SubElement(root, "resources")
+    build = ET.SubElement(root, "build", {"p:UUID": _uid("build")})
+    plate = ET.Element("plate")
+    _metadata(plate, plater_id=1, filament_maps="1 1")  # two logical slots, one nozzle
+    components = {}
+    for i, (name, slot) in enumerate(ASSIGNMENTS.items(), 3):
+        lo, hi = BOXES[name]
+        component = f"3D/Objects/object_{i}.model"
+        obj = ET.SubElement(resources, "object", id=str(i), type="model", **{"p:UUID": _uid(name)})
+        ET.SubElement(ET.SubElement(obj, "components"), "component", objectid="1", **{
+            "p:UUID": _uid(name + ":component"), "p:path": "/" + component, "transform": IDENTITY + " 0 0 0",
+        })
+        ET.SubElement(build, "item", objectid=str(i), printable="1", **{
+            "p:UUID": _uid(name + ":item"), "transform": IDENTITY + " " + " ".join(map(str, lo)),
+        })
+        obj_settings = ET.SubElement(cfg, "object", id=str(i))
+        _metadata(obj_settings, name=name, extruder=slot)
+        part = ET.SubElement(obj_settings, "part", id="1", subtype="normal_part")
+        _metadata(part, name=name)
+        _metadata(ET.SubElement(plate, "model_instance"), object_id=i, instance_id=0, identify_id=100 + i)
+        leaf = _model()
+        obj = ET.SubElement(ET.SubElement(leaf, "resources"), "object", id="1", type="model", **{
+            "p:UUID": _uid(name + ":mesh"),
+        })
+        _mesh(obj, lo, hi)
+        ET.SubElement(leaf, "build")
+        components[component] = leaf
+    cfg.append(plate)
+    project = {"version": VERSION, "filament_colour": COLOURS, "filament_type": ["PLA", "PLA"],
+               "filament_settings_id": [FILAMENT_PRESET, FILAMENT_PRESET]}
+    return _archive(root, extras={COMPONENT_RELS: _rels(components), MODEL_SETTINGS: cfg, **components}, project=project)
+
+
+def _tool_commands(gcode):
+    # Observations, not a multi-tool parser. T commands alone cannot prove model deposition.
+    sections = {"EXECUTABLE_BLOCK_START": "startup", "MACHINE_START_GCODE_END": "layers",
+                "MACHINE_END_GCODE_START": "shutdown", "EXECUTABLE_BLOCK_END": "after"}
+    section, tools = "before", Counter()
+    for line in BytesIO(gcode):
+        cmd, _, comment = line.decode("utf-8").partition(";")
+        cmd = cmd.strip()
+        if not cmd:
+            section = sections.get(comment.strip(), section)
+        elif re.fullmatch(r"T[0-9]{1,5}", cmd):
+            tools[f"{section}:{cmd}"] += 1
+    return dict(tools)
+
+
+def _model_observations(pkg, cfg):
+    # Associate the declared slot with that build item's mesh via resource ID, not ZIP/XML order.
+    rows = cfg.findall("object")
+    by_id = {row.get("id"): bambu._fields(row) for row in rows}
+    build = pkg.xml(MODEL).find(CORE + "build")
+    need(len(by_id) == len(rows) == len(build) and set(by_id) == {r.get("objectid") for r in build},
+         "Ambiguous archive object association")
+    objects = []
+    for item, geom in zip(build, meshes(pkg, input_only=False), strict=True):
+        info = by_id[item.get("objectid")]
+        objects.append({"name": info.get("name"), "declaredSlot": info.get("extruder"),
+                        "boundsMm": [geom.low, geom.high], "faces": geom.faces})
+    return objects
+
+
+def inspect_reference(path, expected_sha256):
+    """Precheck one clean two-box save. Never extracts, emits settings or stages input."""
+    source = bounded_read(path, ZIP_BYTES)
+    actual_sha256 = sha256(source).hexdigest()
+    if actual_sha256 != expected_sha256:
+        raise SliceError("reference_hash_mismatch", "The archive does not match its recorded SHA-256.")
+    with Package(source) as pkg:
+        # A save can contain thumbnails and configuration. Inspect only the expected metadata and geometry.
+        allowed_ext = {".model", ".rels", ".config", ".json", ".png", ".jpg", ".jpeg"}
+        need(all(name in {CT, ROOT_RELS} or Path(name).suffix.lower() in allowed_ext for name in pkg.names),
+             "Unexpected reference member type")
+        need(not any(re.search(r"(?:^|[/.])(?:b?gcode|gco)(?:[/.]|$)", name, re.I) for name in pkg.names),
+             "Reference includes toolpath files")
+        types = pkg.xml(CT, 32 * 1024)
+        need(types.tag == TYPES + "Types" and not types.attrib, "Invalid reference content types")
+        # In v02.09.01.70 the stock G-code MIME default is present even when no G-code is saved.
+        known_types = {"rels": RELS_TYPE, "model": MODEL_TYPE, "png": "image/png", "gcode": "text/x.gcode"}
+        declared = set()
+        for entry in types:
+            ext = entry.get("Extension")
+            need(entry.tag == TYPES + "Default" and not len(entry) and set(entry.attrib) == {"Extension", "ContentType"}
+                 and ext not in declared and ext in known_types and entry.get("ContentType") == known_types[ext],
+                 "Unsupported reference content type")
+            declared.add(ext)
+        need({"model", "rels"} <= declared, "Missing model or relationships content type")
+        for name in pkg.names:
+            if name.lower().endswith(".rels"):
+                links = pkg.check_relationships(name)
+                if name == ROOT_RELS:
+                    need([target for kind, target in links if kind == MODEL_REL] == [MODEL], "Wrong model root")
+        need(ROOT_RELS in pkg.names and pkg.zip.testzip() is None, "Missing relationships or archive CRC mismatch")
+        raw_settings = pkg.read(bambu.SETTINGS_PATH, PROFILE_LIMIT)
+        settings = load_json(raw_settings)
+        expected = {"name": "project_settings", "from": "project", "version": VERSION,
+                    "printer_settings_id": "Bambu Lab P2S 0.4 nozzle", "printer_model": "Bambu Lab P2S",
+                    "print_settings_id": "0.20mm Standard @BBL P2S", "curr_bed_type": "Textured PEI Plate",
+                    "nozzle_diameter": ["0.4"], "default_nozzle_volume_type": ["Standard"],
+                    "filament_settings_id": [FILAMENT_PRESET] * 2, "filament_ids": ["GFA00"] * 2,
+                    "filament_colour": COLOURS, "filament_type": ["PLA"] * 2, "filament_map": ["1"] * 2,
+                    "filament_diameter_map": ["0.4"] * 2, "filament_volume_map": ["0"] * 2}
+        if not isinstance(settings, dict) or any(settings.get(key) != value for key, value in expected.items()):
+            raise SliceError("reference_profile_mismatch", "The project lacks the pinned two-slot profile fields.")
+        need(all(isinstance(v, str) or (isinstance(v, list) and all(isinstance(x, str) for x in v))
+                 for v in settings.values()), "Unexpected settings encoding")
+        variants, rows = settings.get("filament_extruder_variant"), settings.get("filament_self_index")
+        need(isinstance(variants, list) and 2 <= len(variants) <= 32 and not len(variants) % 2, "Missing filament variants")
+        half = len(variants) // 2
+        need(variants[:half] == variants[half:] and rows == ["1"] * half + ["2"] * half,
+             "Unexpected ordering or variants for the two PLA slots")
+
+        cfg = pkg.xml(MODEL_SETTINGS, PROFILE_LIMIT)
+        plates = cfg.findall("plate")
+        need(cfg.tag == "config" and len(plates) == 1, "Expected a single saved plate")
+        plate = bambu._fields(plates[0])
+        need(plate.get("plater_id") == "1" and (plate.get("filament_maps") or "").split() == ["1", "1"]
+             and not plate.get("gcode_file"), "Wrong plate or nozzle map")
+        instances = [bambu._fields(entry) for entry in plates[0].findall("model_instance")]
+        object_ids = {row.get("id") for row in cfg.findall("object")}
+        need(len(instances) == 2 and {i.get("object_id") for i in instances} == object_ids and len(object_ids) == 2
+             and all(i.get("instance_id") == "0" and i.get("identify_id", "").isdigit() for i in instances)
+             and len({i["identify_id"] for i in instances}) == 2, "Wrong saved plate instances")
+        for obj in cfg.findall("object"):
+            parts = obj.findall("part")
+            slot = bambu._fields(obj).get("extruder")
+            need(len(parts) == 1 and parts[0].get("subtype") == "normal_part"
+                 and bambu._fields(parts[0]).get("extruder", slot) == slot, "Unsupported part or override")
+        objects = _model_observations(pkg, cfg)
+        need({obj["name"] for obj in objects} == set(BOXES), "Wrong reference objects")
+        for obj in objects:
+            name = obj["name"]
+            need(obj["faces"] == 12 and obj["declaredSlot"] == str(ASSIGNMENTS[name])
+                 and all(abs(a - b) <= CORNER_TOLERANCE_MM for observed, intended in zip(obj["boundsMm"], BOXES[name], strict=True)
+                         for a, b in zip(observed, intended, strict=True)), "Wrong object bounds or material slot")
+        check_placed_cuboids(pkg, (BOXES[obj['name']] for obj in objects))
+        return {"status": "reference_shape_observed", "version": VERSION, "sha256": actual_sha256,
+                "settingsSha256": sha256(raw_settings).hexdigest(), "objects": objects,
+                "geometryCheck": {"placedCuboidSurfaces": len(objects), "cornerToleranceMm": CORNER_TOLERANCE_MM},
+                "variantRowsPerSlot": half, "manualReviewRequired": True}
+
+
+def _observe(pkg):
+    pkg.check_root()
+    need(pkg.zip.testzip() is None, "Archive CRC mismatch")
+    gcode = pkg.read(bambu.INTERNAL_PATH)
+    need(pkg.read(bambu.INTERNAL_PATH + ".md5", 64).decode("ascii").lower() ==
+         md5(gcode, usedforsecurity=False).hexdigest(), "G-code checksum mismatch")
+    project = load_json(pkg.read(bambu.SETTINGS_PATH, PROFILE_LIMIT))
+    objects = _model_observations(pkg, pkg.xml(MODEL_SETTINGS, PROFILE_LIMIT))
+    plate = load_json(pkg.read("Metadata/plate_1.json", PROFILE_LIMIT))
+    return {"settings": {k: project.get(k) for k in ("printer_settings_id", "print_settings_id", "curr_bed_type",
+                                                    "filament_colour", "filament_type", "filament_settings_id",
+                                                    "enable_support")},
+            "plateToolIndexes": plate.get("filament_ids"), "objects": objects, "toolCommands": _tool_commands(gcode)}
+
+
+def _colour_evidence(stage, result):
+    report_path, output_path = stage / "result.json", stage / "output.gcode.3mf"
+    evidence = {"status": "colour_unproven", "expectedObjectSlots": ASSIGNMENTS,
+                "exitCode": result["exitCode"], "exitHex": f"0x{result['exitCode']:08X}",
+                "visibleWindow": result["visibleWindow"], "resultPresent": report_path.exists(),
+                "archivePresent": output_path.exists()}
+    try:
+        report = load_json(bounded_read(report_path, PROFILE_LIMIT)) if evidence["resultPresent"] else None
+        diag, _ = bambu.diagnostics(result, report)
+        evidence["diagnostics"] = diag
+        if evidence["archivePresent"]:
+            with Package(bambu.read_output(stage)) as pkg:
+                evidence["observationsOnly"] = _observe(pkg)
+    except (SliceError, *FORMAT_ERRORS) as exc:
+        evidence["rejection"] = getattr(exc, "code", "invalid_evidence")
+    return evidence
+
+
+def probe(*, control=False):
+    record, = [x for x in catalog.records() if x.get("variant") == VARIANT]
+    need((record.get("version"), record.get("recipe"), record.get("runner")) ==
+         (VERSION, bambu.PROTOCOL, "windows-appcontainer-v1"), "Unexpected pin or native runner")
+    exe = catalog.verify({}, record)
+    profile = catalog.profile(exe, record, PLA)
+    need(profile.info["presets"]["filament"] == FILAMENT_PRESET, "Unexpected PLA preset")
+    base = windows.scratch_base(catalog.local_windows_path(Path(gettempdir())))
+    data = control_fixture() if control else colour_fixture()
+    fingerprint = {"version": VERSION, "inputSha256": sha256(data).hexdigest(), "profileHash": profile.info["profileHash"]}
+    with TemporaryDirectory(prefix=windows.STAGE_PREFIX, dir=base) as folder:
+        stage = Path(folder)
+        (stage / "input.3mf").write_bytes(data)
+        if control:
+            with Package(data) as pkg:
+                pkg.check_root(input_only=True)
+                geometry = meshes(pkg, input_only=True)
+            diagnostic, plate = bambu.invoke(exe, stage, profile)
+            artifact = bambu.read_output(stage)
+            preview, summary, proof = bambu.validate_artifact(artifact, plate, profile, geometry, VERSION)
+            with Package(artifact) as pkg:
+                settings = load_json(pkg.read(bambu.SETTINGS_PATH, PROFILE_LIMIT))
+                # Show the validated CLI settings shape, not a donor 3MF or a full preset dump.
+                keys = ("filament_self_index", "filament_map", "filament_nozzle_map", "filament_diameter_map",
+                        "filament_prime_volume", "flush_volumes_vector", "flush_volumes_matrix")
+                shape = {k: settings.get(k) for k in keys}
+                return {"status": "control_verified", **fingerprint, "diagnostics": diagnostic,
+                        "layerCount": summary["layerCount"], "depositionMoves": preview["depositionMoveCount"],
+                        "archiveSha256": sha256(artifact).hexdigest(), "settingsSha256": proof["settingsSha256"],
+                        "settingCount": len(settings), "controlSlotFields": shape, **_observe(pkg)}
+        for role, content in profile.effective.items():
+            (stage / f"{role}.json").write_bytes(content)
+        (stage / "filament-2.json").write_bytes(profile.effective["filament"])
+        argv = [str(exe), "--datadir", str(stage / "config"), "--debug", "2", "--load-settings",
+                "machine.json;process.json", "--load-filaments", "filament.json;filament-2.json", "--check-preset",
+                "--arrange", "0", "--orient", "0", "--mstpp", "75", "--mtcpp", "250000", "--outputdir", str(stage),
+                "--slice", "0", "--export-3mf", "output.gcode.3mf", "input.3mf"]
+        return {**fingerprint, **_colour_evidence(stage, windows.run(argv, stage, timeout=95))}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--native", action="store_true", help="Opt in to one sandboxed Bambu CLI run")
+    mode.add_argument("--write-reference-geometry", metavar="NEW.3MF", type=Path,
+                      help="Write the synthetic geometry starter only; do not run an engine")
+    mode.add_argument("--inspect-reference", metavar="SAVE.3MF", type=Path,
+                      help="Precheck a clean unsliced reference as data; never run or stage it")
+    parser.add_argument("--expected-sha256", metavar="SHA256", help="Recorded reference digest; required for inspection")
+    parser.add_argument("--control", action="store_true", help="Run the verified one-filament control with --native")
+    args = parser.parse_args(argv)
+    if args.inspect_reference is not None:
+        if args.control or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expected_sha256 or "") or args.inspect_reference.suffix.lower() != ".3mf":
+            parser.error("Reference inspection takes a .3mf path and its 64-digit SHA-256, without --control.")
+        try:
+            evidence = inspect_reference(args.inspect_reference, args.expected_sha256.lower())
+        except SliceError as exc:
+            print(json.dumps({"status": "reference_refused", "code": exc.code, "reason": str(exc)}))
+            return 1
+        except FORMAT_ERRORS:
+            print(json.dumps({"status": "reference_refused", "code": "reference_shape_mismatch",
+                              "reason": "Expected a bounded, unsliced two-box project with the recorded placements and slot assignments."}))
+            return 1
+        print(json.dumps(evidence, indent=2, allow_nan=False))
+        return 0
+    if args.expected_sha256 is not None:
+        parser.error("--expected-sha256 is only valid with --inspect-reference.")
+    target = args.write_reference_geometry
+    if target is not None:
+        if args.control or target.suffix.lower() != ".3mf":
+            parser.error("Geometry export takes a new .3mf path and cannot be combined with --control.")
+        data = control_fixture()
+        try:
+            with target.open("xb") as stream:
+                stream.write(data)
+        except FileExistsError:
+            print(json.dumps({"status": "not_written", "code": "destination_exists"}))
+            return 1
+        except OSError:
+            print(json.dumps({"status": "not_written", "code": "destination_io"}))
+            return 1
+        print(json.dumps({"status": "reference_geometry_written", "inputSha256": sha256(data).hexdigest()}))
+        return 0
+    try:
+        evidence = probe(control=args.control)
+    except (SliceError, *FORMAT_ERRORS) as exc:
+        print(json.dumps({"status": "unproven", "code": getattr(exc, "code", "probe_invalid"), "reason": str(exc)}))
+        return 1
+    print(json.dumps(evidence, indent=2, allow_nan=False))
+    return 0 if args.control and evidence["status"] == "control_verified" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

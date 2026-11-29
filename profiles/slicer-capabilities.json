@@ -1,0 +1,124 @@
+{
+  "engines": [
+    {
+      "architecture": "AMD64",
+      "executable": "C:\\Program Files\\Bambu Studio\\bambu-studio.exe",
+      "fingerprints": {
+        "BambuStudio.dll": "159143038f5e71f8de0d08e19419b2f4495a8783c82ea4dfcc36f9d77934675d",
+        "bambu-studio.exe": "73e626fc06484a38f2b26a5e4e21a1a7d80ba2969ad3993d497bc7d21b34a129",
+        "resources/profiles/BBL.json": "91a939d799d929d653c0030bc44a6254d2e5ae4eef529f96882c1a3d5d76dbee",
+        "resources/profiles/BBL/cli_config.json": "d02d8ec3dc646eb17f90f9a0e75d54b9dd4b663a6ea56b28106ae487dc32e06c",
+        "resources/profiles/BBL/machine/Bambu Lab P2S.json": "dc0ee652bfb35553768b2a9005e7b4c2e62ffa961411d9829ea2f07d90e536d1"
+      },
+      "id": "bambu",
+      "platform": "win32",
+      "presetFingerprints": {
+        "filament/Bambu PETG HF @BBL P2S 0.4 nozzle.json": "c27f75b08ee389d093ca106edef3de5536782c741bbcebe27f4b8d00a966c99f",
+        "filament/Bambu PETG HF @base.json": "c870db7248866f717d92c4afd3191e8c78cb51147d728631233605e58dcce920",
+        "filament/Bambu PLA Basic @BBL P2S.json": "651cae6cf5b309e23c1b366c3607c9ec3da87aafec789808e28d7b0cf070d774",
+        "filament/Bambu PLA Basic @base.json": "3dba85da42a2489169c2fd6e0f827eb274fd218287c1b5ae9ef8781139da5b8f",
+        "filament/fdm_filament_common.json": "f87115df69f38f5042c79c9dff5efd76da99235987e8ec02ffec070a8e1c3b08",
+        "filament/fdm_filament_pet.json": "a2ee7bac45c0f6b8778a06932d1ec2a00b62a13115bd474b3ee54e8c4d492c94",
+        "filament/fdm_filament_pla.json": "5f71e479f9fccb3c011175c540ccd1ca3c9ecc7f7770644c5f5933eb4dd15269",
+        "filament/fdm_filament_template_direct_dual_e3d.json": "623fba9d74071e87a035ffa6b7b84dd325563941c88302d133b7dbe0322eea20",
+        "machine/Bambu Lab P2S 0.4 nozzle template change_filament_gcode.json": "8d5eb3101deb43ecd4dcd1a1c75aa92f4f6900aaf525f5ccac3ea913a384c0e6",
+        "machine/Bambu Lab P2S 0.4 nozzle template layer_change_gcode.json": "a1d020eac0eb5bf61e9afa648350a7ae718a9750d17f94ec6ae743b068bba82a",
+        "machine/Bambu Lab P2S 0.4 nozzle template machine_end_gcode.json": "bc4acc2bf517e3328cca4c42376c47ca46870810bac3e55d465be814a5d50e45",
+        "machine/Bambu Lab P2S 0.4 nozzle template machine_start_gcode.json": "5f8a7912c3d9ec1f85d78da4954949210589fa5018d6bfbabc41b2a02b9e1b10",
+        "machine/Bambu Lab P2S 0.4 nozzle template time_lapse_gcode.json": "6801ce9dc5c85f03de8baa831c91b2e29fef7c659f7b802f3ea98dd005c511a1",
+        "machine/Bambu Lab P2S 0.4 nozzle template wrapping_detection_gcode.json": "8ce9a14b5f72fdd9fa983d920919d81b6e0be5f8ecad776f1508584dfb40f3b6",
+        "machine/Bambu Lab P2S 0.4 nozzle.json": "793a2ec5b261144e5c5107a50cd39272851029250f0739b313ec28e2c8832dbd",
+        "machine/fdm_bbl_3dp_001_common.json": "fbd643afb4888fcd4b88db84b85f74a3729c15253e8d5f8e56bbb4b2c4eb99b4",
+        "machine/fdm_machine_common.json": "a3e8d37e0ec7b87d5c6c1ff2cede1cbfbb5f301ab549dcec55e92155a5fab06f",
+        "process/0.20mm Standard @BBL P2S.json": "95f166fc5a9804e64bd5cc6cf373eaba3dea1545e1f6558b1015e9861eb3312b",
+        "process/fdm_process_common.json": "b7a53fc8c06634af6af5152f29cdc93178dd679bee0e2ea5271c5fed9494d7aa",
+        "process/fdm_process_single_0.20.json": "dc32f236bb0ae0d19560954a1beb87701dac4db85877f5f7c92b3a67315431c5",
+        "process/fdm_process_single_common.json": "b589e22e3a9f3513dd71d0a1061181c6f24a2e330b73b1cf7f63a292d7d6a37b"
+      },
+      "profiles": [
+        {
+          "bedType": "Textured PEI Plate",
+          "effectiveFingerprints": {
+            "filament": "eac9ca8471a2e280457950548f7fa9f38320b5784f6b3cc03a07924a93984386",
+            "machine": "a4050370ee8ec5b83931f85ac479e82f75fdcafd6ac51d20a402476bdb85ca54",
+            "process": "951073c0146225e9bc3019f3911d436fbe77604d4ee37e888aaffb67e0c5c59b"
+          },
+          "filamentId": "GFA00",
+          "id": "bambu-p2s-04-pla-standard",
+          "label": "P2S 0.4 / PLA / 0.20 Standard / Textured PEI",
+          "layerHeightMm": 0.2,
+          "machine": "Bambu Lab P2S",
+          "material": "PLA",
+          "nozzleMm": 0.4,
+          "presets": {
+            "filament": "Bambu PLA Basic @BBL P2S",
+            "machine": "Bambu Lab P2S 0.4 nozzle",
+            "process": "0.20mm Standard @BBL P2S"
+          }
+        },
+        {
+          "bedType": "Textured PEI Plate",
+          "effectiveFingerprints": {
+            "filament": "ce69767930d17801fd4d56d8991c4d72199b11425fd6fadc1d41e291345208b2",
+            "machine": "a4050370ee8ec5b83931f85ac479e82f75fdcafd6ac51d20a402476bdb85ca54",
+            "process": "951073c0146225e9bc3019f3911d436fbe77604d4ee37e888aaffb67e0c5c59b"
+          },
+          "filamentId": "GFG02",
+          "id": "bambu-p2s-04-petg-standard",
+          "label": "P2S 0.4 / PETG / 0.20 Standard / Textured PEI",
+          "layerHeightMm": 0.2,
+          "machine": "Bambu Lab P2S",
+          "material": "PETG",
+          "nozzleMm": 0.4,
+          "presets": {
+            "filament": "Bambu PETG HF @BBL P2S 0.4 nozzle",
+            "machine": "Bambu Lab P2S 0.4 nozzle",
+            "process": "0.20mm Standard @BBL P2S"
+          }
+        }
+      ],
+      "recipe": "bambu-win-p2s-3mf-v1",
+      "runner": "windows-appcontainer-v1",
+      "variant": "bambu-win-x64-02.09.01.70",
+      "verified": true,
+      "version": "02.09.01.70"
+    },
+    {
+      "id": "bambu",
+      "platform": "darwin",
+      "reason": "Bambu macOS CLI, profile resources and slice archive have not been verified.",
+      "variant": "bambu-macos",
+      "verified": false
+    },
+    {
+      "id": "bambu",
+      "platform": "linux",
+      "reason": "Bambu Linux CLI, profile resources and slice archive have not been verified.",
+      "variant": "bambu-linux",
+      "verified": false
+    },
+    {
+      "id": "orca",
+      "platform": "win32",
+      "reason": "No Orca CLI on PATH was found here; no Windows Orca capability has been verified.",
+      "variant": "orca-windows",
+      "verified": false
+    },
+    {
+      "id": "orca",
+      "platform": "darwin",
+      "reason": "Candidate only; Orca macOS CLI, profile resources and output have not been verified.",
+      "variant": "orca-macos-v2.5.2-candidate",
+      "verified": false,
+      "version": "2.5.2"
+    },
+    {
+      "id": "orca",
+      "platform": "linux",
+      "reason": "Orca Linux CLI, profile resources and slice archive have not been verified.",
+      "variant": "orca-linux",
+      "verified": false
+    }
+  ],
+  "schemaVersion": 1
+}

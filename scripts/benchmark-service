@@ -1,0 +1,453 @@
+#!/usr/bin/env python3
+"""Measure authenticated metadata over loopback HTTP during a real synthetic import.
+
+Run with the repo's already-installed locked Python. Only --output may write
+outside temporary state, and it refuses overwrite. Exit 2 means not enough overlap.
+"""
+
+import argparse
+import hashlib
+import importlib.metadata
+import json
+import logging
+import math
+import os
+import platform
+import runpy
+import socket
+import sqlite3
+import sys
+import tempfile
+import threading
+import time
+import tomllib
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+GENERATOR = ROOT / 'scripts/benchmark-fixtures'
+MANIFEST = ROOT / 'tests/fixtures/benchmarks/fixtures.json'
+LOCK = ROOT / 'uv.lock'
+HOST, API = '127.0.0.1', '/api/v1'
+PRINTER = '/printers/{printer_id}'
+PHASES = ('idle', 'queued', 'running')
+WARMUP, IDLE_SWEEPS = 3, 30
+SWEEP_PAUSE, REQUEST_TIMEOUT, JOB_WAIT = 0.05, 15, 230
+ACTIVE = {'queued', 'running'}
+TERMINAL = {'completed', 'failed', 'cancelled'}
+OWNER = 'benchmark-owner'
+
+
+class BenchmarkError(Exception):
+    pass
+
+
+def require(ok, message):
+    if not ok:
+        raise BenchmarkError(message)
+
+
+def loopback_only(event, args):
+    # Additional guard on Python sockets in the benchmark/service process.
+    # The child receives only the production supervisor's isolated import request.
+    if event in ('socket.bind', 'socket.connect', 'socket.sendto'):
+        address = args[1]
+        require(isinstance(address, tuple) and address[0] == HOST, 'Non-loopback socket blocked.')
+    elif event == 'socket.getaddrinfo':
+        require(args[0] in (HOST, HOST.encode('ascii')), 'Non-numeric-loopback lookup blocked.')
+    elif event in ('socket.gethostbyname', 'socket.gethostbyaddr', 'socket.getnameinfo'):
+        raise BenchmarkError('Name lookup blocked.')
+
+
+@contextmanager
+def service(scratch):
+    import uvicorn
+
+    from services.api.app import create_app
+    from services.api.auth import MemorySecrets
+    from services.api.domain import computation
+    from services.api.settings import Settings
+
+    # The supervisor normally scrubs its environment. Pass only the extra bytecode
+    # flag so it can't create __pycache__ in the checkout or installed environment.
+    with (patch.dict(os.environ, {'PYTHONDONTWRITEBYTECODE': '1'}),
+          patch.object(computation, 'ENV_NAMES', (*computation.ENV_NAMES, 'PYTHONDONTWRITEBYTECODE')),
+          patch.object(tempfile, 'tempdir', str(scratch)), socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener):
+        listener.bind((HOST, 0))
+        port = listener.getsockname()[1]
+        origin = f'http://{HOST}:{port}'
+        settings = Settings(state=scratch / 'state', origin=origin, web=scratch / 'web', simulator=True,
+                            slicers=dict.fromkeys(('bambuExecutable', 'orcaExecutable'), ''))
+        app = create_app(settings, secret_store=MemorySecrets(), start_workers=True)
+        config = uvicorn.Config(app, host=HOST, port=port, workers=1, loop='asyncio', http='h11', ws='none',
+                                lifespan='on', proxy_headers=False, access_log=False, log_config=None,
+                                timeout_keep_alive=8, timeout_graceful_shutdown=12, limit_concurrency=120)
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, kwargs={'sockets': [listener]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.perf_counter() + 15
+            while not server.started and thread.is_alive() and time.perf_counter() < deadline:
+                time.sleep(0.01)
+            require(server.started and thread.is_alive(), 'Could not start the temporary loopback service.')
+            yield origin
+        finally:
+            server.should_exit = True
+            thread.join(timeout=30)
+            require(not thread.is_alive(), 'Temporary service did not shut down.')
+
+
+def request(client, method, path, *, expected=200, **kwargs):
+    response = client.request(method, API + path, **kwargs)
+    # Never dump a response, URL, header or traceback into benchmark evidence.
+    require(response.status_code == expected, f'{method} expected HTTP {expected}, got {response.status_code}.')
+    return response.json()
+
+
+def setup(client):
+    request(client, 'GET', '/projects', expected=401)
+    request(client, 'POST', '/auth/setup', expected=201,
+            json={'username': OWNER, 'password': 'synthetic-service-benchmark-only'})
+    session = request(client, 'GET', '/auth/session')
+    require(session['authenticated'] and session['owner'] == OWNER, 'Synthetic owner session not authenticated.')
+    printer = request(client, 'POST', '/printers', expected=201,
+                      json={'name': 'Benchmark simulator', 'adapter': 'simulator', 'serial': 'o03-fixture-simulator'})
+    require(observed_at(printer) is not None, 'No fresh initial simulator observation.')
+    return printer['id']
+
+
+def upload(client, source, units):
+    with source.open('rb') as stream:
+        return request(client, 'POST', '/imports', expected=202, data={'units': units, 'title': source.stem},
+                       files={'file': (source.name, stream, 'model/3mf')})
+
+
+def job(client, job_id):
+    result = request(client, 'GET', f'/jobs/{job_id}')
+    require(result['id'] == job_id and result['kind'] == 'import' and result['state'] in ACTIVE | TERMINAL,
+            'Unexpected import job reply.')
+    return result
+
+
+def wait_for_seed(client, job_id):
+    deadline = time.perf_counter() + JOB_WAIT
+    while time.perf_counter() < deadline:
+        result = job(client, job_id)
+        if result['state'] in TERMINAL:
+            return result
+        time.sleep(SWEEP_PAUSE)
+    raise BenchmarkError('Seed import exceeded the benchmark wait budget.')
+
+
+def observed_at(printer):
+    require(printer['adapter'] == 'simulator' and printer['transportOwned'], 'Printer was not the owned simulator.')
+    status = printer['status']
+    if (status['fresh'] and status['connection'] == 'READY' and status['execution'] == 'IDLE'
+            and printer['identity']['verified'] and status['observedAt']):
+        return datetime.fromisoformat(status['observedAt'])
+    return None
+
+
+def sweep(client, routes, *, idle=False):
+    samples, observation = {}, None
+    for name, path in routes.items():
+        start = time.perf_counter_ns()
+        response = client.get(API + path)  # Non-streaming: returns after the body is received.
+        samples[name] = time.perf_counter_ns() - start
+        require(response.status_code == 200, f'GET {name} returned HTTP {response.status_code}.')
+        body = response.json()  # Decode/validate outside the timer.
+        if name == PRINTER:
+            observation = observed_at(body)
+        if idle and name == '/jobs':
+            require(len(body) == 1 and body[0]['state'] == 'completed', 'Idle sweep was not free of active jobs.')
+    return samples, observation
+
+
+def live_worker(parent, image):
+    import psutil
+
+    candidates = []
+    for process in parent.children(recursive=True):
+        try:
+            # A Windows venv launcher also has -m in its command line. Match
+            # the real Python image, not that waiting launcher.
+            if (process.cmdline()[1:3] == ['-m', 'services.workers.runner'] and Path(process.exe()) == image
+                    and process.status() not in (psutil.STATUS_ZOMBIE, psutil.STATUS_DEAD) and process.is_running()):
+                candidates.append(process)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def phase(before, after, first_worker, last_worker):
+    if before['state'] != after['state']:
+        return 'transition'
+    if before['state'] == 'queued' and before['attempts'] == after['attempts'] == 0:
+        return 'queued'
+    if (before['state'] == 'running' and before['attempts'] == after['attempts'] == 1
+            and first_worker is not None and first_worker == last_worker):
+        return 'running'
+    return 'unverified'
+
+
+def record_observation(series, stamp, after, through):
+    if stamp is not None and after < stamp <= through and (not series or stamp > series[-1]):
+        series.append(stamp)
+
+
+def add_samples(bucket, sweep_samples):
+    for name, elapsed in sweep_samples.items():
+        bucket[name].append(elapsed)
+
+
+def clock():
+    return time.perf_counter_ns(), datetime.now(UTC)
+
+
+def collect_load(client, routes, source, units, buckets, observations):
+    import psutil
+
+    parent = psutil.Process()
+    image = Path(parent.exe())
+    cached = observed_at(request(client, 'GET', routes[PRINTER]))
+    accepted = upload(client, source, units)
+    ack = last_probe = time.perf_counter_ns()
+    discarded = dict.fromkeys(('transition', 'unverified'), 0)
+    overlap = worker = last = None
+    while time.perf_counter_ns() - ack < JOB_WAIT * 10**9:
+        before = last = job(client, accepted['id'])
+        last_probe = time.perf_counter_ns()
+        if before['state'] in TERMINAL:
+            break
+        first = live_worker(parent, image) if before['state'] == 'running' else None
+        start = clock()
+        samples, stamp = sweep(client, routes)
+        end = clock()
+        remaining = live_worker(parent, image) if first is not None else None
+        last = job(client, accepted['id'])
+        last_probe = time.perf_counter_ns()
+        label = phase(before, last, first, remaining)
+        if label == 'running' and worker is not None and worker != first:
+            label = 'unverified'  # Never join the lifetime of two different children.
+        if label in discarded:
+            discarded[label] += 1
+        else:
+            add_samples(buckets[label], samples)
+            if label == 'running':
+                worker = first
+                overlap = (overlap[0] if overlap else start, end)
+                floor = overlap[0][1]
+                if cached is not None:
+                    floor = max(cached, floor)
+                record_observation(observations, stamp, floor, end[1])
+        if last['state'] in TERMINAL:
+            break
+        time.sleep(SWEEP_PAUSE)
+    return last, accepted['state'], last_probe - ack, overlap, discarded
+
+
+def validate_import(client, result, fixture, expected_triangles):
+    if not result or result['state'] != 'completed' or result['attempts'] != 1 or result['error'] is not None:
+        return False
+    publication = result['result']
+    project = request(client, 'GET', f"/projects/{publication['projectId']}")
+    scene = project['scene']
+    objects = scene['objects']
+    return (project['title'] == fixture['fixtureId'] and scene['originalAssetIds'] == [publication['originalAssetId']]
+            and len(objects) == fixture['objectCount']
+            and all(obj['geometryReport']['triangles'] == expected_triangles and obj['previewAssetId']
+                    and obj['meshAssetId'] for obj in objects))
+
+
+def statistics_ms(values_ns):
+    ordered = sorted(values_ns)
+    count = len(ordered)
+    return {'n': count, **{name: ms(ordered[math.ceil(percentile * count) - 1]) if count else None
+                           for name, percentile in (('p50Ms', 0.50), ('p95Ms', 0.95))}}
+
+
+def ms(ns):
+    return round(ns / 10**6, 3)
+
+
+def observation_report(series):
+    gaps = [(after - before) // timedelta(microseconds=1) * 1000 for before, after in zip(series, series[1:])]
+    return {'newCount': len(series), 'observedAtUtc': [stamp.isoformat() for stamp in series],
+            'maxGapMs': ms(max(gaps)) if gaps else None, 'gapStats': statistics_ms(gaps)}
+
+
+def evidence_gaps(validated, overlap, running, observations):
+    gaps = []
+    if not validated:
+        gaps.append('Heavy import did not complete and validate in one attempt.')
+    if overlap is None or overlap[0][0] >= overlap[1][0] or not all(running.values()):
+        gaps.append('No timed sweep was bracketed by running state and the same live geometry interpreter.')
+    if len(observations) < 2:
+        gaps.append('Fewer than two distinct new fresh simulator observations were seen in that worker window.')
+    return gaps
+
+
+def sha256(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def identity():
+    import psutil
+
+    lock = tomllib.loads(LOCK.read_text(encoding='utf-8'))
+    names = ('anyio', 'defusedxml', 'fastapi', 'h11', 'httpcore', 'httpx', 'numpy', 'psutil', 'pydantic',
+             'pydantic-core', 'python-multipart', 'starlette', 'uvicorn')
+    versions = {name: importlib.metadata.version(name) for name in names}
+    for name, version in versions.items():
+        require(any(item['name'] == name and item['version'] == version for item in lock['package']),
+                f'Installed {name} is not in uv.lock; use the already-synced project environment.')
+    return {'os': platform.system(), 'osRelease': platform.release(), 'osBuild': platform.version(),
+            'architecture': platform.machine(), 'processor': platform.processor(),
+            'logicalCpus': psutil.cpu_count(), 'physicalCores': psutil.cpu_count(logical=False),
+            'totalRamBytes': psutil.virtual_memory().total, 'sqlite': sqlite3.sqlite_version,
+            'python': platform.python_version(), 'pythonImplementation': platform.python_implementation(),
+            'usingRepoVenv': Path(sys.prefix).resolve() == ROOT / '.venv', 'lockedPackages': versions}
+
+
+def source_identity():
+    files = [Path(__file__), GENERATOR, MANIFEST, ROOT / 'pyproject.toml', LOCK]
+    backend = [*(ROOT / 'services').rglob('*.py'), *(ROOT / 'migrations').glob('*.sql')]
+    # Fingerprint the actual tree even when no Git metadata is available. Use
+    # sorted repo-relative paths + byte hashes, not their mtime or local path.
+    backend_lines = sorted(f'{path.relative_to(ROOT).as_posix()} {sha256(path)}\n' for path in backend)
+    return {'sourceFilesSha256': {path.resolve().relative_to(ROOT).as_posix(): sha256(path) for path in files},
+            'backendTree': {'files': len(backend), 'sha256': hashlib.sha256(''.join(backend_lines).encode()).hexdigest(),
+                            'recipe': 'services/**/*.py + migrations/*.sql, sorted path SP SHA256 LF records'}}
+
+
+def benchmark(scratch):
+    import httpx
+
+    sources, host = source_identity(), identity()
+    manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
+    make_fixture = runpy.run_path(str(GENERATOR))['make_fixture']
+    specs = {case['id']: case for case in manifest['cases']}
+    fixtures, paths, triangles = {}, {}, {}
+    for name in ('small', 'large'):
+        spec = specs[name]
+        paths[name] = source = scratch / f'{name}.3mf'
+        make_fixture(spec, source)
+        triangles[name] = 12 * spec['subdivisions'] ** 2
+        fixtures[name] = {'fixtureId': name, 'inputBytes': source.stat().st_size, 'inputSha256': sha256(source),
+                          'objectCount': len(spec['objects']), 'placedTriangles': len(spec['objects']) * triangles[name]}
+    units = manifest['units']
+    with service(scratch) as origin, httpx.Client(base_url=origin, headers={'Origin': origin}, trust_env=False,
+                                                  follow_redirects=False, timeout=REQUEST_TIMEOUT,
+                                                  limits=httpx.Limits(max_connections=1, max_keepalive_connections=1)) as client:
+        printer_id = setup(client)
+        seed = wait_for_seed(client, upload(client, paths['small'], units)['id'])
+        require(validate_import(client, seed, fixtures['small'], triangles['small']), 'Seed import did not validate.')
+        project = seed['result']['projectId']
+        routes = {'/projects': '/projects', '/projects/{project_id}': f'/projects/{project}',
+                  '/jobs': '/jobs', PRINTER: f'/printers/{printer_id}'}
+        buckets = {label: {name: [] for name in routes} for label in PHASES}
+        idle_observations, load_observations = [], []
+        for _ in range(WARMUP):
+            sweep(client, routes, idle=True)
+        idle_start = clock()
+        for index in range(IDLE_SWEEPS):
+            if index:
+                time.sleep(SWEEP_PAUSE)
+            samples, stamp = sweep(client, routes, idle=True)
+            add_samples(buckets['idle'], samples)
+            record_observation(idle_observations, stamp, idle_start[1], datetime.now(UTC))
+        idle_end = clock()
+        result, ack_state, elapsed, overlap, discarded = collect_load(client, routes, paths['large'], units, buckets,
+                                                                      load_observations)
+        valid = validate_import(client, result, fixtures['large'], triangles['large'])
+    require(all(sha256(paths[name]) == case['inputSha256'] for name, case in fixtures.items()), 'Generated input changed.')
+    require(sources == source_identity(), 'Source files changed during the measurement; rerun on a stable tree.')
+    gaps = evidence_gaps(valid, overlap, buckets['running'], load_observations)
+    return {'schemaVersion': 1, 'recordedAtUtc': datetime.now(UTC).isoformat(), 'host': host, **sources,
+            'fixtureRecipe': manifest['recipe'], 'fixtureLicence': manifest['licence'], 'units': units,
+            'fixtures': fixtures, 'result': 'not enough overlap' if gaps else 'measured', 'reasons': gaps,
+            'method': {'transport': 'HTTP/1.1 over 127.0.0.1, one sequential persistent client, Uvicorn in a background '
+                                    'thread, production geometry interpreter in a child process',
+                       'authentication': '401 without cookie; real same-origin setup and setup-issued owner session',
+                       'state': 'Fresh development SQLite and in-memory secrets; one idle simulator, no configured providers.',
+                       'warmupSweeps': WARMUP, 'idleSweeps': IDLE_SWEEPS, 'sweepPauseMs': SWEEP_PAUSE * 1000,
+                       'requestTimeoutSeconds': REQUEST_TIMEOUT, 'jobWaitBudgetSeconds': JOB_WAIT,
+                       'latency': 'Monotonic client request through full body read; excludes JSON decoding and job/child probes. '
+                                  'Nearest-rank percentiles; empty bins have null percentiles.',
+                       'idle': 'Small project already imported, one completed job row, no active geometry job.',
+                       'load': 'First probe after the large import HTTP 202 is read; stop after a terminal probe or wait budget. '
+                               'No delay injected into the worker.',
+                       'queued': 'Both external job probes report queued, with no attempt yet.',
+                       'running': 'Both job probes report running on attempt one and the same real worker interpreter is '
+                                  'live before and after the entire sweep. Startup and gaps may be inside its lifetime.',
+                       'observation': 'Only increasing fresh simulator observedAt values within qualified sweeps. For '
+                                      'running, values must also be newer than the pre-upload reading and first live bracket. '
+                                      'Gaps are between visible updates, not every internal poll.',
+                       'notMeasured': ['Service startup, owner setup/login, and multipart upload latency',
+                                       'Job queue/finalization latency as standalone phases',
+                                       'Multiple concurrent clients, TLS, browser, GPU or production Mac service',
+                                       'Physical printer, native slicer, and external providers']},
+            'idleWindowMs': ms(idle_end[0] - idle_start[0]), 'discardedLoadSweeps': discarded,
+            'loadJob': {'submitReplyState': ack_state, 'lastObservedState': result['state'] if result else None,
+                        'attempts': result['attempts'] if result else None, 'publicationValidated': valid,
+                        'ackToLastProbeMs': ms(elapsed),
+                        'verifiedWorkerWindow': {'startUtc': overlap[0][1].isoformat(), 'endUtc': overlap[1][1].isoformat(),
+                                                 'spanMs': ms(overlap[1][0] - overlap[0][0])} if overlap else None},
+            'observations': {'idle': observation_report(idle_observations), 'running': observation_report(load_observations)},
+            'latency': {label: {f'GET {API}{name}': statistics_ms(values) for name, values in group.items()}
+                        for label, group in buckets.items()}}
+
+
+def print_summary(report):
+    host = report['host']
+    print(f"{host['os']} {host['osBuild']} {host['architecture']} | Python {host['python']}")
+    print(f"{report['result']}: p50 / p95 (ms), n; queued and running are separate bins")
+    print(f"{'Endpoint':42} {'Idle':>22} {'Queued':>22} {'Running':>22}")
+    for name in report['latency']['idle']:
+        cells = []
+        for label in PHASES:
+            row = report['latency'][label][name]
+            cells.append(f"{row['p50Ms']:.3f}/{row['p95Ms']:.3f}, {row['n']}" if row['n'] else 'n/a, 0')
+        print(f"{name:42} {cells[0]:>22} {cells[1]:>22} {cells[2]:>22}")
+    load = report['loadJob']
+    window = load['verifiedWorkerWindow']
+    print(f"Heavy import: {load['lastObservedState']}; validated: {load['publicationValidated']}; "
+          f"ack to last probe: {load['ackToLastProbeMs']} ms; bracketed child span: {window['spanMs'] if window else 0} ms")
+    for label, row in report['observations'].items():
+        print(f"Simulator {label}: {row['newCount']} newly visible observations, maximum sampled gap {row['maxGapMs']} ms")
+    for reason in report['reasons']:
+        print(reason)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, help='New JSON report; refuses overwrite')
+    args = parser.parse_args()
+    if args.output and (args.output.exists() or args.output.is_symlink()):
+        parser.error('--output must be a new file')
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(ROOT))
+    sys.addaudithook(loopback_only)
+    logging.disable(logging.CRITICAL)  # No service tracebacks, request data or temporary paths in evidence.
+    try:
+        require(sys.version_info[:2] == (3, 13), 'Use the locked Python 3.13 environment.')
+        with tempfile.TemporaryDirectory(prefix='v3s-service-benchmark-') as directory:
+            report = benchmark(Path(directory))
+        if args.output:
+            with args.output.open('x', encoding='utf-8', newline='\n') as stream:
+                json.dump(report, stream, allow_nan=False, indent=2)
+                stream.write('\n')
+        print_summary(report)
+        return 0 if report['result'] == 'measured' else 2
+    except BenchmarkError as exc:
+        print(f'Benchmark could not run: {exc}', file=sys.stderr)
+    except Exception as exc:
+        print(f'Benchmark could not run ({type(exc).__name__}).', file=sys.stderr)
+    return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

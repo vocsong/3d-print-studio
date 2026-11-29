@@ -1,0 +1,5 @@
+# Migration bytes and script shebangs must match across platforms.
+*.sql text eol=lf
+scripts/* text eol=lf
+uv.lock text eol=lf
+package-lock.json text eol=lf

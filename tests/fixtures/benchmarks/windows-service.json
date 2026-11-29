@@ -1,0 +1,209 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-11-29T04:16:50.368203+00:00",
+  "host": {
+    "os": "Windows",
+    "osRelease": "11",
+    "osBuild": "10.0.26200",
+    "architecture": "AMD64",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logicalCpus": 28,
+    "physicalCores": 20,
+    "totalRamBytes": 68475547648,
+    "sqlite": "3.49.1",
+    "python": "3.13.5",
+    "pythonImplementation": "CPython",
+    "usingRepoVenv": true,
+    "lockedPackages": {
+      "anyio": "4.16.0",
+      "defusedxml": "0.7.1",
+      "fastapi": "0.135.1",
+      "h11": "0.16.0",
+      "httpcore": "1.0.9",
+      "httpx": "0.28.1",
+      "numpy": "2.4.2",
+      "psutil": "7.2.2",
+      "pydantic": "2.14.4",
+      "pydantic-core": "2.50.5",
+      "python-multipart": "0.0.22",
+      "starlette": "1.10.0",
+      "uvicorn": "0.41.0"
+    }
+  },
+  "sourceFilesSha256": {
+    "scripts/benchmark-service": "069aff01e98116dbdd1bfb19953c5ed419b513ce3e746ebc5a3b97231d822956",
+    "scripts/benchmark-fixtures": "1dc59445c9ae38c788565b72bd7049b58cba5e7cb03fdc15685401f421bfe49b",
+    "tests/fixtures/benchmarks/fixtures.json": "3c3af666575bfe693a9ea0b332525ca5453cff0616a74d9cb9c5b864b9ad5ba6",
+    "pyproject.toml": "49242bc5159912d40cadda5de0929e8518793ca8545beb6edc7f8472b2bd6cb0",
+    "uv.lock": "29c36ec5071e3250deb1bbecf4be52b81d31fa808584c81ab5d98faefdf5bcd8"
+  },
+  "backendTree": {
+    "files": 81,
+    "sha256": "5dc473f2c405fcf2068554661b2789a0504732f25643e93fca05ccfd78d3b505",
+    "recipe": "services/**/*.py + migrations/*.sql, sorted path SP SHA256 LF records"
+  },
+  "fixtureRecipe": "subdivided-cuboids-core-3mf-v1",
+  "fixtureLicence": "CC0-1.0",
+  "units": "mm",
+  "fixtures": {
+    "small": {
+      "fixtureId": "small",
+      "inputBytes": 1741,
+      "inputSha256": "d2d5a95e1e37d6042df4ba88636a8fd1eff991ad606489f67d96b6cc4c2d92c5",
+      "objectCount": 1,
+      "placedTriangles": 12
+    },
+    "large": {
+      "fixtureId": "large",
+      "inputBytes": 24591779,
+      "inputSha256": "a46f6b2936172b5a0e661a43c9393411bdcf469442cf479766cc0fb435568950",
+      "objectCount": 4,
+      "placedTriangles": 388800
+    }
+  },
+  "result": "measured",
+  "reasons": [],
+  "method": {
+    "transport": "HTTP/1.1 over 127.0.0.1, one sequential persistent client, Uvicorn in a background thread, production geometry interpreter in a child process",
+    "authentication": "401 without cookie; real same-origin setup and setup-issued owner session",
+    "state": "Fresh development SQLite and in-memory secrets; one idle simulator, no configured providers.",
+    "warmupSweeps": 3,
+    "idleSweeps": 30,
+    "sweepPauseMs": 50.0,
+    "requestTimeoutSeconds": 15,
+    "jobWaitBudgetSeconds": 230,
+    "latency": "Monotonic client request through full body read; excludes JSON decoding and job/child probes. Nearest-rank percentiles; empty bins have null percentiles.",
+    "idle": "Small project already imported, one completed job row, no active geometry job.",
+    "load": "First probe after the large import HTTP 202 is read; stop after a terminal probe or wait budget. No delay injected into the worker.",
+    "queued": "Both external job probes report queued, with no attempt yet.",
+    "running": "Both job probes report running on attempt one and the same real worker interpreter is live before and after the entire sweep. Startup and gaps may be inside its lifetime.",
+    "observation": "Only increasing fresh simulator observedAt values within qualified sweeps. For running, values must also be newer than the pre-upload reading and first live bracket. Gaps are between visible updates, not every internal poll.",
+    "notMeasured": [
+      "Service startup, owner setup/login, and multipart upload latency",
+      "Job queue/finalization latency as standalone phases",
+      "Multiple concurrent clients, TLS, browser, GPU or production Mac service",
+      "Physical printer, native slicer, and external providers"
+    ]
+  },
+  "idleWindowMs": 2075.316,
+  "discardedLoadSweeps": {
+    "transition": 1,
+    "unverified": 5
+  },
+  "loadJob": {
+    "submitReplyState": "queued",
+    "lastObservedState": "completed",
+    "attempts": 1,
+    "publicationValidated": true,
+    "ackToLastProbeMs": 4224.27,
+    "verifiedWorkerWindow": {
+      "startUtc": "2026-11-29T04:16:46.116451+00:00",
+      "endUtc": "2026-11-29T04:16:49.609159+00:00",
+      "spanMs": 3492.575
+    }
+  },
+  "observations": {
+    "idle": {
+      "newCount": 4,
+      "observedAtUtc": [
+        "2026-11-29T04:16:44.073000+00:00",
+        "2026-11-29T04:16:44.501000+00:00",
+        "2026-11-29T04:16:44.931000+00:00",
+        "2026-11-29T04:16:45.360000+00:00"
+      ],
+      "maxGapMs": 430.0,
+      "gapStats": {
+        "n": 3,
+        "p50Ms": 429.0,
+        "p95Ms": 430.0
+      }
+    },
+    "running": {
+      "newCount": 8,
+      "observedAtUtc": [
+        "2026-11-29T04:16:46.220000+00:00",
+        "2026-11-29T04:16:46.633000+00:00",
+        "2026-11-29T04:16:47.083000+00:00",
+        "2026-11-29T04:16:47.502000+00:00",
+        "2026-11-29T04:16:47.946000+00:00",
+        "2026-11-29T04:16:48.372000+00:00",
+        "2026-11-29T04:16:48.785000+00:00",
+        "2026-11-29T04:16:49.201000+00:00"
+      ],
+      "maxGapMs": 450.0,
+      "gapStats": {
+        "n": 7,
+        "p50Ms": 419.0,
+        "p95Ms": 450.0
+      }
+    }
+  },
+  "latency": {
+    "idle": {
+      "GET /api/v1/projects": {
+        "n": 30,
+        "p50Ms": 4.658,
+        "p95Ms": 23.288
+      },
+      "GET /api/v1/projects/{project_id}": {
+        "n": 30,
+        "p50Ms": 4.28,
+        "p95Ms": 5.217
+      },
+      "GET /api/v1/jobs": {
+        "n": 30,
+        "p50Ms": 4.344,
+        "p95Ms": 5.211
+      },
+      "GET /api/v1/printers/{printer_id}": {
+        "n": 30,
+        "p50Ms": 4.402,
+        "p95Ms": 5.372
+      }
+    },
+    "queued": {
+      "GET /api/v1/projects": {
+        "n": 0,
+        "p50Ms": null,
+        "p95Ms": null
+      },
+      "GET /api/v1/projects/{project_id}": {
+        "n": 0,
+        "p50Ms": null,
+        "p95Ms": null
+      },
+      "GET /api/v1/jobs": {
+        "n": 0,
+        "p50Ms": null,
+        "p95Ms": null
+      },
+      "GET /api/v1/printers/{printer_id}": {
+        "n": 0,
+        "p50Ms": null,
+        "p95Ms": null
+      }
+    },
+    "running": {
+      "GET /api/v1/projects": {
+        "n": 28,
+        "p50Ms": 4.774,
+        "p95Ms": 20.868
+      },
+      "GET /api/v1/projects/{project_id}": {
+        "n": 28,
+        "p50Ms": 4.423,
+        "p95Ms": 15.736
+      },
+      "GET /api/v1/jobs": {
+        "n": 28,
+        "p50Ms": 4.557,
+        "p95Ms": 5.508
+      },
+      "GET /api/v1/printers/{printer_id}": {
+        "n": 28,
+        "p50Ms": 4.558,
+        "p95Ms": 5.552
+      }
+    }
+  }
+}

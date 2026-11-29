@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+r"""Time four serial native slices of a synthetic cube with the pinned Windows Bambu adapter.
+
+From the checkout root with the locked environment, and no other heavy runs:
+  .\.venv\Scripts\python.exe -IB scripts/benchmark-slicer --native --output tests/fixtures/benchmarks/local-slicer.json
+
+O03 / plan §20; not a cold/warm-cache comparison or a printer benchmark.
+"""
+
+import argparse
+from datetime import UTC, datetime
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import platform
+import re
+from runpy import run_path
+import sys
+from tempfile import TemporaryDirectory
+from time import perf_counter_ns
+
+ROOT = Path(__file__).resolve().parents[1]
+GENERATOR = "scripts/benchmark-fixtures"
+FIXTURES = "tests/fixtures/benchmarks/fixtures.json"
+CAPABILITIES = "profiles/slicer-capabilities.json"
+ADAPTER = "services/api/adapters/slicers"
+VARIANT = "bambu-win-x64-02.09.01.70"
+# SHA-256 of the exact verified catalog row, encoded with the adapter's canonical JSON.
+CAPABILITY_SHA256 = "bd717302941aeaf8fe24da4769c9b01d0b10510df884c65d0ce2bf968e0762a0"
+INPUT_SHA256 = "7e198d14cdb0acf4f9fee38822abaa1d7082948cdfbcc31f5ea3713aaeaa77a4"
+BOUNDS = {"min": [118, 118, 0], "max": [138, 138, 20]}
+PROFILES = ("bambu-p2s-04-pla-standard", "bambu-p2s-04-petg-standard")
+OPTIONS = {"engine": "bambu", "plate": 1, "usedFilaments": [1]}
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT))
+
+from services.api.adapters.slicers import SliceError, bambu, catalog, run_slice, toolpath, windows  # noqa: E402
+from services.api.adapters.slicers.package import FORMAT_ERRORS, ZIP_BYTES, Package  # noqa: E402
+from services.api.adapters.slicers.presets import PROFILE_LIMIT, bounded_read, file_hash, json_bytes, load_json  # noqa: E402
+
+
+class BenchmarkError(Exception):
+    pass
+
+
+def require(ok, message):
+    if not ok:
+        raise BenchmarkError(message)
+
+
+def sources():
+    files = [Path(__file__).resolve(), *(ROOT / name for name in
+             (GENERATOR, FIXTURES, CAPABILITIES, "services/api/core.py", "uv.lock")),
+             *sorted((ROOT / ADAPTER).glob("*.py"))]
+    return {path.relative_to(ROOT).as_posix(): file_hash(path) for path in files}
+
+
+def pinned_recipe():
+    rows = [row for row in catalog.records() if row.get("variant") == VARIANT]
+    require(len(rows) == 1 and sha256(json_bytes(rows[0])).hexdigest() == CAPABILITY_SHA256,
+            "pinned_capability_mismatch")
+    row = rows[0]
+    engine = {key: row[key] for key in ("id", "variant", "version", "recipe", "runner", "fingerprints")}
+    return engine, {entry["id"]: entry for entry in row["profiles"]}
+
+
+def make_cube(path):
+    manifest = load_json((ROOT / FIXTURES).read_bytes())
+    small, = [case for case in manifest["cases"] if case["id"] == "small"]
+    require((manifest["recipe"], manifest["units"], manifest["licence"], small["subdivisions"], small["objects"]) ==
+            ("subdivided-cuboids-core-3mf-v1", "mm", "CC0-1.0", 1, [{"sizeMm": [20, 20, 20], "originMm": [0, 0, 0]}]),
+            "fixture_definition_changed")
+    # Use the existing synthetic geometry, moved to the approved native cube placement.
+    case = small | {"objects": [small["objects"][0] | {"originMm": BOUNDS["min"]}]}
+    run_path(str(ROOT / GENERATOR))["make_fixture"](case, path)
+    return {"recipe": manifest["recipe"], "manifestCase": "small", "licence": manifest["licence"],
+            "boundsMm": BOUNDS, "dimensionsMm": [20, 20, 20], "objectCount": 1, "triangleCount": 12,
+            "inputBytes": path.stat().st_size, "inputSha256": file_hash(path)}
+
+
+def verify_sample(work, result, engine, entry):
+    # The adapter already checked diagnostics, archive CRCs and mesh/settings/toolpath
+    # consistency. Bind that proof to the two files it published, without a second parser.
+    summary, diagnostics, provenance = (result[key] for key in ("summary", "diagnostics", "provenance"))
+    require(diagnostics["exitCode"] == 0 and diagnostics["visibleWindow"] is False and
+            diagnostics["classifier"] == bambu.DIAGNOSTIC_DIALECT, "diagnostics_mismatch")
+    profile = provenance["profile"]
+    profile_keys = ("id", "material", "presets", "bedType", "nozzleMm", "layerHeightMm")
+    require(provenance["engine"] == engine and provenance["inputSha256"] == INPUT_SHA256 and
+            all(profile[key] == entry[key] for key in profile_keys) and
+            profile["upstreamFilamentId"] == entry["filamentId"] and
+            profile["effectiveHashes"] == entry["effectiveFingerprints"] and
+            profile["profileHash"] == sha256(json_bytes(entry["effectiveFingerprints"])).hexdigest(),
+            "input_or_recipe_proof_mismatch")
+    filament, = summary["filaments"]
+    require((summary["plate"], summary["boundsMm"], summary["objectCount"], summary["usedFilaments"]) ==
+            (1, BOUNDS, 1, [1]) and
+            (filament["filamentId"], filament["engineToolIndex"], filament["material"]) == (1, 0, entry["material"]),
+            "slice_does_not_match_fixture")
+
+    artifact_name, preview_name = result["artifact"], result["preview"]
+    require(re.fullmatch(r"slice-[0-9a-f]{32}\.gcode\.3mf", artifact_name) and
+            preview_name == artifact_name.removesuffix(".gcode.3mf") + ".preview.json" and
+            {p.name for p in work.iterdir()} == {artifact_name, preview_name}, "unexpected_publication")
+    artifact = bounded_read(work / artifact_name, ZIP_BYTES)
+    preview_data = bounded_read(work / preview_name, 8 * 1024**2)  # This cube only.
+    require(sha256(artifact).hexdigest() == provenance["artifactSha256"] and
+            sha256(preview_data).hexdigest() == provenance["previewSha256"], "publication_hash_mismatch")
+    archive = provenance["archive"]
+    require(result["internalPath"] == archive["gcodePath"] == bambu.INTERNAL_PATH and
+            archive["settingsPath"] == bambu.SETTINGS_PATH, "archive_member_mismatch")
+    with Package(artifact) as pkg:
+        require(sha256(pkg.read(bambu.INTERNAL_PATH)).hexdigest() == archive["gcodeSha256"] and
+                sha256(pkg.read(bambu.SETTINGS_PATH, PROFILE_LIMIT)).hexdigest() == archive["settingsSha256"],
+                "archive_member_hash_mismatch")
+    preview = load_json(preview_data)
+    layers, segments, moves = (preview[key] for key in ("layers", "segmentCount", "depositionMoveCount"))
+    require((preview["schemaVersion"], preview["dialect"], preview["plate"]) == (1, toolpath.DIALECT, 1) and
+            len(layers) == summary["layerCount"] == 100 and (layers[0]["z"], layers[-1]["z"]) == (0.2, 20) and
+            segments == summary["segmentCount"] == sum(len(layer["segments"]) for layer in layers) and
+            1000 < moves <= segments, "preview_does_not_match_fixture")
+    # Report only checked aggregate fields and fingerprints, never the files or logs.
+    profile_proof = {key: profile[key] for key in (*profile_keys, "upstreamFilamentId", "profileHash", "effectiveHashes")}
+    proof = {key: provenance[key] for key in ("stagedInputSha256", "artifactSha256", "previewSha256")}
+    return profile_proof, {**proof, "settingsSha256": archive["settingsSha256"], "gcodeSha256": archive["gcodeSha256"],
+                           "archiveBytes": len(artifact), "previewBytes": len(preview_data), "layerCount": len(layers),
+                           "segmentCount": segments, "depositionMoveCount": moves,
+                           "exitCode": 0, "visibleWindowObserved": False}
+
+
+def benchmark():
+    hashes = sources()
+    engine, entries = pinned_recipe()
+    base = windows.scratch_base(catalog.local_windows_path(Path(os.environ.get("TEMP", ""))))
+    cases = {key: {} for key in PROFILES}
+    with TemporaryDirectory(prefix="v3s-bench-", dir=base) as folder:
+        scratch = Path(folder)
+        model = scratch / "cube.3mf"
+        fixture = make_cube(model)
+        require(fixture["inputSha256"] == INPUT_SHA256, "fixture_hash_mismatch")
+        # Same order in both rounds. Each call creates its own scratch and engine process.
+        for i, key in enumerate(PROFILES * 2, 1):
+            work = scratch / f"sample-{i}"
+            options = OPTIONS | {"profileId": key}
+            start = perf_counter_ns()
+            result = run_slice(model, work, options)
+            seconds = (perf_counter_ns() - start) / 1e9
+            profile, proof = verify_sample(work, result, engine, entries[key])
+            require(file_hash(model) == INPUT_SHA256, "fixture_changed")
+            case = cases[key]
+            case["profile"] = profile
+            case["subsequent" if "first" in case else "first"] = {"sequence": i, "wallSeconds": seconds, "proof": proof}
+    require(sources() == hashes, "source_files_changed")
+    return {"schemaVersion": 1, "status": "verified", "recordedAtUtc": datetime.now(UTC).isoformat(),
+            "host": {"os": "Windows", "osBuild": sys.getwindowsversion().build, "architecture": platform.machine(),
+                     "processor": platform.processor(), "logicalCpus": os.cpu_count(), "python": platform.python_version()},
+            "sourceFilesSha256": hashes, "capabilityRecordSha256": CAPABILITY_SHA256, "engine": engine,
+            "fixture": fixture, "cases": list(cases.values()),
+            "method": {"timer": "perf_counter_ns around unmodified run_slice; no per-phase hooks",
+                       "includes": "Installed pin/profile verification, input checking/staging, AppContainer setup and cleanup, "
+                                   "native process with export, diagnostics, archive validation, toolpath preview build and output writes.",
+                       "excludes": "Fixture generation, benchmark readback and outer scratch cleanup; no worker or HTTP latency.",
+                       "ordering": "PLA, PETG, PLA, PETG; first/subsequent are per profile, not cache states. "
+                                   "Fresh staging and process each time; OS caches and background load were not controlled.",
+                       "hashNote": "Staged ZIP and output hashes bind each sample; timestamps can differ between runs."},
+            "notMeasured": ["Native and preview phases in isolation", "Peak memory or cancellation", "Other OSes or accounts",
+                            "GUI parity or displayed performance", "Printer, firmware, telemetry or transfer"]}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--native", action="store_true", required=True, help="Opt in to four sandboxed native slices")
+    parser.add_argument("--output", type=Path, help="New local JSON report; never overwritten (default: stdout)")
+    args = parser.parse_args(argv)
+    try:
+        require(sys.platform == "win32" and platform.machine().upper() == "AMD64", "windows_x64_required")
+        destination = None
+        if args.output is not None:
+            destination = catalog.local_windows_path(args.output.absolute())
+            require(not destination.exists(), "destination_exists")
+            require(destination.parent.is_dir(), "destination_parent_missing")
+        report = benchmark()
+        text = json.dumps(report, indent=2, allow_nan=False) + "\n"
+        if destination is None:
+            print(text, end="")
+        else:
+            with destination.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(text)
+            for case in report["cases"]:
+                print(f"{case['profile']['material']}: first {case['first']['wallSeconds']:.3f} s; "
+                      f"subsequent {case['subsequent']['wallSeconds']:.3f} s (verified adapter wall)")
+    except (BenchmarkError, SliceError, *FORMAT_ERRORS) as exc:
+        if isinstance(exc, BenchmarkError):
+            code = str(exc)
+        elif isinstance(exc, SliceError):
+            code = exc.code
+        else:
+            code = "destination_exists" if isinstance(exc, FileExistsError) else "benchmark_io_or_format"
+        print(json.dumps({"status": "unproven", "code": code}), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

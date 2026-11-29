@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+if [[ -x .venv/bin/python ]]; then py=.venv/bin/python; else py=.venv/Scripts/python.exe; fi
+if [[ ! -x $py ]]; then printf 'Run uv sync --locked first.\n' >&2; exit 2; fi
+if [[ ${1:-} == --native ]]; then
+  export VOCS_RUN_NATIVE_SLICER=1 STUDIO_REQUIRE_NATIVE=1
+  shift
+fi
+# No live printer, firmware, cloud credential, or provider-task tests.
+exec "$py" -B -m pytest -q -p no:cacheprovider -rs "$@"

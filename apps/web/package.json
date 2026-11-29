@@ -1,0 +1,31 @@
+{
+  "name": "@vocs/studio-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "contracts": "openapi-typescript ../../packages/contracts/openapi.json -o src/generated.ts",
+    "test": "playwright test --config ../../tests/e2e/playwright.config.ts"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.90.21",
+    "lucide-react": "0.562.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "three": "0.183.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "@types/node": "22.19.11",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@types/three": "0.183.1",
+    "@vitejs/plugin-react": "5.1.4",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.1"
+  }
+}

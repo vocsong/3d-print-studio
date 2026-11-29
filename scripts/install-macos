@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Build from locked dependencies and install one owner LaunchAgent; no activation unless requested."""
+
+import argparse
+import ipaddress
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+label = 'org.vocs.studio'
+
+
+def build_launchagent_plist(*, root, python, state, origin, host, port, cert, key, environ):
+    """Build LaunchAgent plist data from validated installer inputs."""
+    environment = {
+        'STUDIO_MODE': 'production',
+        'STUDIO_STATE': str(state),
+        'STUDIO_ORIGIN': origin,
+        'STUDIO_WEB': str(root / 'apps' / 'web' / 'dist'),
+        'PYTHONUTF8': '1',
+    }
+    for name in ('STUDIO_BAMBU_BIN', 'STUDIO_ORCA_BIN', 'STUDIO_EVENT_RETENTION_DAYS', 'STUDIO_RUNTIME_LOG_RETENTION_DAYS'):
+        if name in environ:
+            environment[name] = environ[name]
+    return {
+        'Label': label,
+        'WorkingDirectory': str(root),
+        'RunAtLoad': True,
+        'KeepAlive': {'SuccessfulExit': False},
+        'ThrottleInterval': 8,
+        'Umask': 63,
+        'ProgramArguments': [
+            str(python), '-m', 'services.api.cli', 'serve', '--host', str(host), '--port', str(port),
+            '--cert', str(cert), '--key', str(key),
+        ],
+        'EnvironmentVariables': environment,
+        # The service owns its private runtime log; launchd must not persist raw stdio.
+        'StandardOutPath': '/dev/null',
+        'StandardErrorPath': '/dev/null',
+    }
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--origin', required=True, help='Trusted https:// hostname and port seen by browsers')
+    parser.add_argument('--host', default='127.0.0.1', help='Specific private Mac interface address, never 0.0.0.0')
+    parser.add_argument('--state', type=Path, default=Path.home() / 'Library' / 'Application Support' / 'Vocs 3D Studio')
+    parser.add_argument('--cert', type=Path, required=True)
+    parser.add_argument('--key', type=Path, required=True)
+    parser.add_argument('--activate', action='store_true', help='Load the agent in the current logged-in GUI session')
+    args = parser.parse_args()
+    if sys.platform != 'darwin' or os.geteuid() == 0:
+        parser.exit(2, 'Run the installer as the non-root logged-in owner on macOS.\n')
+    os.umask(0o077)
+    origin, ip = urlsplit(args.origin), ipaddress.ip_address(args.host)
+    allowed = tuple(map(ipaddress.ip_network, ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','fc00::/7')))
+    if origin.scheme != 'https' or not origin.hostname or origin.path or origin.username or origin.password or origin.query or origin.fragment or not (ip.is_loopback or any(ip in net for net in allowed)):
+        parser.exit(2, 'Use an exact trusted HTTPS origin and specific private host address.\n')
+    if not args.cert.is_file() or not args.key.is_file() or args.key.stat().st_mode & 0o077:
+        parser.exit(2, 'A PEM certificate and an owner-only key (chmod 600) are required.\n')
+    if sys.version_info[:2] != (3, 13):
+        parser.exit(2, 'Run with the installed Python 3.13 interpreter.\n')
+    uv, npm, node = (shutil.which(command) for command in ('uv','npm','node'))
+    if not all((uv, npm, node)):
+        parser.exit(2, 'Install uv, Python 3.13, and Node.js 22.12+ before installing Studio.\n')
+    nv = subprocess.check_output([node, '--version'], text=True).strip()
+    match = re.fullmatch(r'v(\d+)\.(\d+)\.\d+', nv)
+    if not match or tuple(map(int, match.groups())) < (22, 12):
+        parser.exit(2, f'Node.js 22.12+ is required (found {nv}).\n')
+    plist = Path.home() / 'Library' / 'LaunchAgents' / (label + '.plist')
+    session = f'gui/{os.getuid()}'
+    if subprocess.run(['/bin/launchctl', 'print', f'{session}/{label}'], capture_output=True).returncode == 0:
+        parser.exit(2, 'Studio is running. Back up state and bootout the existing service before upgrading.\n')
+    state = args.state.resolve()
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(state, 0o700)
+    (state / 'logs').mkdir(mode=0o700, exist_ok=True)
+    subprocess.run([uv, 'sync', '--locked', '--no-dev', '--python', sys.executable, '--project', str(root)], check=True)
+    python = root / '.venv' / 'bin' / 'python'
+    subprocess.run([npm, 'ci', '--include=dev', '--no-audit', '--no-fund'], cwd=root / 'apps' / 'web', check=True)
+    subprocess.run([npm, 'run', 'build'], cwd=root / 'apps' / 'web', check=True)
+    command_env = os.environ | {'STUDIO_MODE': 'production', 'STUDIO_STATE': str(state), 'STUDIO_ORIGIN': args.origin}
+    has_owner = subprocess.run([str(python), '-c', '''from services.api.auth import Auth
+from services.api.core import Db
+from services.api.settings import Settings
+from services.api.state_gate import local_state
+with local_state(Settings.from_env().state, create=True) as state:
+    present = Auth(Db(state)).has_owner()
+raise SystemExit(0 if present else 10)'''], cwd=root, env=command_env)
+    if has_owner.returncode not in (0, 10):
+        parser.exit(2, 'Could not check the private state. Stop Studio and any offline maintenance before installing.\n')
+    if has_owner.returncode == 10:
+        subprocess.run([str(python), '-m', 'services.api.cli', 'setup-owner', '--state', str(state)], cwd=root, env=command_env, check=True)
+    data = build_launchagent_plist(
+        root=root, python=python, state=state, origin=args.origin, host=ip, port=origin.port or 443,
+        cert=args.cert.resolve(), key=args.key.resolve(), environ=os.environ,
+    )
+    plist.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=plist.parent, suffix='.plist', delete=False) as stream:
+        staged = Path(stream.name)
+        plistlib.dump(data, stream)
+    try:
+        subprocess.run(['/usr/bin/plutil', '-lint', str(staged)], check=True)
+        staged.replace(plist)
+    finally:
+        staged.unlink(missing_ok=True)
+    print(f'Installed {plist}')
+    if args.activate:
+        subprocess.run(['/bin/launchctl', 'bootstrap', session, str(plist)], check=True)
+        print(f'Loaded; verify {args.origin}/api/v1/health with normal certificate trust.')
+    else:
+        print(f'Load explicitly with: launchctl bootstrap {session} "{plist}"')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 1,
+  "status": "verified",
+  "recordedAtUtc": "2026-11-28T19:54:15.805056+00:00",
+  "host": {
+    "os": "Windows",
+    "osBuild": 26200,
+    "architecture": "AMD64",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logicalCpus": 28,
+    "python": "3.13.5"
+  },
+  "sourceFilesSha256": {
+    "scripts/benchmark-slicer": "36c86ed0466561498e0ddd7fa512a6e7fac3dfe25a4a1b318c3e8a26baa3d49f",
+    "scripts/benchmark-fixtures": "1dc59445c9ae38c788565b72bd7049b58cba5e7cb03fdc15685401f421bfe49b",
+    "tests/fixtures/benchmarks/fixtures.json": "3c3af666575bfe693a9ea0b332525ca5453cff0616a74d9cb9c5b864b9ad5ba6",
+    "profiles/slicer-capabilities.json": "31d875a4ad64027f9e7f44ad4f6c1b17b57a3569458dce6a2a9f24237e960c24",
+    "services/api/core.py": "0bac0c376695592986f8c2c9bd70c358301ab485ba98a28561e6ef445a8dba6e",
+    "uv.lock": "29c36ec5071e3250deb1bbecf4be52b81d31fa808584c81ab5d98faefdf5bcd8",
+    "services/api/adapters/slicers/__init__.py": "70af30b9d1ac849f1e07ad633a0496aa609ca71fb1dcda6249ad6e2de68e4e2b",
+    "services/api/adapters/slicers/bambu.py": "d593bf1dd58d42c6070c40598eb59cf096174ac6b940529d6ebbdcff4f9ac26e",
+    "services/api/adapters/slicers/catalog.py": "3926c3245923b127b1b74694f1a88217dde777a6fbdba6a46be65f470d120c8b",
+    "services/api/adapters/slicers/errors.py": "700bf020bc217b0d63aef4d2665d84ea5f94064d887a3111f2d17816a48b0269",
+    "services/api/adapters/slicers/package.py": "115bfdeb3766971b306bc035e9ebaf846f66dc0ab6dc700e502ab0022f34a047",
+    "services/api/adapters/slicers/presets.py": "ad4bddc72db0e4995f82037a2b284cdb27a36c8ca2670f5d45a47960e9264d88",
+    "services/api/adapters/slicers/printability_profile.py": "c28799cf53d85860c493355f3ccdbb6d4c49f82f409986981b5d4f0c2e78e6f3",
+    "services/api/adapters/slicers/process_review.py": "e2fa11a629cccecdae94fb8c29f22151504d2caf60f302668db0da02f63a9893",
+    "services/api/adapters/slicers/toolpath.py": "e087346b75648110c73fb9478405561bb17dec813616662aebccf7a2e41249a3",
+    "services/api/adapters/slicers/windows.py": "473f9a02ce1595bd9c9decc7b767195ba1bd0595f0445404bc2893f6e9c93488"
+  },
+  "capabilityRecordSha256": "bd717302941aeaf8fe24da4769c9b01d0b10510df884c65d0ce2bf968e0762a0",
+  "engine": {
+    "id": "bambu",
+    "variant": "bambu-win-x64-02.09.01.70",
+    "version": "02.09.01.70",
+    "recipe": "bambu-win-p2s-3mf-v1",
+    "runner": "windows-appcontainer-v1",
+    "fingerprints": {
+      "BambuStudio.dll": "159143038f5e71f8de0d08e19419b2f4495a8783c82ea4dfcc36f9d77934675d",
+      "bambu-studio.exe": "73e626fc06484a38f2b26a5e4e21a1a7d80ba2969ad3993d497bc7d21b34a129",
+      "resources/profiles/BBL.json": "91a939d799d929d653c0030bc44a6254d2e5ae4eef529f96882c1a3d5d76dbee",
+      "resources/profiles/BBL/cli_config.json": "d02d8ec3dc646eb17f90f9a0e75d54b9dd4b663a6ea56b28106ae487dc32e06c",
+      "resources/profiles/BBL/machine/Bambu Lab P2S.json": "dc0ee652bfb35553768b2a9005e7b4c2e62ffa961411d9829ea2f07d90e536d1"
+    }
+  },
+  "fixture": {
+    "recipe": "subdivided-cuboids-core-3mf-v1",
+    "manifestCase": "small",
+    "licence": "CC0-1.0",
+    "boundsMm": {
+      "min": [
+        118,
+        118,
+        0
+      ],
+      "max": [
+        138,
+        138,
+        20
+      ]
+    },
+    "dimensionsMm": [
+      20,
+      20,
+      20
+    ],
+    "objectCount": 1,
+    "triangleCount": 12,
+    "inputBytes": 1745,
+    "inputSha256": "7e198d14cdb0acf4f9fee38822abaa1d7082948cdfbcc31f5ea3713aaeaa77a4"
+  },
+  "cases": [
+    {
+      "profile": {
+        "id": "bambu-p2s-04-pla-standard",
+        "material": "PLA",
+        "presets": {
+          "filament": "Bambu PLA Basic @BBL P2S",
+          "machine": "Bambu Lab P2S 0.4 nozzle",
+          "process": "0.20mm Standard @BBL P2S"
+        },
+        "bedType": "Textured PEI Plate",
+        "nozzleMm": 0.4,
+        "layerHeightMm": 0.2,
+        "upstreamFilamentId": "GFA00",
+        "profileHash": "95ffaf8b2efd27795a750cf1ab9ec0af8baa00dabdb1b0d83bc3a915bd22ff9a",
+        "effectiveHashes": {
+          "filament": "eac9ca8471a2e280457950548f7fa9f38320b5784f6b3cc03a07924a93984386",
+          "machine": "a4050370ee8ec5b83931f85ac479e82f75fdcafd6ac51d20a402476bdb85ca54",
+          "process": "951073c0146225e9bc3019f3911d436fbe77604d4ee37e888aaffb67e0c5c59b"
+        }
+      },
+      "first": {
+        "sequence": 1,
+        "wallSeconds": 0.9187165,
+        "proof": {
+          "stagedInputSha256": "ff5cf661709d9d909ed1d8c371c51a794744785605c8afcba08d90a7b4990b92",
+          "artifactSha256": "bed53d5d14a3ea4c6f27a88241905722226e17470988c7cc8c6c02672a4937cb",
+          "previewSha256": "1ba22c592dd7400fd9d924604a7283e0dda9662122090347c71b5f3a0a03784b",
+          "settingsSha256": "3b1e587580bcdd5e23bf8f4464f49b96098fb767e1e8d7eb1b385262cd4372fd",
+          "gcodeSha256": "ad4cbd633a5d4cc036bc53dee632988e737cbcac0cebdf75ece1a058f505b308",
+          "archiveBytes": 56146,
+          "previewBytes": 422506,
+          "layerCount": 100,
+          "segmentCount": 7842,
+          "depositionMoveCount": 3876,
+          "exitCode": 0,
+          "visibleWindowObserved": false
+        }
+      },
+      "subsequent": {
+        "sequence": 3,
+        "wallSeconds": 0.898451,
+        "proof": {
+          "stagedInputSha256": "7aa3bbbfa5f63ff95203e564db1394094e1399885c420f3e2c83d7adbf5b91f3",
+          "artifactSha256": "1fbcd7da6bdcdb0c2456ccf1f86618c7da5f4014a11428822412dc7c9799d724",
+          "previewSha256": "1ba22c592dd7400fd9d924604a7283e0dda9662122090347c71b5f3a0a03784b",
+          "settingsSha256": "3b1e587580bcdd5e23bf8f4464f49b96098fb767e1e8d7eb1b385262cd4372fd",
+          "gcodeSha256": "ad4cbd633a5d4cc036bc53dee632988e737cbcac0cebdf75ece1a058f505b308",
+          "archiveBytes": 56118,
+          "previewBytes": 422506,
+          "layerCount": 100,
+          "segmentCount": 7842,
+          "depositionMoveCount": 3876,
+          "exitCode": 0,
+          "visibleWindowObserved": false
+        }
+      }
+    },
+    {
+      "profile": {
+        "id": "bambu-p2s-04-petg-standard",
+        "material": "PETG",
+        "presets": {
+          "filament": "Bambu PETG HF @BBL P2S 0.4 nozzle",
+          "machine": "Bambu Lab P2S 0.4 nozzle",
+          "process": "0.20mm Standard @BBL P2S"
+        },
+        "bedType": "Textured PEI Plate",
+        "nozzleMm": 0.4,
+        "layerHeightMm": 0.2,
+        "upstreamFilamentId": "GFG02",
+        "profileHash": "c457833260c5938deb874496bba1945d70dd010cc284d5bb86dbb9bf3b6458ad",
+        "effectiveHashes": {
+          "filament": "ce69767930d17801fd4d56d8991c4d72199b11425fd6fadc1d41e291345208b2",
+          "machine": "a4050370ee8ec5b83931f85ac479e82f75fdcafd6ac51d20a402476bdb85ca54",
+          "process": "951073c0146225e9bc3019f3911d436fbe77604d4ee37e888aaffb67e0c5c59b"
+        }
+      },
+      "first": {
+        "sequence": 2,
+        "wallSeconds": 0.9262912,
+        "proof": {
+          "stagedInputSha256": "ff5cf661709d9d909ed1d8c371c51a794744785605c8afcba08d90a7b4990b92",
+          "artifactSha256": "7bd722d2d224bfa97902a9f3c94cfddff7cef77543f78241e12ffae8b3dae7bb",
+          "previewSha256": "9ddf963a8349ebe0257a5fed543b2a0ab7709c707bb0cbb1d41e1bef3e7f9cc9",
+          "settingsSha256": "b946b96b31bc0bde7ab0db5a99841de1b0655736971e7fba80e164091f505cce",
+          "gcodeSha256": "1e9c6e78a2d70f30cc358ccfad68a6c026009bb0da533fc93d9dd9a36b4550d1",
+          "archiveBytes": 57255,
+          "previewBytes": 850152,
+          "layerCount": 100,
+          "segmentCount": 14556,
+          "depositionMoveCount": 3876,
+          "exitCode": 0,
+          "visibleWindowObserved": false
+        }
+      },
+      "subsequent": {
+        "sequence": 4,
+        "wallSeconds": 0.9126633,
+        "proof": {
+          "stagedInputSha256": "7aa3bbbfa5f63ff95203e564db1394094e1399885c420f3e2c83d7adbf5b91f3",
+          "artifactSha256": "844f3b36c3bd290fbf9e3af4f68beb2973b02344e4a5a2e5b743a7ea512e4f29",
+          "previewSha256": "9ddf963a8349ebe0257a5fed543b2a0ab7709c707bb0cbb1d41e1bef3e7f9cc9",
+          "settingsSha256": "b946b96b31bc0bde7ab0db5a99841de1b0655736971e7fba80e164091f505cce",
+          "gcodeSha256": "1e9c6e78a2d70f30cc358ccfad68a6c026009bb0da533fc93d9dd9a36b4550d1",
+          "archiveBytes": 57269,
+          "previewBytes": 850152,
+          "layerCount": 100,
+          "segmentCount": 14556,
+          "depositionMoveCount": 3876,
+          "exitCode": 0,
+          "visibleWindowObserved": false
+        }
+      }
+    }
+  ],
+  "method": {
+    "timer": "perf_counter_ns around unmodified run_slice; no per-phase hooks",
+    "includes": "Installed pin/profile verification, input checking/staging, AppContainer setup and cleanup, native process with export, diagnostics, archive validation, toolpath preview build and output writes.",
+    "excludes": "Fixture generation, benchmark readback and outer scratch cleanup; no worker or HTTP latency.",
+    "ordering": "PLA, PETG, PLA, PETG; first/subsequent are per profile, not cache states. Fresh staging and process each time; OS caches and background load were not controlled.",
+    "hashNote": "Staged ZIP and output hashes bind each sample; timestamps can differ between runs."
+  },
+  "notMeasured": [
+    "Native and preview phases in isolation",
+    "Peak memory or cancellation",
+    "Other OSes or accounts",
+    "GUI parity or displayed performance",
+    "Printer, firmware, telemetry or transfer"
+  ]
+}

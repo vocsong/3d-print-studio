@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Benchmark the real local geometry worker using only generated, disposable inputs."""
+
+import argparse
+import hashlib
+import importlib.metadata
+import inspect
+import json
+import os
+import platform
+import statistics
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from datetime import UTC, datetime
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = Path(__file__).resolve()
+MANIFEST = ROOT / 'tests/fixtures/benchmarks/fixtures.json'
+CORE_NS = 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'
+MODEL = '3D/3dmodel.model'
+MIB = 1024**2
+sys.path.insert(0, str(ROOT))
+
+
+def make_fixture(case, path):
+    """Write fixed-order, uncompressed OPC bytes without a third-party mesh source."""
+    n = case['subdivisions']
+    with zipfile.ZipFile(path, 'x') as archive:
+        archive.writestr(zipfile.ZipInfo('[Content_Types].xml'),
+                         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                         '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>'
+                         '</Types>')
+        archive.writestr(zipfile.ZipInfo('_rels/.rels'),
+                         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                         f'<Relationship Target="/{MODEL}" Id="model" '
+                         'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+        with archive.open(zipfile.ZipInfo(MODEL), 'w') as xml:
+            def emit(text):
+                xml.write(text.encode('ascii'))
+
+            emit(f'<model unit="millimeter" xmlns="{CORE_NS}"><resources>')
+            for index, obj in enumerate(case['objects'], 1):
+                emit(f'<object id="{index}" type="model"><mesh>')
+                emit(mesh_xml(n, obj['sizeMm']))
+                emit('</mesh></object>')
+            emit('</resources><build>')
+            for index, obj in enumerate(case['objects'], 1):
+                x, y, z = obj['originMm']
+                emit(f'<item objectid="{index}" transform="1 0 0 0 1 0 0 0 1 {x} {y} {z}"/>')
+            emit('</build></model>')
+
+
+def mesh_xml(n, size):
+    vertices, triangles = {}, []
+
+    def index(axis, side, u, v):
+        grid = [0, 0, 0]
+        grid[axis], grid[(axis + 1) % 3], grid[(axis + 2) % 3] = side, u, v
+        return vertices.setdefault(tuple(grid), len(vertices))
+
+    for axis in range(3):
+        for side in (0, n):
+            for u in range(n):
+                for v in range(n):
+                    a, b, c, d = (index(axis, side, i, j) for i, j in ((u, v), (u + 1, v), (u + 1, v + 1), (u, v + 1)))
+                    # Cyclic axes give positive winding; reverse the lower faces.
+                    for x, y, z in (((a, b, c), (a, c, d)) if side else ((a, c, b), (a, d, c))):
+                        triangles.append(f'<triangle v1="{x}" v2="{y}" v3="{z}"/>')
+
+    def coordinate(length, i):
+        # Round in integer micrometres × 1000, independent of float formatting.
+        whole, fraction = divmod((length * i * 1_000_000 + n // 2) // n, 1_000_000)
+        return f'{whole}.{fraction:06d}'.rstrip('0').rstrip('.') if fraction else str(whole)
+
+    xs, ys, zs = [[coordinate(length, i) for i in range(n + 1)] for length in size]
+    points = (f'<vertex x="{xs[i]}" y="{ys[j]}" z="{zs[k]}"/>' for i, j, k in vertices)
+    return '<vertices>' + ''.join(points) + '</vertices><triangles>' + ''.join(triangles) + '</triangles>'
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def inspect_scene(scene, out, case):
+    objects = scene['objects']
+    require(len(objects) == len(case['objects']), 'Unexpected object count')
+    require(len(scene['plates']) == 1 and scene['plates'][0]['objectIds'] == [obj['objectId'] for obj in objects],
+            'Unexpected plate layout')
+    triangles = 12 * case['subdivisions'] ** 2
+    preview_bytes, stl_bytes, ids = 0, 0, []
+    for obj, spec in zip(objects, case['objects'], strict=True):
+        low = spec['originMm']
+        high = [start + size for start, size in zip(low, spec['sizeMm'], strict=True)]
+        require(obj['bounds'] == [low, high] and obj['dimensions'] == spec['sizeMm'], 'Unexpected object bounds')
+        report = obj['geometryReport']
+        require(report['triangles'] == triangles and report['components'] == 1 and report['watertight'] and
+                report['windingConsistent'] and report['volumeMm3'], 'Unexpected geometry report')
+        mesh, preview = obj['meshAssetId'], obj['previewAssetId']
+        stl_size = (out / scene['_files'][mesh]).stat().st_size
+        require(stl_size == 84 + 50 * triangles, 'Unexpected STL size')
+        stl_bytes += stl_size
+        path = out / scene['_files'][preview]
+        with path.open('rb') as binary:
+            magic, version, length, json_bytes, tag = struct.unpack('<4sIII4s', binary.read(20))
+            require((magic, version, length, tag) == (b'glTF', 2, path.stat().st_size, b'JSON'), 'Invalid preview GLB')
+            doc = json.loads(binary.read(json_bytes))
+            item, = doc['meshes'][0]['primitives']
+            require(item['mode'] == 4 and 'indices' not in item and
+                    doc['accessors'][item['attributes']['POSITION']]['count'] == triangles * 3,
+                    'Preview lost one-to-one triangles')
+        preview_bytes += length
+        ids.append([mesh, preview])
+    low = [min(obj['bounds'][0][i] for obj in objects) for i in range(3)]
+    high = [max(obj['bounds'][1][i] for obj in objects) for i in range(3)]
+    return {'objectCount': len(objects), 'triangleCount': triangles * len(objects), 'sceneBoundsMm': [low, high],
+            'sceneDimensionsMm': [b - a for a, b in zip(low, high, strict=True)],
+            'previewBytes': preview_bytes, 'orderedStlBytes': stl_bytes, 'assetIds': ids}
+
+
+def peak_resident():
+    if sys.platform == 'win32':
+        import psutil
+
+        return {'bytes': psutil.Process().memory_info().peak_wset, 'method': 'Windows process peak working set'}
+    if sys.platform in ('darwin', 'linux'):
+        from resource import RUSAGE_SELF, getrusage
+
+        value = getrusage(RUSAGE_SELF).ru_maxrss
+        return {'bytes': int(value * (1 if sys.platform == 'darwin' else 1024)), 'method': 'Process ru_maxrss'}
+    return {'bytes': None, 'method': 'Unavailable on this OS'}
+
+
+def timed_imports(source, case, repeats):
+    from services.workers.geometry._core import Artifacts
+    from services.workers.runner import run
+
+    preview = Artifacts.preview
+    preview_seconds = 0.0
+    preview_calls = 0
+
+    def timed(self, *args, **kwargs):
+        nonlocal preview_seconds, preview_calls
+        start = time.perf_counter()
+        result = preview(self, *args, **kwargs)
+        preview_seconds += time.perf_counter() - start
+        preview_calls += 1
+        return result
+
+    request = import_request(source)
+    samples = []
+    with patch.object(Artifacts, 'preview', timed):
+        for index in range(repeats + 1):
+            out = Path.cwd() / f'phase-{index}'
+            preview_seconds = 0.0
+            preview_calls = 0
+            start = time.perf_counter()
+            scene = run(request, out)
+            total = time.perf_counter() - start
+            require(preview_calls == len(case['objects']), 'Expected one preview build per object')
+            samples.append({'importSeconds': total, 'previewBuildSeconds': preview_seconds})
+    return {'first': samples[0], 'warm': samples[1:], 'warmMedian': {
+        name: statistics.median(sample[name] for sample in samples[1:]) for name in samples[0]},
+        'peakResident': peak_resident(), 'validated': inspect_scene(scene, out, case)}
+
+
+def import_request(source):
+    return {'kind': 'import', 'input': str(source), 'filename': source.name, 'units': 'mm'}
+
+
+def sha256(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def benchmark(manifest, scratch, repeats):
+    import psutil
+
+    from services.api.core import MAX_UPLOAD, ApiError
+    from services.api.domain.computation import ENV_NAMES, compute
+    from services.api.domain.jobs import Cancelled
+    from services.workers.geometry._core import MAX_FACES, MAX_INPUT, MAX_OBJECTS, MAX_SCENE_FACES
+    from services.workers.geometry._three_mf import MAX_EXPANDED, MAX_MEMBER
+
+    defaults = inspect.signature(compute).parameters
+    timeout = defaults['timeout'].default
+    env = {key: os.environ[key] for key in ENV_NAMES if key in os.environ}
+    env.update({'PYTHONNOUSERSITE': '1', 'PYTHONUTF8': '1', 'OPENBLAS_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2',
+                'MKL_NUM_THREADS': '2'})
+    records = []
+    for case in manifest['cases']:
+        workspace = scratch / case['id']
+        workspace.mkdir()
+        source = workspace / 'fixture.3mf'
+        make_fixture(case, source)
+        source_hash = sha256(source)
+        actual, phase = workspace / 'worker', workspace / 'phase'
+        actual.mkdir()
+        phase.mkdir()
+        start = time.perf_counter()
+        scene, out = compute(import_request(source), actual, lambda: None)
+        worker_time = time.perf_counter() - start
+        checked = inspect_scene(scene, out, case)
+        phase_env = env | dict.fromkeys(('HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME',
+                                        'XDG_CACHE_HOME', 'TMP', 'TEMP', 'TMPDIR'), str(phase))
+        process = subprocess.run([sys.executable, '-B', str(SCRIPT), '--_phase', case['id'], str(repeats)],
+                                 cwd=workspace, env=phase_env, timeout=timeout * (repeats + 1), check=True,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, encoding='utf-8')
+        timings = json.loads(process.stdout)
+        require(timings.pop('validated') == checked and sha256(source) == source_hash,
+                'Instrumented import differs from the production worker or source changed')
+        records.append({'fixtureId': case['id'], 'inputSha256': source_hash, 'inputBytes': source.stat().st_size,
+                        'productionWorkerSeconds': worker_time, **checked, 'phases': timings})
+
+    # Exercise the actual child error envelope, not just the production constants.
+    over_limit = scratch / 'over-limit.stl'
+    count = MAX_FACES + 1
+    record = struct.pack('<12fH', 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0)
+    with over_limit.open('wb') as stream:
+        stream.write(b'benchmark triangle limit'.ljust(80, b' '))
+        stream.write(struct.pack('<I', count))
+        stream.write(record * count)
+    limit_work = scratch / 'limit'
+    limit_work.mkdir()
+    try:
+        compute(import_request(over_limit), limit_work, lambda: None)
+    except ApiError as exc:
+        require(exc.code == 'GEOMETRY_INVALID' and 'triangle count exceeds limit' in exc.message,
+                'Oversized STL was rejected for the wrong reason')
+        rejected = {'result': 'pass', 'triangleCount': count, 'code': exc.code, 'message': exc.message}
+    else:
+        raise RuntimeError('Oversized STL was accepted')
+
+    cancelled_work = scratch / 'cancel'
+    cancelled_work.mkdir()
+    calls = 0
+
+    def cancel_second_checkpoint():
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise Cancelled()
+
+    start = time.perf_counter()
+    try:
+        compute(import_request(scratch / 'large' / 'fixture.3mf'), cancelled_work, cancel_second_checkpoint)
+    except Cancelled:
+        cancelled = {'result': 'pass', 'checkpoint': calls, 'secondsFromComputeStart': time.perf_counter() - start}
+        require(not (cancelled_work / 'out' / 'result.json').exists(), 'Cancelled child published a result')
+    else:
+        raise RuntimeError('Production worker did not stop at the cancellation checkpoint')
+
+    source_files = [SCRIPT, MANIFEST, ROOT / 'services/workers/runner.py', ROOT / 'services/api/core.py',
+                    ROOT / 'services/api/domain/computation.py', ROOT / 'services/api/domain/jobs.py',
+                    ROOT / 'services/workers/mesh_review_limits.py', ROOT / 'services/workers/stored_mesh.py',
+                    ROOT / 'services/workers/horizontal_sample.py',
+                    *sorted((ROOT / 'services/workers/geometry').glob('*.py'))]
+    return {'schemaVersion': 1, 'recordedAtUtc': datetime.now(UTC).isoformat(),
+            'fixtureRecipe': manifest['recipe'], 'fixtureLicence': manifest['licence'], 'warmRunsPerFixture': repeats,
+            'sourceFilesSha256': {p.relative_to(ROOT).as_posix(): sha256(p) for p in source_files},
+            'host': {'os': platform.system(), 'osBuild': platform.version(), 'architecture': platform.machine(),
+                     'processor': platform.processor(), 'logicalCpus': psutil.cpu_count(),
+                     'physicalCores': psutil.cpu_count(logical=False), 'totalRamBytes': psutil.virtual_memory().total,
+                     'python': platform.python_version(), 'usingRepoVenv': Path(sys.prefix) == ROOT / '.venv',
+                     'packages': {name: importlib.metadata.version(name) for name in ('defusedxml', 'numpy', 'psutil')}},
+            'cases': records, 'checks': {'stlTriangleLimit': rejected, 'workerCheckpointCancellation': cancelled},
+            'limits': {'httpUploadBytes': MAX_UPLOAD, 'workerInputBytes': MAX_INPUT, 'max3mfMemberBytes': MAX_MEMBER,
+                       'max3mfExpandedBytes': MAX_EXPANDED, 'maxObjects': MAX_OBJECTS,
+                       'maxTrianglesPerObject': MAX_FACES, 'maxPlacedTriangles': MAX_SCENE_FACES,
+                       'workerWallSeconds': timeout, 'workerPolledTreeRssBytes': defaults['max_memory'].default},
+            'notMeasured': ['Other hosts or service sessions', 'Native slicer and toolpath preview',
+                            'Browser and GPU performance', 'Printer telemetry', 'HTTP/API latency']}
+
+
+def print_summary(report):
+    host = report['host']
+    print(f"{host['os']} {host['osBuild']} {host['architecture']} | Python {host['python']}")
+    print('Fixture  Objects  Triangles  Worker s  Import s  GLB s  Peak phase MiB')
+    for case in report['cases']:
+        phase = case['phases']
+        warm = phase['warmMedian']
+        peak = phase['peakResident']['bytes']
+        print(f"{case['fixtureId']:7} {case['objectCount']:8} {case['triangleCount']:10,} "
+              f"{case['productionWorkerSeconds']:9.3f} {warm['importSeconds']:9.4f} {warm['previewBuildSeconds']:6.4f} "
+              f"{f'{peak / MIB:.1f}' if peak is not None else 'n/a':>15}")
+    print('Import and nested GLB timings are warm medians; worker timings are fresh-process wall times.')
+    for name, check in report['checks'].items():
+        print(f"{name}: {check['result']}")
+    print('Not measured: ' + '; '.join(report['notMeasured']) + '.')
+
+
+def main():
+    manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
+    if len(sys.argv) == 4 and sys.argv[1] == '--_phase':
+        case = next(case for case in manifest['cases'] if case['id'] == sys.argv[2])
+        print(json.dumps(timed_imports(Path.cwd() / 'fixture.3mf', case, int(sys.argv[3]))))
+        return
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--warm-runs', type=int, default=3, choices=range(1, 11), metavar='1..10')
+    cli.add_argument('--output', type=Path, help='New JSON output file; refuses to overwrite')
+    args = cli.parse_args()
+    if args.output and args.output.exists():
+        cli.error('--output must be a new file')
+    # Keep generated inputs and all child outputs outside the checkout and owner state.
+    with tempfile.TemporaryDirectory(prefix='v3s-benchmark-') as directory:
+        report = benchmark(manifest, Path(directory), args.warm_runs)
+    if args.output:
+        with args.output.open('x', encoding='utf-8', newline='\n') as stream:
+            json.dump(report, stream, allow_nan=False, indent=2)
+            stream.write('\n')
+    print_summary(report)
+
+
+if __name__ == '__main__':
+    main()

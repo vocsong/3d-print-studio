@@ -1,0 +1,283 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-11-29T04:16:41.565894+00:00",
+  "fixtureRecipe": "subdivided-cuboids-core-3mf-v1",
+  "fixtureLicence": "CC0-1.0",
+  "warmRunsPerFixture": 3,
+  "sourceFilesSha256": {
+    "scripts/benchmark-fixtures": "1dc59445c9ae38c788565b72bd7049b58cba5e7cb03fdc15685401f421bfe49b",
+    "tests/fixtures/benchmarks/fixtures.json": "3c3af666575bfe693a9ea0b332525ca5453cff0616a74d9cb9c5b864b9ad5ba6",
+    "services/workers/runner.py": "31eefeefc66b887be9d62d3ea6ce8c6e0c9ea36ae3d64da3754ed884b9054f66",
+    "services/api/core.py": "0bac0c376695592986f8c2c9bd70c358301ab485ba98a28561e6ef445a8dba6e",
+    "services/api/domain/computation.py": "d5ec721ec22cacd2507bc120ed7851c40c06106c067c9f8a6e347fa176511dab",
+    "services/api/domain/jobs.py": "e9c2dd7f12e574b98d048ebf0e422355c19ad3d0eda26027fa41fc97252692fb",
+    "services/workers/mesh_review_limits.py": "4519af925b2b68665d9cb3cff5cfd6525da6737a289859da3bb884720509e1c9",
+    "services/workers/geometry/__init__.py": "49570f270ae592a8d3145b15da7cbe2d0271bed31042783e96a605beb9b75e6a",
+    "services/workers/geometry/_catalog.py": "5fd2bbce92ca5f1e27403da99cd38bd46120a7e337e92931ce91212cb4f0bd6b",
+    "services/workers/geometry/_contact.py": "1328379433a49cb22bf5285cd243f16f557b9bfaf366d623390c544dc2c30753",
+    "services/workers/geometry/_coplanar.py": "175575503062c62ab29c9a971a7947aca7128cbd36bd7b5e23de712b6a4a1250",
+    "services/workers/geometry/_core.py": "f078387a396bf500d356b229a43fba696909ca0e30dd2bd55ddf3aff8312cc6c",
+    "services/workers/geometry/_edit.py": "d020af1770ad435b86f97ab152799234b64ded6a51b9e4c910c1d13d45044e2d",
+    "services/workers/geometry/_gltf.py": "880a25c0bbdd488e76cc86d5f0764208e3512d68c5b2130c08d12aa9636e75fc",
+    "services/workers/geometry/_noncoplanar.py": "1fbd9ac5d9fec4f5ff333b09112d05c47747bc3f5abb7691b5ad0dad2d3f8188",
+    "services/workers/geometry/_placed_coplanar.py": "b44adc7021f6724013b2acc97ad6725e6b4a4888e37eadb3048b7e6ea5f52bf8",
+    "services/workers/geometry/_placed_crossing.py": "19a23fb40ee3a5136e880cec051f5283d493b97d6cc92a4a8eb9808b4d3e4afc",
+    "services/workers/geometry/_placed_noncoplanar.py": "0824533e4a36541f15e06e56bf673a971df5c03e7af11462e8f0e9525fcf5906",
+    "services/workers/geometry/_printability.py": "5ecbfb5f8c140ace04187fcb99e7079e0969423436044f0c184ef2df252e1b48",
+    "services/workers/geometry/_solid_bounds.py": "a529d5b031d748749df17329a20f29b7daa294704c94d77d261df50b66c40334",
+    "services/workers/geometry/_solid_faces.py": "8acd528b78f54c824f96c37852a34913cb6f2aef846dee556cf46a4d1af04029",
+    "services/workers/geometry/_solids.py": "a736dafa169bb0777366e0bd93a7313991bf419413edf561f44fefa97907163a",
+    "services/workers/geometry/_step.py": "04f756d0868c2de227cb8e23a1bc50a153401f813679ee73dfb9bc2fe03101b7",
+    "services/workers/geometry/_texture_palette.py": "d6690c3195f23bd2c5bd50d25a73f13b2d746bd9d8669212d35eddee11700717",
+    "services/workers/geometry/_three_mf.py": "e5e28c55d6250a34360705d5061815bb67d2e4a88bd98d91814afb011d4b2555",
+    "services/workers/geometry/_transverse.py": "0080a4d78c0b19ccbfd7380bbc9f71c869cb7c2936342cc08b0ee0c6c15e995a"
+  },
+  "host": {
+    "os": "Windows",
+    "osBuild": "10.0.26200",
+    "architecture": "AMD64",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logicalCpus": 28,
+    "physicalCores": 20,
+    "totalRamBytes": 68475547648,
+    "python": "3.13.5",
+    "usingRepoVenv": true,
+    "packages": {
+      "defusedxml": "0.7.1",
+      "numpy": "2.4.2",
+      "psutil": "7.2.2"
+    }
+  },
+  "cases": [
+    {
+      "fixtureId": "small",
+      "inputSha256": "d2d5a95e1e37d6042df4ba88636a8fd1eff991ad606489f67d96b6cc4c2d92c5",
+      "inputBytes": 1741,
+      "productionWorkerSeconds": 0.21794360000058077,
+      "objectCount": 1,
+      "triangleCount": 12,
+      "sceneBoundsMm": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          20.0,
+          20.0,
+          20.0
+        ]
+      ],
+      "sceneDimensionsMm": [
+        20.0,
+        20.0,
+        20.0
+      ],
+      "previewBytes": 1660,
+      "orderedStlBytes": 684,
+      "assetIds": [
+        [
+          "mesh-12b2d79a7b2bd4a851572cdda5d00c619177c6aca4cc22b2378dd62fe9302522",
+          "preview-d2cd7a21337a5c85d21d2e5bdb40cb85d0f3bff422524808a68349569b121a17"
+        ]
+      ],
+      "phases": {
+        "first": {
+          "importSeconds": 0.015084700018633157,
+          "previewBuildSeconds": 0.0008174999966286123
+        },
+        "warm": [
+          {
+            "importSeconds": 0.012374200014164671,
+            "previewBuildSeconds": 0.0006858999840915203
+          },
+          {
+            "importSeconds": 0.012228100007632747,
+            "previewBuildSeconds": 0.000667200016323477
+          },
+          {
+            "importSeconds": 0.012360199994873255,
+            "previewBuildSeconds": 0.0006772000051569194
+          }
+        ],
+        "warmMedian": {
+          "importSeconds": 0.012360199994873255,
+          "previewBuildSeconds": 0.0006772000051569194
+        },
+        "peakResident": {
+          "bytes": 108703744,
+          "method": "Windows process peak working set"
+        }
+      }
+    },
+    {
+      "fixtureId": "medium",
+      "inputSha256": "8e201224cc55ca7215d4bd79e186a98b4304965e340d2c62a4bdc0185058d4fd",
+      "inputBytes": 810051,
+      "productionWorkerSeconds": 0.434840300003998,
+      "objectCount": 2,
+      "triangleCount": 13824,
+      "sceneBoundsMm": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          112.0,
+          60.0,
+          28.0
+        ]
+      ],
+      "sceneDimensionsMm": [
+        112.0,
+        60.0,
+        28.0
+      ],
+      "previewBytes": 996948,
+      "orderedStlBytes": 691368,
+      "assetIds": [
+        [
+          "mesh-9ee5d157e005039c7bb2f21fe6329d0b7973a39aea11679701a4b957bed2c76d",
+          "preview-4162262b2c95fcbd797d9087c345c69351d4c7ac05916d0d8e4a1c9ddfd4bd17"
+        ],
+        [
+          "mesh-af0f40786986ea92809abe15b309ffb0faa596355568bc240b8d58256a196f15",
+          "preview-995e77c0f472c3727b756c912075adf02fe38c40edd213c0ac817c0df466a153"
+        ]
+      ],
+      "phases": {
+        "first": {
+          "importSeconds": 0.13459569998667575,
+          "previewBuildSeconds": 0.006698100012727082
+        },
+        "warm": [
+          {
+            "importSeconds": 0.12937859998783097,
+            "previewBuildSeconds": 0.006024399976013228
+          },
+          {
+            "importSeconds": 0.12718969999696128,
+            "previewBuildSeconds": 0.0065184999839402735
+          },
+          {
+            "importSeconds": 0.12726330000441521,
+            "previewBuildSeconds": 0.005699999979697168
+          }
+        ],
+        "warmMedian": {
+          "importSeconds": 0.12726330000441521,
+          "previewBuildSeconds": 0.006024399976013228
+        },
+        "peakResident": {
+          "bytes": 117161984,
+          "method": "Windows process peak working set"
+        }
+      }
+    },
+    {
+      "fixtureId": "large",
+      "inputSha256": "a46f6b2936172b5a0e661a43c9393411bdcf469442cf479766cc0fb435568950",
+      "inputBytes": 24591779,
+      "productionWorkerSeconds": 3.838488100009272,
+      "objectCount": 4,
+      "triangleCount": 388800,
+      "sceneBoundsMm": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          180.0,
+          172.0,
+          52.0
+        ]
+      ],
+      "sceneDimensionsMm": [
+        180.0,
+        172.0,
+        52.0
+      ],
+      "previewBytes": 27996864,
+      "orderedStlBytes": 19440336,
+      "assetIds": [
+        [
+          "mesh-06b7fbeaa6437008e34c720e11fe94fc6f1ab7e3371d7ea3e0c507d6fcc08aac",
+          "preview-539165eb9fc05923912bf73760f76124d0e3626b29a3e7ba08d22948b8a714dd"
+        ],
+        [
+          "mesh-5ab0693cfe435297927de6d079366287909c949187375cd1be4c57a8ea21c566",
+          "preview-52d68744621dc0b99345dfc70bf33f10597e1436967df5eab5400ab8701768a8"
+        ],
+        [
+          "mesh-232b6f57c19bf869b5afd11a7de28d5397c4052ecc3b47ab800b917cf5e4e44d",
+          "preview-3df6e53cd06f7ef3ef1966edc04fd1333b96ba6166de0799060e22fad704f8ab"
+        ],
+        [
+          "mesh-5693e9fb15066146c08a1599080d03bc7e6b459a46d7871d41327304ce1df1ca",
+          "preview-f49385a569a29b3ea4909f8bb31bbd0c33b986760e79df00d156bfbd7f73fe36"
+        ]
+      ],
+      "phases": {
+        "first": {
+          "importSeconds": 3.4285152000084054,
+          "previewBuildSeconds": 0.14173480003955774
+        },
+        "warm": [
+          {
+            "importSeconds": 3.4236886000144295,
+            "previewBuildSeconds": 0.1372407999879215
+          },
+          {
+            "importSeconds": 3.456704099982744,
+            "previewBuildSeconds": 0.14910620002774522
+          },
+          {
+            "importSeconds": 3.4154314000043087,
+            "previewBuildSeconds": 0.13311649998649955
+          }
+        ],
+        "warmMedian": {
+          "importSeconds": 3.4236886000144295,
+          "previewBuildSeconds": 0.1372407999879215
+        },
+        "peakResident": {
+          "bytes": 427110400,
+          "method": "Windows process peak working set"
+        }
+      }
+    }
+  ],
+  "checks": {
+    "stlTriangleLimit": {
+      "result": "pass",
+      "triangleCount": 250001,
+      "code": "GEOMETRY_INVALID",
+      "message": "STL triangle count exceeds limit or is zero"
+    },
+    "workerCheckpointCancellation": {
+      "result": "pass",
+      "checkpoint": 2,
+      "secondsFromComputeStart": 0.23175239999545738
+    }
+  },
+  "limits": {
+    "httpUploadBytes": 262144000,
+    "workerInputBytes": 67108864,
+    "max3mfMemberBytes": 50331648,
+    "max3mfExpandedBytes": 117440512,
+    "maxObjects": 128,
+    "maxTrianglesPerObject": 250000,
+    "maxPlacedTriangles": 500000,
+    "workerWallSeconds": 200,
+    "workerPolledTreeRssBytes": 3221225472
+  },
+  "notMeasured": [
+    "Other hosts or service sessions",
+    "Native slicer and toolpath preview",
+    "Browser and GPU performance",
+    "Printer telemetry",
+    "HTTP/API latency"
+  ]
+}

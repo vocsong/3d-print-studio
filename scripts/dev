@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+if [[ -x .venv/bin/python ]]; then py=.venv/bin/python; else py=.venv/Scripts/python.exe; fi
+if [[ ! -x $py ]]; then printf 'Install the locked dependencies with uv sync --locked first.\n' >&2; exit 2; fi
+(cd apps/web && npm ci --include=dev --no-audit --no-fund && npm run build)
+export STUDIO_MODE=development
+export STUDIO_ORIGIN="http://127.0.0.1:${STUDIO_DEV_PORT:-8000}"
+exec "$py" -m services.api.cli serve --port "${STUDIO_DEV_PORT:-8000}"

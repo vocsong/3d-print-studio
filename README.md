@@ -1,0 +1,40 @@
+# Vocs 3D Studio
+
+A private browser workspace for model discovery, versioned editing, slicing, and supervised P2S print preparation. **Development build. Not yet approved to control a real printer.**
+
+## Run on the development host
+
+Prerequisites: CPython **3.13**, [uv](https://docs.astral.sh/uv/), Node **22.12+** and npm. From the project root:
+
+```sh
+uv sync --locked
+npm --prefix apps/web ci --include=dev --no-audit --no-fund
+npm --prefix apps/web run build
+uv run --locked python -m services.api.cli serve
+```
+
+Open `http://127.0.0.1:8000` and create the first owner account. Development is authenticated and loopback-only. `bash scripts/dev` also builds and serves the app. To test printer workflows with **no hardware**, set `STUDIO_SIMULATOR=1` and explicitly add a simulator on the Printer page. External services are off until configured; none is needed to import or edit. Choose a snapshot of a **locally verified** profile in Prepare. At present only the pinned Windows Bambu build is verified. Do not use unrelated user models as test fixtures.
+
+On Windows PowerShell, set ` $env:STUDIO_SIMULATOR = '1' ` before the `serve` command when testing with the simulator. `uv run --locked python scripts/check-environment --json` inventories the current host without contacting a printer or provider.
+
+## Supported workflows and boundaries
+
+- **Library and editor:** STL, STEP, standard/selected vendor 3MF, and self-contained GLB/glTF. Search and filter saved projects across bounded pages, including older projects outside the recent list. Keep originals; review preservation, edit previews and revision history. Reopen completed drafts from History without rerunning them. Edit selected geometry, build deterministic templates, assign logical filaments, or export a project, 3MF or selected geometry.
+- **Slicing:** validated native Bambu Studio **02.09.01.70** on Windows x64, P2S 0.4 mm nozzle, Textured PEI, separate approved PLA and PETG profiles. Review actual layer paths and estimated material/time. One logical filament per selected plate. Unsupported slicer inputs block local slicing. Orca and macOS slicing remain unverified. See [engine evidence](docs/compatibility/slicer.md).
+- **Printer:** simulator exercises explicit preflight, attempts, controls, history, camera snapshot and maintenance. Live P2S is an unverified passive LAN telemetry candidate, not an upload/start/control integration. No firmware writes or cloud impersonation. Use the vendor's verified workflow manually when needed. See [printer evidence](docs/compatibility/printer.md).
+- **Discovery and cloud:** assisted import for all six sources, with optional documented search connections. OpenAI-compatible edit proposals and Meshy generation are opt-in with owner credentials, explicit review and cost controls. Live accounts are not required or used by CI. See [provider evidence](docs/compatibility/providers.md).
+- **Operations:** private state, durable job/event history, backups and safe restore. [macOS installation](docs/runbooks/macos.md) requires target validation. [Backup/recovery](docs/runbooks/recovery.md) and [printer verification](docs/runbooks/p2s-verification.md) describe what needs an owner action and what remains unverified.
+
+## Checks
+
+```sh
+uv run --locked ruff check services tests/integration
+uv run --locked pytest -q
+uv run --locked python scripts/generate-contracts
+npm --prefix apps/web run contracts
+npm --prefix apps/web run build
+```
+
+See [browser tests](tests/e2e/README.md) and `scripts/run-fixtures` for offline test modes. Native-engine cases are opt-in or skipped when the pinned installation is unavailable; confirm the collected cases before claiming compatibility. Tests never start a physical printer or create any paid remote task.
+
+[Implementation plan](docs/vocs-3d-studio-implementation-plan.md) · [Progress and release gates](docs/progress.md)

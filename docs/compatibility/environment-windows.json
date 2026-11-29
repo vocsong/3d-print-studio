@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-11-27T23:58:19.927222+00:00",
+  "operatingSystem": "Windows",
+  "systemBuild": "10.0.26200",
+  "architecture": "AMD64",
+  "macOSVersion": null,
+  "installedApplications": {
+    "bambu": {
+      "executablePresent": true
+    },
+    "orca": {
+      "executablePresent": false
+    }
+  },
+  "gitRevision": null,
+  "macModel": null,
+  "memoryBytes": 68475547648,
+  "logicalCPUs": 28,
+  "diskFreeBytes": 96912125952,
+  "runtime": {
+    "python": "3.13.5",
+    "sqlite": "3.49.1",
+    "node": "v22.23.5"
+  },
+  "packages": {
+    "fastapi": "0.135.1",
+    "cadquery": "2.8.0",
+    "cadquery-ocp": "7.9.3.1.1",
+    "trimesh": "4.11.3",
+    "manifold3d": "3.4.1",
+    "paho-mqtt": "2.1.0"
+  },
+  "scope": "Host inspection; no service account, live device, engine execution or credentialed provider check.",
+  "slicers": {
+    "schemaVersion": 1,
+    "engines": [
+      {
+        "id": "bambu",
+        "available": true,
+        "activeVariant": "bambu-win-x64-02.09.01.70",
+        "profileIds": [
+          "bambu-p2s-04-pla-standard",
+          "bambu-p2s-04-petg-standard"
+        ],
+        "variants": [
+          {
+            "id": "bambu",
+            "variant": "bambu-win-x64-02.09.01.70",
+            "platform": "win32",
+            "verified": true,
+            "version": "02.09.01.70",
+            "architecture": "AMD64",
+            "runner": "windows-appcontainer-v1",
+            "fingerprints": {
+              "BambuStudio.dll": "159143038f5e71f8de0d08e19419b2f4495a8783c82ea4dfcc36f9d77934675d",
+              "bambu-studio.exe": "73e626fc06484a38f2b26a5e4e21a1a7d80ba2969ad3993d497bc7d21b34a129",
+              "resources/profiles/BBL.json": "91a939d799d929d653c0030bc44a6254d2e5ae4eef529f96882c1a3d5d76dbee",
+              "resources/profiles/BBL/cli_config.json": "d02d8ec3dc646eb17f90f9a0e75d54b9dd4b663a6ea56b28106ae487dc32e06c",
+              "resources/profiles/BBL/machine/Bambu Lab P2S.json": "dc0ee652bfb35553768b2a9005e7b4c2e62ffa961411d9829ea2f07d90e536d1"
+            },
+            "available": true,
+            "profileIds": [
+              "bambu-p2s-04-pla-standard",
+              "bambu-p2s-04-petg-standard"
+            ]
+          },
+          {
+            "id": "bambu",
+            "variant": "bambu-macos",
+            "platform": "darwin",
+            "verified": false,
+            "available": false,
+            "profileIds": [],
+            "code": "engine_unverified",
+            "reason": "Bambu macOS CLI, profile resources and slice archive have not been verified."
+          },
+          {
+            "id": "bambu",
+            "variant": "bambu-linux",
+            "platform": "linux",
+            "verified": false,
+            "available": false,
+            "profileIds": [],
+            "code": "engine_unverified",
+            "reason": "Bambu Linux CLI, profile resources and slice archive have not been verified."
+          }
+        ]
+      },
+      {
+        "id": "orca",
+        "available": false,
+        "activeVariant": null,
+        "profileIds": [],
+        "variants": [
+          {
+            "id": "orca",
+            "variant": "orca-windows",
+            "platform": "win32",
+            "verified": false,
+            "available": false,
+            "profileIds": [],
+            "code": "engine_unverified",
+            "reason": "No Orca CLI on PATH was found here; no Windows Orca capability has been verified."
+          },
+          {
+            "id": "orca",
+            "variant": "orca-macos-v2.5.2-candidate",
+            "platform": "darwin",
+            "verified": false,
+            "version": "2.5.2",
+            "available": false,
+            "profileIds": [],
+            "code": "engine_unverified",
+            "reason": "Candidate only; Orca macOS CLI, profile resources and output have not been verified."
+          },
+          {
+            "id": "orca",
+            "variant": "orca-linux",
+            "platform": "linux",
+            "verified": false,
+            "available": false,
+            "profileIds": [],
+            "code": "engine_unverified",
+            "reason": "Orca Linux CLI, profile resources and slice archive have not been verified."
+          }
+        ]
+      }
+    ],
+    "scope": "local-slice-review",
+    "transmit": false,
+    "limitations": {
+      "input": "geometry-only-3mf",
+      "plates": [
+        1
+      ],
+      "logicalFilaments": [
+        1
+      ],
+      "customSettings": false,
+      "annotations": false,
+      "guiParityVerified": false
+    }
+  }
+}

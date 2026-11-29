@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "plan": "O03 / \u00a720",
+  "run": {
+    "spec": "tests/e2e/viewport-benchmark.spec.ts",
+    "workers": 1,
+    "passed": 2,
+    "skipped": 0,
+    "nativeTests": 0
+  },
+  "environment": {
+    "platform": "win32",
+    "os": "Windows 11 Pro",
+    "osRelease": "10.0.26200",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "logicalCpus": 28,
+    "ramBytes": 68475547648,
+    "node": "v22.23.5",
+    "python": "3.13.5",
+    "playwright": "1.58.2",
+    "three": "0.183.1",
+    "channel": "chrome",
+    "chrome": "158.0.8127.37",
+    "headless": true,
+    "chromeArgs": [
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+      "--proxy-server=http://127.0.0.1:1",
+      "--proxy-bypass-list=127.0.0.1"
+    ],
+    "graphicsBackend": "software (SwiftShader)",
+    "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "vendor": "Google Inc. (Google)",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "antialias": true
+  },
+  "studio": {
+    "mode": "development",
+    "printer": {
+      "adapter": "simulator",
+      "identity": {
+        "model": "P2S Simulator",
+        "firmware": "sim-1",
+        "verified": true
+      }
+    },
+    "loopbackOnly": true
+  },
+  "fixture": {
+    "id": "medium",
+    "recipe": "subdivided-cuboids-core-3mf-v1",
+    "licence": "CC0-1.0",
+    "subdivisions": 24,
+    "plates": 1,
+    "objects": 2,
+    "objectBoundsMm": [
+      [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          40,
+          32,
+          20
+        ]
+      ],
+      [
+        [
+          56,
+          12,
+          0
+        ],
+        [
+          112,
+          60,
+          28
+        ]
+      ]
+    ],
+    "triangles": 13824,
+    "inputBytes": 810051,
+    "inputSha256": "8e201224cc55ca7215d4bd79e186a98b4304965e340d2c62a4bdc0185058d4fd",
+    "glbs": [
+      {
+        "bytes": 498476,
+        "triangles": 6912,
+        "sha256": "4162262b2c95fcbd797d9087c345c69351d4c7ac05916d0d8e4a1c9ddfd4bd17"
+      },
+      {
+        "bytes": 498472,
+        "triangles": 6912,
+        "sha256": "995e77c0f472c3727b756c912075adf02fe38c40edd213c0ac817c0df466a153"
+      }
+    ]
+  },
+  "metric": "Full-geometry WebGL draw submissions in orbit-triggered rAF callbacks; not GPU completion or display FPS",
+  "gesture": {
+    "warmupMs": 1000,
+    "measureMs": 4000,
+    "inputTimerMs": 8,
+    "pathPeriodMs": 1800,
+    "amplitudeCssPx": [
+      79,
+      23
+    ]
+  },
+  "cases": [
+    {
+      "recordedAtUtc": "2026-11-29T04:39:29.586Z",
+      "project": "desktop",
+      "device": "Desktop Chrome",
+      "isMobile": false,
+      "hasTouch": false,
+      "coarsePointer": false,
+      "viewportCssPx": [
+        1440,
+        900
+      ],
+      "devicePixelRatio": 1,
+      "canvasCssPx": [
+        684,
+        655
+      ],
+      "drawingBufferPx": [
+        684,
+        655
+      ],
+      "pointerType": "mouse",
+      "inputMoves": 498,
+      "incompleteOrbitCallbacks": 0,
+      "fullSceneSubmissions": 206,
+      "submissionsInEachSecond": [
+        51,
+        52,
+        51,
+        52
+      ],
+      "submissionsPerSecond": 51.5,
+      "interSubmissionMs": {
+        "samples": 205,
+        "p50": 19.4,
+        "p95": 20.6,
+        "max": 22.2
+      },
+      "referenceFps": 30,
+      "referenceIntervalMs": 33.33,
+      "deltaFrom30PerSecond": 21.5
+    },
+    {
+      "recordedAtUtc": "2026-11-29T04:39:40.005Z",
+      "project": "phone",
+      "device": "Pixel 7 emulation",
+      "isMobile": true,
+      "hasTouch": true,
+      "coarsePointer": true,
+      "viewportCssPx": [
+        412,
+        839
+      ],
+      "devicePixelRatio": 2.625,
+      "canvasCssPx": [
+        390,
+        383.9375
+      ],
+      "drawingBufferPx": [
+        487,
+        479
+      ],
+      "pointerType": "touch",
+      "inputMoves": 499,
+      "incompleteOrbitCallbacks": 0,
+      "fullSceneSubmissions": 294,
+      "submissionsInEachSecond": [
+        74,
+        75,
+        73,
+        72
+      ],
+      "submissionsPerSecond": 73.5,
+      "interSubmissionMs": {
+        "samples": 293,
+        "p50": 13.5,
+        "p95": 16.7,
+        "max": 20.1
+      },
+      "referenceFps": 30,
+      "referenceIntervalMs": 33.33,
+      "deltaFrom30PerSecond": 43.5
+    }
+  ],
+  "sourceFilesSha256": {
+    "scripts/benchmark-fixtures": "1dc59445c9ae38c788565b72bd7049b58cba5e7cb03fdc15685401f421bfe49b",
+    "tests/fixtures/benchmarks/fixtures.json": "3c3af666575bfe693a9ea0b332525ca5453cff0616a74d9cb9c5b864b9ad5ba6",
+    "apps/web/src/Viewport.tsx": "d0249060cf85e9e763116d1ef4322725270b355df93ce61cd896d9c2214d442a",
+    "apps/web/package-lock.json": "8e98551d98f075decdc8aef3a2835640b8d20aee6fe7ed97b94baa411ec3531e",
+    "tests/e2e/playwright.config.ts": "37181b93bdf6d325009c1216fbe85753f271c68215880a81d9cbba88070dec93",
+    "tests/e2e/support/studio.ts": "d6f59ac267465593624af2d212e468ff2d55656a1749f0ef97ab0940a943780e",
+    "tests/e2e/support/viewport-benchmark.ts": "dfe22026050c5e9cb45bd55bd564899e2a41518832cfec1879742889f726a217",
+    "tests/e2e/viewport-benchmark.spec.ts": "349d5aba0a4a5ece9ff2d29b590807e6423747a0784f6d5830e0f818893d719c"
+  }
+}

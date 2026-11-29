@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "recipe": "subdivided-cuboids-core-3mf-v1",
+  "licence": "CC0-1.0",
+  "units": "mm",
+  "cases": [
+    {
+      "id": "small",
+      "subdivisions": 1,
+      "objects": [
+        {"sizeMm": [20, 20, 20], "originMm": [0, 0, 0]}
+      ]
+    },
+    {
+      "id": "medium",
+      "subdivisions": 24,
+      "objects": [
+        {"sizeMm": [40, 32, 20], "originMm": [0, 0, 0]},
+        {"sizeMm": [56, 48, 28], "originMm": [56, 12, 0]}
+      ]
+    },
+    {
+      "id": "large",
+      "subdivisions": 90,
+      "objects": [
+        {"sizeMm": [64, 60, 36], "originMm": [0, 0, 0]},
+        {"sizeMm": [76, 64, 44], "originMm": [88, 0, 0]},
+        {"sizeMm": [72, 84, 34], "originMm": [0, 88, 0]},
+        {"sizeMm": [92, 76, 52], "originMm": [88, 88, 0]}
+      ]
+    }
+  ]
+}

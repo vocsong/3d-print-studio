@@ -1,0 +1,32 @@
+.printer-page .panel, .printer-device, .printer-line { overflow-wrap: anywhere; }
+.printer-grid { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); align-items: start; gap: 14px; }
+.printer-grid > .stack { align-content: start; }
+.printer-picker { width: min(100%, 440px); }
+.printer-fields { border: 0; padding: 0; }
+.printer-fields > label + label { margin-top: 0; }
+.printer-line small { display: block; }
+.printer-page progress { width: 100%; accent-color: var(--accent); }
+.printer-features { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 7px; }
+.printer-features > div, .printer-trays > li, .printer-record { padding: 9px 10px; border-radius: 7px; border: 1px solid var(--rule); background: var(--base); min-width: 0; }
+.printer-features dt { font-size: .79rem; }
+.printer-features dd { margin: 5px 0 0; }
+.printer-trays { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 139px), 1fr)); gap: 7px; padding: 0; margin: 0; list-style: none; }
+.printer-trays small { display: block; }
+.printer-swatch { width: 12px; height: 12px; flex: none; border: 1px solid #adbcb875; border-radius: 3px; }
+.printer-camera { margin: 0; }
+.printer-camera img { width: 100%; display: block; aspect-ratio: 16 / 9; object-fit: contain; background: var(--base); border: 1px solid var(--rule); border-radius: 8px; }
+.printer-camera figcaption { margin-top: 6px; }
+.printer-steps, .printer-list { margin: 0; }
+.printer-list { padding-inline-start: 19px; }
+.printer-list:has(> .timeline-row) { padding: 0; list-style: none; }
+.printer-steps { display: flex; flex-wrap: wrap; padding: 0; list-style: none; gap: 8px; }
+.printer-steps > li { display: flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--rule); border-radius: 7px; font-size: .82rem; color: var(--muted); }
+.printer-steps > li > span { font-family: var(--mono); font-size: .7rem; }
+.printer-steps > [aria-current=step] { border-color: var(--warn); color: var(--warn); }
+.printer-steps > .done { color: var(--accent); }
+.printer-review { scroll-margin-top: 12px; }
+.printer-confirm { justify-content: space-between; align-items: center; }
+.printer-record summary { flex-wrap: wrap; }
+.printer-result { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.printer-result label { flex: 1 1 125px; }
+@media (max-width: 1050px) { .printer-grid { grid-template-columns: minmax(0, 1fr); } }

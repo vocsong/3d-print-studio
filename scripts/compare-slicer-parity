@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Inspect two local sliced cube archives for T08. No engine or printer actions."""
+
+import argparse
+from hashlib import md5, sha256
+import json
+import math
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.slicer_reference import CORNER_TOLERANCE_MM, check_placed_cuboids  # noqa: E402
+from services.api.adapters.slicers import SliceError, bambu, catalog  # noqa: E402
+from services.api.adapters.slicers.package import (  # noqa: E402
+    CORE, FORMAT_ERRORS, MODEL, ZIP_BYTES, MeshInfo, Package, finite, meshes, need,
+)
+from services.api.adapters.slicers.presets import PROFILE_LIMIT, bounded_read, json_bytes, load_json  # noqa: E402
+from services.api.adapters.slicers.toolpath import parse  # noqa: E402
+from services.api.domain.cleanup_storage import _fixed_drive  # noqa: E402
+from services.api.state_gate import is_linked  # noqa: E402
+
+VERSION = '02.09.01.70'
+VARIANT = 'bambu-win-x64-02.09.01.70'
+CAPABILITY_SHA256 = 'bd717302941aeaf8fe24da4769c9b01d0b10510df884c65d0ce2bf968e0762a0'
+PRESETS = {'pla': 'bambu-p2s-04-pla-standard', 'petg': 'bambu-p2s-04-petg-standard'}
+CUBE = MeshInfo(12, (118, 118, 0), (138, 138, 20))
+CUBE_SHA256 = '7e198d14cdb0acf4f9fee38822abaa1d7082948cdfbcc31f5ea3713aaeaa77a4'
+LAYER_TOLERANCE_MM = .005
+# Observed on the synthetic cube with both pinned material presets. Do not
+# accept a new kind of deposition (e.g. support or purge) as model evidence.
+MODEL_FEATURES = frozenset({'Inner wall', 'Outer wall', 'Bottom surface', 'Internal solid infill',
+                            'Sparse infill', 'Floating vertical shell', 'Bridge', 'Top surface'})
+GATE = {'manualReviewRequired': True, 'guiParityVerified': False}
+
+
+def _digest_arg(value):
+    if not re.fullmatch(r'[0-9a-f]{64}', value):
+        raise argparse.ArgumentTypeError('Expected a lowercase SHA-256.')
+    return value
+
+
+def pinned_profile(material):
+    record = bambu._one([row for row in catalog.records() if row.get('variant') == VARIANT])
+    need(sha256(json_bytes(record)).hexdigest() == CAPABILITY_SHA256, 'Unexpected pinned capability record')
+    # Read and fingerprint the local installation and approved presets only.
+    exe = catalog.verify({}, record)
+    return catalog.profile(exe, record, PRESETS[material])
+
+
+def _verify_reference_shape():
+    raw = bounded_read(ROOT / 'tests' / 'fixtures' / 'slicer-parity-geometry.3mf', 64 * 1024)
+    need(sha256(raw).hexdigest() == CUBE_SHA256, 'The bundled cube fixture changed')
+    with Package(raw) as pkg:
+        pkg.check_root(input_only=True)
+        need(meshes(pkg, input_only=True) == [CUBE], 'Unexpected cube fixture')
+        check_placed_cuboids(pkg, ((CUBE.low, CUBE.high),))
+
+
+def archive_path(path):
+    # Fixed-volume and lexical checks precede any workspace or content access.
+    # Check every ancestor before resolving; resolving a junction can traverse
+    # outside the intended private test area on Windows.
+    location = path.absolute()
+    need(sys.platform == 'win32' and location.is_absolute() and re.fullmatch(r'[A-Za-z]:', location.drive)
+         and '..' not in location.parts and not any(os.path.isreserved(part) for part in location.parts[1:])
+         and _fixed_drive(location.anchor), 'Choose a fixed local volume')
+    for ancestor in reversed(location.parents):
+        info = ancestor.lstat()
+        need(stat.S_ISDIR(info.st_mode) and not is_linked(info), 'Linked archive directory')
+    info = location.lstat()
+    need(stat.S_ISREG(info.st_mode) and not is_linked(info), 'Linked or non-file archive')
+    return catalog.local_windows_path(location)
+
+
+def _model_observation(pkg):
+    actual, = bambu._check_models(pkg, [CUBE])
+    check_placed_cuboids(pkg, ((CUBE.low, CUBE.high),))
+    config = pkg.xml('Metadata/model_settings.config', PROFILE_LIMIT)
+    record = bambu._one(config.findall('object'))
+    build, = pkg.xml(MODEL).find(CORE + 'build')
+    obj_id = build.get('objectid')
+    need(obj_id == record.get('id'), 'Model settings are not bound to the build item')
+    part = bambu._one(record.findall('part'))
+    need(bambu._fields(part).get('extruder', '1') == '1', 'Unexpected part material override')
+    plate = bambu._one(config.findall('plate'))
+    instances = [bambu._fields(row) for row in plate.findall('model_instance')]
+    need(not instances or len(instances) == 1 and instances[0].get('object_id') == obj_id
+         and instances[0].get('instance_id') == '0', 'Unexpected model instance mapping')
+    return actual
+
+
+def _plate_observation(pkg, settings, profile):
+    """Check the archive's own claims; don't synthesize a native CLI receipt."""
+    config = pkg.xml('Metadata/slice_info.config', PROFILE_LIMIT)
+    meta = bambu._fields(bambu._one(config.findall('header')), 'header_item')
+    need(config.tag == 'config' and meta.get('X-BBL-Client-Type') == 'slicer'
+         and meta.get('X-BBL-Client-Version') == VERSION, 'Unexpected archive producer claim')
+    row = bambu._one(config.findall('plate'))
+    fields = bambu._fields(row)
+    expected = {'index': '1', 'nozzle_diameters': '0.4', 'filament_maps': '1', 'pause_count': '0',
+                'support_used': 'false', 'outside': 'false'}
+    need(all(fields.get(key) == value for key, value in expected.items()), 'Unexpected slice plate settings')
+    settings_ids = [profile.info['upstreamFilamentId']]
+    need(settings.get('filament_ids') == settings_ids, 'Unexpected material preset ID')
+    filament = bambu._one(row.findall('filament')).attrib
+    colors = settings.get('filament_colour')
+    expected_filament = {'id': '1', 'type': profile.info['material'], 'tray_info_idx': settings_ids[0], 'directly_used': 'true',
+                         'used_for_object': 'true', 'used_for_support': 'false', 'nozzle_diameter': '0.40', 'volume_type': 'Standard'}
+    need(isinstance(colors, list) and len(colors) == 1 and colors[0] == filament.get('color')
+         and all(filament.get(key) == value for key, value in expected_filament.items()), 'Unexpected slice material usage')
+    nozzle = bambu._one(row.findall('nozzle'))
+    need(nozzle.attrib == {'id': '0', 'extruder_id': '1', 'nozzle_diameter': '0.4', 'volume_type': 'Standard'},
+         'Unexpected tool or nozzle')
+    grams = finite(fields.get('weight'), 1e-6, 1e6)
+    need(abs(grams - finite(filament.get('used_g'), 1e-6, 1e6)) <= .015 + 1e-9, 'Embedded mass estimates disagree')
+    return {'estimatedSeconds': finite(fields.get('prediction'), 1, 30 * 86400), 'estimatedGrams': grams}
+
+
+def _deposition(preview):
+    layers = preview['layers']
+    need(len(layers) == 100 and all(abs(row['z'] - (i + 1) / 5) <= LAYER_TOLERANCE_MM
+         and abs(row['height'] - .2) <= LAYER_TOLERANCE_MM for i, row in enumerate(layers)), 'Unexpected cube layer grid')
+    low, high, features = [math.inf] * 3, [-math.inf] * 3, set()
+    for layer in layers:
+        for segment in layer['segments']:
+            if segment[7] is None:
+                continue
+            feature = preview['legend'][segment[6]]
+            need(segment[7] == 1 and feature in MODEL_FEATURES, 'Unexpected object deposition feature or tool')
+            features.add(feature)
+            for axis in range(3):
+                low[axis] = min(low[axis], segment[axis], segment[axis + 3])
+                high[axis] = max(high[axis], segment[axis], segment[axis + 3])
+    # The stock nozzle's toolpath center can be inset. Still require the
+    # deposited body to span the cube, not merely to fit on the build plate.
+    need('Outer wall' in features and all(abs(value - target) <= .5 for value, target in zip(
+        low + high, (*CUBE.low[:2], .2, *CUBE.high), strict=True)), 'Deposited body does not match the cube placement')
+    return {'layerCount': len(layers), 'layerGridMm': [.2, 20, .2], 'engineToolIndex': 0,
+            'segmentCount': preview['segmentCount'], 'depositionMoveCount': preview['depositionMoveCount'],
+            'depositionBoundsMm': {'min': low, 'max': high}, 'modelFeatures': sorted(features)}
+
+
+def inspect_archive(source, digest, profile):
+    if sha256(source).hexdigest() != digest:
+        raise SliceError('archive_hash_mismatch', 'The archive does not match the recorded digest.')
+    with Package(source) as pkg:
+        pkg.check_root()
+        for name in pkg.names:
+            if name.casefold().endswith('.rels'):
+                pkg.check_relationships(name)
+        need(pkg.zip.testzip() is None, 'Invalid archive CRC')
+        paths = {name for name in pkg.names if Path(name).suffix.casefold() in {'.gcode', '.gco', '.bgcode'}}
+        need(paths == {bambu.INTERNAL_PATH} and pkg.check_relationships('Metadata/_rels/model_settings.config.rels')
+             == [(bambu._GCODE_REL, bambu.INTERNAL_PATH)], 'Unexpected G-code mapping')
+        actual = _model_observation(pkg)
+        raw = pkg.read(bambu.SETTINGS_PATH, PROFILE_LIMIT)
+        settings = load_json(raw)
+        bambu._check_settings(settings, profile)
+        gcode = pkg.read(bambu.INTERNAL_PATH)
+        need(pkg.read(bambu.INTERNAL_PATH + '.md5', 64).decode('ascii').lower()
+             == md5(gcode, usedforsecurity=False).hexdigest(), 'G-code checksum mismatch')
+        preview = parse(gcode, profile.envelope, 1, VERSION, expected_objects=1)
+        result = {'sha256': digest, 'settingsSha256': sha256(raw).hexdigest(), 'gcodeSha256': sha256(gcode).hexdigest(),
+                  'plate': 1, 'objectCount': 1, 'faces': actual.faces,
+                  'placedBoundsMm': {'min': actual.low, 'max': actual.high},
+                  **_plate_observation(pkg, settings, profile), **_deposition(preview)}
+    return result, settings  # Never send the settings themselves to stdout.
+
+
+def _estimate(cli, reference, floor):
+    limit = max(floor, abs(cli) * .01)
+    delta = abs(cli - reference)
+    return {'absoluteDelta': delta, 'limit': limit, 'outsideLimit': delta > limit + 1e-9}
+
+
+def compare(cli, reference, profile):
+    baseline, cli_settings = cli
+    reference_info, ref_settings = reference
+    # Compare actual values, not raw JSON whitespace/ordering or ZIP timestamps.
+    settings_count = sum(key not in cli_settings or key not in ref_settings
+                         or json_bytes(cli_settings[key]) != json_bytes(ref_settings[key])
+                         for key in cli_settings.keys() | ref_settings.keys())
+    changes = []
+    if settings_count:
+        changes.append('effective_settings')
+    for bound in ('min', 'max'):
+        a, b = (row['depositionBoundsMm'][bound] for row in (baseline, reference_info))
+        if any(abs(x - y) > CORNER_TOLERANCE_MM for x, y in zip(a, b, strict=True)):
+            changes.append('deposition_bounds')
+            break
+    if baseline['modelFeatures'] != reference_info['modelFeatures']:
+        changes.append('deposition_features')
+    time = _estimate(baseline['estimatedSeconds'], reference_info['estimatedSeconds'], 2)
+    mass = _estimate(baseline['estimatedGrams'], reference_info['estimatedGrams'], .02)
+    changes.extend(key for key, value in (('time_estimate', time), ('mass_estimate', mass)) if value['outsideLimit'])
+    return {'schemaVersion': 1, 'status': 'differences_observed' if changes else 'comparison_matches', **GATE,
+            'build': VERSION, 'capabilityRecordSha256': CAPABILITY_SHA256,
+            'fixtureSha256': CUBE_SHA256, 'profileId': profile.info['id'],
+            'profileSha256': profile.info['profileHash'], 'material': profile.info['material'],
+            'cli': baseline, 'reference': reference_info, 'differentSettingsKeys': settings_count,
+            'estimatesSource': 'embedded slice_info.config (rounded)', 'timeSeconds': time, 'massGrams': mass,
+            'differences': changes}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--material', choices=PRESETS, required=True)
+    for part in ('cli', 'reference'):
+        parser.add_argument('--' + part, type=Path, required=True, help='Explicit local .gcode.3mf archive')
+        parser.add_argument('--' + part + '-sha256', type=_digest_arg, required=True)
+    args = parser.parse_args(argv)
+    try:
+        stage = 'profile'
+        profile = pinned_profile(args.material)
+        stage = 'fixture'
+        _verify_reference_shape()
+        stage = 'archive_paths'
+        paths = [archive_path(getattr(args, part)) for part in ('cli', 'reference')]
+        need(all(path.name.casefold().endswith('.gcode.3mf') for path in paths) and not paths[0].samefile(paths[1]),
+             'Choose two distinct local .gcode.3mf files')
+        stage = 'cli'
+        baseline = inspect_archive(bounded_read(paths[0], ZIP_BYTES), args.cli_sha256, profile)
+        stage = 'reference'
+        reference = inspect_archive(bounded_read(paths[1], ZIP_BYTES), args.reference_sha256, profile)
+        report = compare(baseline, reference, profile)
+    except (SliceError, *FORMAT_ERRORS) as exc:
+        # ValueError text, filenames and vendor data are private. Only stable
+        # codes from our checks and controlled argument-side names are public.
+        print(json.dumps({'schemaVersion': 1, 'status': 'comparison_refused', 'side': stage,
+                          'code': exc.code if isinstance(exc, SliceError) else 'unfamiliar_or_invalid_input', **GATE}))
+        return 1
+    print(json.dumps(report, indent=2, allow_nan=False))
+    return 2 if report['differences'] else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

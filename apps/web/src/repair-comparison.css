@@ -1,0 +1,16 @@
+.repair-comparison { overflow-wrap: anywhere; }
+.repair-comparison table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+.repair-comparison :is(th, td) {
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+.repair-comparison thead th:first-child { width: 40%; }
+.repair-comparison tbody th { color: var(--muted); font-weight: 500; }
