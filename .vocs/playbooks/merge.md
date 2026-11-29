@@ -39,7 +39,7 @@ Leave the PR open for human review and state the reason whenever any of the foll
 2. The diff touches any high-risk path listed in [`standards.md`](standards.md):
    - `services/api/adapters/printers/**`, `services/api/domain/printer*.py`, `services/api/routes/printer.py`
    - `profiles/**`, `services/api/adapters/slicers/**`, `services/api/domain/slice_integration.py`, `services/api/domain/local_slice_retry.py`
-   - `migrations/**`, `services/api/domain/portability.py`, `services/api/domain/cleanup_storage.py`, `services/api/domain/interrupted_staging.py`, `services/api/domain/unregistered_assets.py`
+   - `migrations/**`, `services/api/cli.py`, `scripts/backup`, `scripts/restore`, `services/api/domain/portability.py`, `services/api/domain/cleanup_storage.py`, `services/api/domain/interrupted_staging.py`, `services/api/domain/unregistered_assets.py`
    - `services/api/auth.py`, `services/api/state_gate.py`
    - `services/api/adapters/ai/**`, `services/api/adapters/sources/egress.py`, `services/api/routes/ai.py`
    - `.github/**`, `.vocs/playbooks/**`
