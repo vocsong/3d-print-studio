@@ -143,7 +143,14 @@ test('C07: queue the verified completed R1 only after explicit current simulator
   const saved = await seedReview(page, studio);
   let releasePreview!: () => void;
   const holdPreview = new Promise<void>(resolve => { releasePreview = resolve; });
-  const guarded = await guardReview(page, studio, saved, async route => { await holdPreview; await route.fallback(); });
+  let deliveredHash: string | undefined;
+  const guarded = await guardReview(page, studio, saved, async route => {
+    await holdPreview;
+    // Capture the real bytes at delivery, not from Chromium's later response-body lookup.
+    const upstream = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
+    deliveredHash = sha256(await upstream.body());
+    await route.fulfill({ response: upstream });
+  });
   const [preview] = await Promise.all([response(page, studio, saved.preview), (async () => {
     try {
       await openReview(page, studio, saved);
@@ -155,7 +162,7 @@ test('C07: queue the verified completed R1 only after explicit current simulator
     } finally { releasePreview(); }
   })()]);
   expect(preview.status()).toBe(200);
-  expect(sha256(await preview.body())).toBe(saved.original.provenance.previewSha256);
+  expect(deliveredHash).toBe(saved.original.provenance.previewSha256);
   await expect(plot(page)).toBeVisible();
   await expect(main(page).getByText('PLATE 1 · R1', { exact: true })).toBeVisible();
   await expect(main(page).getByRole('checkbox', { name: 'Outer wall', exact: true })).toBeChecked();
@@ -310,15 +317,17 @@ test('C07: corrupted preview bytes cannot open simulator remap or touch the inve
   const saved = await seedReview(page, studio);
   const guarded = await guardReview(page, studio, saved, async route => {
     const original = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
+    expect(sha256(await original.body())).toBe(saved.original.provenance.previewSha256);
     const body = await original.text();
     const changed = body.replace('[40,40,0.2,', '[41,40,0.2,');
     expect(changed).not.toBe(body);
     expect(changed).toHaveLength(body.length);
-    await route.fulfill({ response: original, body: changed });
+    const delivered = Buffer.from(changed);
+    expect(sha256(delivered)).not.toBe(saved.original.provenance.previewSha256);
+    await route.fulfill({ response: original, body: delivered });
   });
   const [preview] = await Promise.all([response(page, studio, saved.preview), openReview(page, studio, saved)]);
   expect(preview.status()).toBe(200);
-  expect(sha256(await preview.body())).not.toBe(saved.original.provenance.previewSha256);
   await expect(main(page).getByRole('alert')).toContainText('The saved toolpath preview does not match this slice.');
   await expect(plot(page)).toHaveCount(0);
   await expect(reviewButton(page)).toBeDisabled();
