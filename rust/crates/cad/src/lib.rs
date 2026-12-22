@@ -9,6 +9,18 @@ use std::fmt;
 pub const MAX_FILE_BYTES: usize = 24 * 1024 * 1024;
 pub const MAX_FACES: usize = 4096;
 const MIN_VOLUME: f64 = 1e-12;
+/// Sizes and positions we pass to OCCT, in millimetres. Below about 1e-7 its constructors throw,
+/// and an exception there would end the whole program.
+const MIN_LENGTH: f64 = 1e-3;
+const MAX_LENGTH: f64 = 1e6;
+
+fn usable_length(value: f64) -> bool {
+    (MIN_LENGTH..=MAX_LENGTH).contains(&value)
+}
+
+fn usable_point(point: DVec3) -> bool {
+    point.is_finite() && point.abs().max_element() <= MAX_LENGTH
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum CadError {
@@ -74,8 +86,12 @@ impl Solid {
         if faces > MAX_FACES {
             return Err(CadError::TooManyFaces(faces));
         }
+        // Check validity first: measuring a broken shape isn't safe.
+        if !inner.is_valid().map_err(kernel)? {
+            return Err(CadError::Invalid);
+        }
         let volume = inner.volume();
-        if !inner.is_valid() || !volume.is_finite() || volume <= MIN_VOLUME {
+        if !volume.is_finite() || volume <= MIN_VOLUME {
             return Err(CadError::Invalid);
         }
         Ok(Self(inner))
@@ -121,7 +137,7 @@ impl Solid {
 
     /// A box with one corner at the origin.
     pub fn cuboid(size: [f64; 3]) -> Result<Self, CadError> {
-        if !size.iter().all(|side| side.is_finite() && *side > 0.0) {
+        if !size.into_iter().all(usable_length) {
             return Err(CadError::Invalid);
         }
         Self::checked(cadrum::Solid::cube(DVec3::ZERO, DVec3::from_array(size)))
@@ -130,8 +146,7 @@ impl Solid {
     /// A cylinder from `start` along `axis`, whose length is the height.
     pub fn cylinder(start: [f64; 3], axis: [f64; 3], radius: f64) -> Result<Self, CadError> {
         let (start, axis) = (DVec3::from_array(start), DVec3::from_array(axis));
-        let usable = start.is_finite() && axis.is_finite() && radius.is_finite();
-        if !usable || radius <= 0.0 || axis.length() < 1e-8 {
+        if !usable_point(start) || !usable_length(axis.length()) || !usable_length(radius) {
             return Err(CadError::Invalid);
         }
         Self::checked(cadrum::Solid::cylinder(radius, axis).translate(start))
@@ -164,6 +179,9 @@ impl Solid {
 
     /// Rounds the edges that run straight up.
     pub fn fillet_upright_edges(&self, radius: f64) -> Result<Self, CadError> {
+        if !usable_length(radius) {
+            return Err(CadError::Invalid);
+        }
         Self::checked(
             self.0
                 .fillet_edges(radius, self.upright_edges())
@@ -173,6 +191,9 @@ impl Solid {
 
     /// Bevels the edges that run straight up.
     pub fn chamfer_upright_edges(&self, distance: f64) -> Result<Self, CadError> {
+        if !usable_length(distance) {
+            return Err(CadError::Invalid);
+        }
         Self::checked(
             self.0
                 .chamfer_edges(distance, self.upright_edges())
@@ -185,12 +206,12 @@ impl Solid {
     }
 
     /// The exact extent of the surfaces, without the padding OCCT normally adds.
-    pub fn bounds(&self) -> Bounds {
-        let [x0, y0, z0, x1, y1, z1] = self.0.exact_bounds();
-        Bounds {
+    pub fn bounds(&self) -> Result<Bounds, CadError> {
+        let [x0, y0, z0, x1, y1, z1] = self.0.exact_bounds().map_err(kernel)?;
+        Ok(Bounds {
             min: [x0, y0, z0],
             max: [x1, y1, z1],
-        }
+        })
     }
 
     pub fn faces(&self) -> Vec<Face> {
@@ -207,13 +228,13 @@ impl Solid {
             .collect()
     }
 
-    /// Triangles within 0.05 mm and 0.15 rad of the surface, as the Python version uses.
+    /// Triangles with the detail the Python version uses: 5% of each edge's size and 0.15 rad.
     /// Neighbouring faces don't share vertices.
     pub fn mesh(&self) -> Result<Mesh, CadError> {
         let detail = Tessellation {
             deflection_linear: 0.05,
             deflection_angular: 0.15,
-            relative_linear: false,
+            relative_linear: true,
         };
         let mesh = cadrum::Solid::mesh([&self.0], detail).map_err(kernel)?;
         Ok(Mesh {

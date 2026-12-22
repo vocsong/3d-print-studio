@@ -172,16 +172,16 @@ impl Solid {
 	// ==================== Studio additions ====================
 
 	/// Whether OCCT's checker accepts the whole solid.
-	pub fn is_valid(&self) -> bool {
-		ffi::shape_is_valid(&self.inner)
+	pub fn is_valid(&self) -> Result<bool, Error> {
+		ffi::shape_is_valid(&self.inner).map_err(|e| Error::Validation(e.what().into()))
 	}
 
 	/// `[xmin, ymin, zmin, xmax, ymax, zmax]` of the surfaces, without tolerance padding.
-	pub fn exact_bounds(&self) -> [f64; 6] {
+	pub fn exact_bounds(&self) -> Result<[f64; 6], Error> {
 		let (mut xmin, mut ymin, mut zmin) = (0.0_f64, 0.0_f64, 0.0_f64);
 		let (mut xmax, mut ymax, mut zmax) = (0.0_f64, 0.0_f64, 0.0_f64);
-		ffi::shape_exact_bounds(&self.inner, &mut xmin, &mut ymin, &mut zmin, &mut xmax, &mut ymax, &mut zmax);
-		[xmin, ymin, zmin, xmax, ymax, zmax]
+		ffi::shape_exact_bounds(&self.inner, &mut xmin, &mut ymin, &mut zmin, &mut xmax, &mut ymax, &mut zmax).map_err(|e| Error::Validation(e.what().into()))?;
+		Ok([xmin, ymin, zmin, xmax, ymax, zmax])
 	}
 
 	// ==================== Color accessors ====================

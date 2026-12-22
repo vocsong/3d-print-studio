@@ -20,7 +20,7 @@ fn close(got: f64, want: f64, tolerance: f64) {
 
 #[track_caller]
 fn has_bounds(solid: &Solid, min: [f64; 3], max: [f64; 3]) {
-    let bounds = solid.bounds();
+    let bounds = solid.bounds().unwrap();
     for axis in 0..3 {
         close(bounds.min[axis], min[axis], 1e-9);
         close(bounds.max[axis], max[axis], 1e-9);
@@ -154,6 +154,40 @@ fn impossible_dimensions_are_refused() {
     assert!(Solid::cylinder([0.0; 3], [0.0; 3], 1.0).is_err());
     assert!(Solid::cylinder([0.0; 3], [0.0, 0.0, 1.0], 0.0).is_err());
     assert!(cylinder().rotated([0.0; 3], 1.0).is_err());
+}
+
+/// OCCT throws on sizes at or below 1e-7 mm. That must come back as an error, not end the program.
+#[test]
+fn sizes_too_small_or_large_for_the_kernel_are_refused() {
+    for tiny in [f64::MIN_POSITIVE, 1e-8, 1e-7, 1e9, f64::INFINITY] {
+        assert!(Solid::cuboid([tiny, 1.0, 1.0]).is_err(), "box side {tiny}");
+        assert!(
+            Solid::cylinder([0.0; 3], [0.0, 0.0, tiny], 1.0).is_err(),
+            "height {tiny}"
+        );
+        assert!(
+            Solid::cylinder([0.0; 3], [0.0, 0.0, 1.0], tiny).is_err(),
+            "radius {tiny}"
+        );
+        let block = Solid::cuboid([10.0; 3]).unwrap();
+        assert!(block.fillet_upright_edges(tiny).is_err(), "fillet {tiny}");
+        assert!(block.chamfer_upright_edges(tiny).is_err(), "bevel {tiny}");
+    }
+    assert!(Solid::cylinder([1e9, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0).is_err());
+    assert!(Solid::cuboid([0.001; 3]).is_ok());
+}
+
+/// The Python version makes 332 triangles for both sizes, because its detail scales with the part.
+#[test]
+fn mesh_detail_scales_with_the_part_as_in_python() {
+    for radius in [20.0, 200.0] {
+        let round = Solid::cylinder([0.0; 3], [0.0, 0.0, 35.0], radius).unwrap();
+        assert_eq!(
+            round.mesh().unwrap().triangles.len(),
+            332,
+            "radius {radius}"
+        );
+    }
 }
 
 /// Once matching corners are joined, each edge must be used once in each direction.

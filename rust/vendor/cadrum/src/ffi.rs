@@ -92,8 +92,8 @@ mod ffi_bridge {
 
 		// ==================== Shape Queries ====================
 		// Studio: validity and exact bounds.
-		fn shape_is_valid(shape: &TopoDS_Solid) -> bool;
-		fn shape_exact_bounds(shape: &TopoDS_Solid, xmin: &mut f64, ymin: &mut f64, zmin: &mut f64, xmax: &mut f64, ymax: &mut f64, zmax: &mut f64);
+		fn shape_is_valid(shape: &TopoDS_Solid) -> Result<bool>;
+		fn shape_exact_bounds(shape: &TopoDS_Solid, xmin: &mut f64, ymin: &mut f64, zmin: &mut f64, xmax: &mut f64, ymax: &mut f64, zmax: &mut f64) -> Result<()>;
 		fn shape_volume(shape: &TopoDS_Solid) -> f64;
 		fn shape_center_of_mass(shape: &TopoDS_Solid, x: &mut f64, y: &mut f64, z: &mut f64);
 		fn shape_inertia_tensor(shape: &TopoDS_Solid, m00: &mut f64, m01: &mut f64, m02: &mut f64, m10: &mut f64, m11: &mut f64, m12: &mut f64, m20: &mut f64, m21: &mut f64, m22: &mut f64);

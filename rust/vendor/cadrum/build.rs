@@ -17,13 +17,25 @@ const OCCT_SHA256: &[(&str, &str)] = &[
 	("occt-8_0_2_rev0-x86_64_pc_windows_msvc_MD", "c3ff95cc955a6ca7fd890d29a5a25a61f0d8e3632ef4fde411c0d93f1464a227"),
 ];
 
+/// Studio: written after unpacking, and holds the SHA-256 the archive was checked against.
+const CHECKED_MARKER: &str = "studio-checked-sha256";
+
+fn pinned_sha256() -> Result<&'static str, String> {
+	let name = release_name();
+	OCCT_SHA256.iter().find(|(n, _)| *n == name).map(|(_, hash)| *hash).ok_or_else(|| format!("no pinned SHA-256 for {name}"))
+}
+
+/// Studio: whether we unpacked this folder from the archive that is pinned now.
+fn was_checked(occt_root: &Path) -> bool {
+	std::fs::read_to_string(occt_root.join(CHECKED_MARKER)).is_ok_and(|found| Ok(found.as_str()) == pinned_sha256())
+}
+
 /// Studio: refuse an archive that isn't exactly the pinned one, before unpacking any of it.
 fn check_sha256(bytes: &[u8]) -> Result<(), String> {
 	use sha2::Digest;
-	let name = release_name();
-	let expected = OCCT_SHA256.iter().find(|(n, _)| *n == name).map(|(_, hash)| *hash).ok_or_else(|| format!("no pinned SHA-256 for {name}"))?;
+	let expected = pinned_sha256()?;
 	let actual: String = sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
-	if actual == expected { Ok(()) } else { Err(format!("SHA-256 mismatch for {name}: expected {expected}, got {actual}")) }
+	if actual == expected { Ok(()) } else { Err(format!("SHA-256 mismatch for {}: expected {expected}, got {actual}", release_name())) }
 }
 
 fn release_name() -> String {
@@ -50,16 +62,9 @@ fn main() {
 	let target = env::var("TARGET").unwrap();
 
 	// Get occt_root directory whether the binary exist or not. If not, download or compile it.
-	let effective_root = env::var("OCCT_ROOT")
-		.map(|r| {
-			let p = PathBuf::from(r);
-			if p.is_relative() {
-				env::current_dir().unwrap().join(p)
-			} else {
-				p
-			}
-		})
-		.unwrap_or(cargo_target_dir(&target).join(release_name()));
+	// Studio: OCCT_ROOT isn't supported, because it would skip the checksum.
+	assert!(env::var_os("OCCT_ROOT").is_none(), "OCCT_ROOT is set, but Studio only links its pinned OCCT. Unset it.");
+	let effective_root = cargo_target_dir(&target).join(release_name());
 
 	let occt = resolve_occt(&effective_root, &target);
 	let [occt_include, occt_lib] = [&occt[0], &occt[1]];
@@ -109,7 +114,8 @@ fn cargo_target_dir(target: &str) -> PathBuf {
 fn resolve_occt(effective_root: &Path, target: &str) -> [PathBuf; 6] {
 	println!("cargo:rerun-if-changed={}", effective_root.display());
 
-	match find_occt_whitelist(effective_root) {
+	// Studio: only reuse a folder that we unpacked from a checked archive.
+	match find_occt_whitelist(effective_root).filter(|_| was_checked(effective_root)) {
 		Some(dirs) => return dirs,
 		None => {
 			#[cfg(feature = "source")]
@@ -240,6 +246,11 @@ fn occt_from_prebuilt(effective_root: &Path) -> Option<[PathBuf; 6]> {
 	let parent = effective_root.parent()?;
 	std::fs::create_dir_all(parent).ok()?;
 
+	// Studio: never unpack over an unchecked folder, which could leave its files behind.
+	if effective_root.exists() {
+		std::fs::remove_dir_all(effective_root).ok()?;
+	}
+
 	if let Err(e) = download_and_extract_tar_gz(&url, parent) {
 		eprintln!("cargo:warning=prebuilt fetch failed: {}", e);
 		return None;
@@ -259,6 +270,7 @@ fn occt_from_prebuilt(effective_root: &Path) -> Option<[PathBuf; 6]> {
 		}
 	}
 
+	std::fs::write(effective_root.join(CHECKED_MARKER), pinned_sha256().ok()?).ok()?;
 	find_occt_whitelist(effective_root)
 }
 
