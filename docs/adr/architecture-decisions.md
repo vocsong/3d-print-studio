@@ -1,8 +1,10 @@
 # Architecture decisions — personal release
 
-These ten records cover [plan §5.5](../vocs-3d-studio-implementation-plan.md#55-required-architecture-decision-records). They describe the chosen boundaries, not blanket release approval. Evidence labelled Windows, simulated, or documentation-only does not qualify a Mac installation, live printer, or provider account.
+The first ten records cover [plan §5.5](../vocs-3d-studio-implementation-plan.md#55-required-architecture-decision-records). They describe the chosen boundaries, not blanket release approval. Evidence labelled Windows, simulated, or documentation-only does not qualify a Mac installation, live printer, or provider account.
 
 ## ADR-001 — Run the personal service natively on macOS
+
+**To be replaced by [ADR-011](#adr-011--replace-the-service-and-web-ui-with-a-rust-desktop-app)** when the Rust app takes over. It still describes the Python version until then.
 
 - **Decision:** Use a native Python service and a non-root, logged-in owner's `launchd` LaunchAgent. Build from the Python and npm locks, serve the web UI from the application, and run heavy computation in supervised child processes. Start with the existing Mac mini; don't buy a discrete GPU based on the server-side work.
 - **Alternatives:** Docker/VM as a requirement, a privileged pre-login LaunchDaemon, or tying worker lifetime to a browser tab. None solves native slicer and per-user Keychain compatibility for the first installation.
@@ -82,3 +84,11 @@ These ten records cover [plan §5.5](../vocs-3d-studio-implementation-plan.md#55
 - **Evidence:** Single-owner setup in [`auth.py`](../../services/api/auth.py), export/backup versioning in [`portability.py`](../../services/api/domain/portability.py), [plan §24](../vocs-3d-studio-implementation-plan.md#24-future-self-hosted-distribution-and-public-product), and the [licence inventory](../licences.md). No public distribution or licence clearance is inferred from these seams.
 - **Consequences:** Before sharing a build, review the actual packaged binaries, profiles, source/notice obligations, upstream terms, trademarks and model rights. A hosted release also needs real tenant isolation and a locally enforcing printer connector; the personal design does not claim those properties.
 - **Revisit when:** There is a defined release audience, artifact/dependency list, support and migration policy, and an approved licensing plan; require a separate threat model and connector validation before public hosting.
+
+## ADR-011 — Replace the service and web UI with a Rust desktop app
+
+- **Decision:** Build one standalone Rust app for Windows and macOS, with a Rust interface (`egui`) and OCCT through `cadrum`. Keep product rules in crates that don't depend on the window. The Python version stays as the reference until the Rust app matches every current feature.
+- **Alternatives:** Port only the backend and keep the React web app, or show the React UI in a Rust shell (Tauri). The owner was offered both and chose a fully Rust app.
+- **Evidence:** The [spec](../specs/2026-12-23-rust-desktop-app.md#trial-results) records the Windows trials: 35 of 35 CAD checks matched the Python version, and a scripted test drew and selected objects in a 161,616-triangle scene. Nothing has run on a Mac yet.
+- **Consequences:** No phone or other-device access, and no separate login. Jobs run only while the app runs. OCCT and Bambu Studio stay C++. `cadrum` is a small project that doesn't verify its OCCT download, so Studio must pin its source and check the download's SHA-256. Mac slicing remains unverified.
+- **Revisit when:** The owner wants phone or remote access, `cadrum` or `egui` stops being maintained, or a platform can't pass the match check.

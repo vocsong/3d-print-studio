@@ -10,6 +10,8 @@
 
 ## 0. Read this first
 
+> **Changed on 2026-12-23:** the owner chose a standalone Rust desktop app for Windows and macOS. It replaces the browser application, the Mac mini service and the mobile scope described below. See [the spec](specs/2026-12-23-rust-desktop-app.md) and [ADR-011](adr/architecture-decisions.md#adr-011--replace-the-service-and-web-ui-with-a-rust-desktop-app). The implementation rules in this section still apply.
+
 Build a browser application that brings model discovery, a personal model library, visual editing, AI assistance, slicing, and control of a Bambu Lab P2S into one workflow. Run its backend on the owner's Mac mini. Use mature geometry and slicing engines behind adapters rather than writing a slicing engine.
 
 Normal printer operation uses **LAN Only plus Developer Mode**. Cloud AI and model discovery run through the Mac mini's internet connection independently of the printer's mode. Switching the printer to Bambu cloud for maintenance is a **guided, resumable workflow with touchscreen steps**, followed by verified reconnection to local control.
@@ -46,8 +48,8 @@ The full requested scope includes all six named model websites, editing download
 | --- | --- | --- |
 | 1 | Problems to solve | Improve almost the whole Bambu Studio workflow: discovery, editing, colouring, settings, connection, and printing. |
 | 2 | Main interaction | A visual 3D workspace and an integrated AI assistant, both operating on the same project. |
-| 3 | Application form | Browser application, accessible from desktop and mobile devices, backed by a local service. |
-| 4 | Compute host | Start with the owner's Mac mini; determine its actual specifications during setup. |
+| 3 | Application form | Browser application, accessible from desktop and mobile devices, backed by a local service. **Replaced 2026-12-23:** one standalone Rust desktop app. |
+| 4 | Compute host | Start with the owner's Mac mini; determine its actual specifications during setup. **Replaced 2026-12-23:** Windows or macOS, chosen by the owner later. |
 | 5 | Model creation and editing | Edit existing models, create functional parametric designs, and generate decorative models from text or images. |
 | 6 | AI execution | Cloud APIs using the owner's keys. Local AI inference is not an initial dependency. |
 | 7 | Hardware/materials | One Bambu Lab P2S, one AMS 2 Pro, standard 0.4 mm nozzle, mostly PLA and sometimes PETG. |
@@ -170,6 +172,8 @@ If geometry or selection does not support the requested change, explain the spec
 The same undo history must contain visual and AI edits. Show changed objects, dimensions, invalidated painting/support data, and any new printability findings before application.
 
 ### 4.4 Mobile scope
+
+**Out of scope since 2026-12-23.** Kept for a later decision.
 
 Mobile must support browsing, importing files supported by the browser, reviewing projects, simple transforms and settings, AI interaction, starting an explicitly reviewed job, monitoring, and maintenance guidance.
 
