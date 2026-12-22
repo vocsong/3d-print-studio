@@ -21,9 +21,6 @@ pub struct Report {
     /// Neighbouring triangles agree about which side is the outside.
     pub winding_consistent: bool,
     /// Only known for a closed mesh that faces outward.
-    ///
-    /// Accurate to about one part in 10^14 of the space the mesh spans. That only shows when
-    /// parts hundreds of metres across, some inside out, almost cancel each other.
     pub volume: Option<f64>,
 }
 
@@ -138,7 +135,7 @@ impl Mesh {
         let degenerate = self.corners().filter(is_degenerate).count();
         let watertight = boundary_edges == 0 && non_manifold_edges == 0 && degenerate == 0;
         let volume = (watertight && winding_consistent)
-            .then(|| self.signed_volume())
+            .then(|| self.signed_volume(&mut pieces))
             .filter(|volume| *volume > 1e-12);
         Report {
             triangles: self.triangles().len(),
@@ -158,23 +155,16 @@ impl Mesh {
         }
     }
 
-    fn signed_volume(&self) -> f64 {
-        // Measure from the middle: far from the origin, rounding would swamp the result.
-        let count = self.vertices().len() as f64;
-        let middle: Point = std::array::from_fn(|axis| {
-            self.vertices()
-                .iter()
-                .map(|vertex| f64::from(vertex[axis]))
-                .sum::<f64>()
-                / count
-        });
-        let six_volumes: f64 = self
-            .corners()
-            .map(|corners| {
-                let [a, b, c] = corners.map(|corner| minus(wide(corner), middle));
-                dot(a, cross(b, c))
-            })
-            .sum();
-        six_volumes / 6.0
+    /// Adds up the pieces, each measured from one of its own corners. Measuring from any shared
+    /// point would lose digits to rounding when small pieces are far apart.
+    fn signed_volume(&self, pieces: &mut Pieces) -> f64 {
+        let mut six_volumes = vec![0.0; self.triangles().len()];
+        for (triangle, corners) in self.corners().enumerate() {
+            let piece = pieces.root(triangle as u32) as usize;
+            let origin = wide(self.vertices()[self.triangles()[piece][0] as usize]);
+            let [a, b, c] = corners.map(|corner| minus(wide(corner), origin));
+            six_volumes[piece] += dot(a, cross(b, c));
+        }
+        six_volumes.iter().sum::<f64>() / 6.0
     }
 }

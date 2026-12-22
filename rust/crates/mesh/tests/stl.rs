@@ -129,6 +129,12 @@ fn text_layout_is_flexible_but_nothing_may_be_missing_or_added() {
         text.replace('\n', "\n\n  "),
         text.replace("vertex ", "\tvertex   "),
         text.replace("vertex 1 0 0", "vertex +1.0E0 -0 .0"),
+        text.replace("vertex 1", "vertex\u{b}1\u{1c}")
+            .replace("outer loop", "outer\u{c}\u{1f}loop"),
+        text.replace(
+            "solid test\nfacet",
+            &format!("solid test\n{}\nfacet", " ".repeat(4095)),
+        ),
         text.trim_end().to_owned(),
     ] {
         assert_eq!(read(same.as_bytes()).unwrap(), plain, "{same:?}");
@@ -152,6 +158,10 @@ fn text_layout_is_flexible_but_nothing_may_be_missing_or_added() {
         text.replace(
             "solid test\nfacet",
             &format!("solid {}\nfacet", "x".repeat(5000)),
+        ),
+        text.replace(
+            "solid test\nfacet",
+            &format!("solid test\n{}\nfacet", " ".repeat(4096)),
         ),
     ] {
         assert_eq!(read(bad.as_bytes()), Err(MeshError::BadStl), "{bad:?}");
@@ -282,10 +292,37 @@ fn defects_are_counted() {
     );
 }
 
-/// Far from the origin, a careless sum would lose most of the volume's digits.
+/// Cubes with outward or, for a negative size, inward faces.
+fn cubes(cubes: &[([f64; 3], f64)]) -> Mesh {
+    let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
+    for &(at, size) in cubes {
+        let base = vertices.len() as u32;
+        vertices.extend(CORNERS.map(|corner| {
+            std::array::from_fn::<_, 3, _>(|axis| at[axis] + corner[axis] * size.abs())
+        }));
+        triangles.extend(CUBE.map(|[a, b, c]| {
+            let [b, c] = if size < 0.0 { [c, b] } else { [b, c] };
+            [a + base, b + base, c + base]
+        }));
+    }
+    Mesh::new(&vertices, &triangles).unwrap()
+}
+
+/// A careless sum would lose digits in all of these.
 #[test]
-fn volume_is_accurate_far_from_the_origin() {
-    let far = CORNERS.map(|corner| corner.map(|value| value * 16.0 + 900_000.0));
-    let volume = Mesh::new(&far, &CUBE).unwrap().report().volume.unwrap();
-    assert!((volume - 4096.0).abs() < 1e-6, "{volume}");
+fn volume_is_accurate_far_from_the_origin_and_for_scattered_parts() {
+    let far = cubes(&[([900_000.0; 3], 16.0)]);
+    let scattered = cubes(&[
+        ([0.0; 3], 0.5),
+        ([4999.0; 3], 0.5),
+        ([0.0, 0.0, 4999.0], 0.5),
+    ]);
+    let hollow = cubes(&[
+        ([0.0; 3], 400_000.0),
+        ([-900_000.0; 3], -400_000.0),
+        ([500_000.0; 3], 2.0),
+    ]);
+    for (mesh, volume) in [(far, 4096.0), (scattered, 0.375), (hollow, 8.0)] {
+        assert_eq!(mesh.report().volume, Some(volume));
+    }
 }
