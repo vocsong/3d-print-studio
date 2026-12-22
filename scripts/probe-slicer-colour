@@ -71,6 +71,12 @@ def _mesh(obj, lo, hi):
         ET.SubElement(triangles, "triangle", v1=str(a), v2=str(b), v3=str(c))
 
 
+def _zip_entry(name):
+    info = ZipInfo(name)
+    info.create_system = 0
+    return info
+
+
 def _archive(root, *, extras=None, project=None):
     ct = ET.Element("Types", xmlns=TYPES[1:-1])
     for ext, mime in (("rels", RELS_TYPE), ("model", MODEL_TYPE)):
@@ -78,9 +84,9 @@ def _archive(root, *, extras=None, project=None):
     buffer = BytesIO()
     with ZipFile(buffer, "w", ZIP_STORED) as z:
         for name, node in {CT: ct, ROOT_RELS: _rels([MODEL]), MODEL: root, **(extras or {})}.items():
-            z.writestr(ZipInfo(name), ET.tostring(node, encoding="utf-8", xml_declaration=True))
+            z.writestr(_zip_entry(name), ET.tostring(node, encoding="utf-8", xml_declaration=True))
         if project is not None:
-            z.writestr(ZipInfo(bambu.SETTINGS_PATH), json_bytes(project))
+            z.writestr(_zip_entry(bambu.SETTINGS_PATH), json_bytes(project))
     return buffer.getvalue()
 
 

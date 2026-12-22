@@ -159,9 +159,17 @@ test('T12: reopen the exact queued slice after AMS revision drift without anothe
   await close.click();
   await page.unroute(`${studio.origin}${readAsset(original.previewAssetId)}`);
 
-  const [bytes] = await Promise.all([page.waitForResponse(`${studio.origin}${readAsset(original.previewAssetId)}`), open.click()]);
+  // Hash the real server response before forwarding it unchanged. Chromium can render the
+  // preview while Playwright's later Network.getResponseBody call no longer has its bytes.
+  let previewHash: string | undefined;
+  await page.route(`${studio.origin}${readAsset(original.previewAssetId)}`, async route => {
+    const response = await route.fetch({ maxRetries: 0 });
+    previewHash = hash(await response.body());
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await open.click();
   await expect(plot).toBeVisible();
-  expect(hash(await bytes.body())).toBe(original.provenance.previewSha256);
+  expect(previewHash).toBe(original.provenance.previewSha256);
   await expect(saved.getByText('PLATE 1 · R1', { exact: true })).toBeVisible();
   await expect(saved.getByRole('link', { name: 'Download sliced archive' })).toHaveAttribute('href', readAsset(original.assetId));
   await visualEvidence(page, info, 'queued-slice-review', [{ name: 'Exact saved slice', locator: plot },

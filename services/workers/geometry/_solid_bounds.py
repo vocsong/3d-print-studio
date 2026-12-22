@@ -14,7 +14,7 @@ MODE = "brepBounds"
 METHOD = "occt-brep-optimal-v1"
 FAMILIES = ("straight-edged-planar", "capped-cylinder")
 TIMEOUT = 25
-MEMORY = 768 * 1024**2
+MEMORY = 1536 * 1024**2
 _CONFUSION_MM = 1e-7
 _HASH = re.compile(r"[0-9a-f]{64}\Z")
 
