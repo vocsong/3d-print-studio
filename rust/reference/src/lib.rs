@@ -107,6 +107,10 @@ fn compare(at: &str, expected: &Value, actual: &Value, tolerance: f64, found: &m
 }
 
 fn close(expected: &Value, actual: &Value, tolerance: f64) -> bool {
+    // Two different whole numbers are never close. Very large ones could look equal as floats.
+    if !expected.is_f64() && !actual.is_f64() {
+        return false;
+    }
     let (Some(want), Some(got)) = (expected.as_f64(), actual.as_f64()) else {
         return false;
     };

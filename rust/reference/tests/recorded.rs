@@ -143,6 +143,13 @@ fn counts_must_match_exactly() {
     assert_eq!(compare(json!(332), json!(332.0001)), 1);
     assert_eq!(compare(json!(1_000_000), json!(1_000_001)), 1);
     assert_eq!(compare(json!(1_000_000), json!(1_000_001.0)), 1);
+    assert_eq!(
+        compare(
+            json!(9_007_199_254_740_992_u64),
+            json!(9_007_199_254_740_993_u64)
+        ),
+        1
+    );
     // A measurement may come back without a decimal point.
     assert_eq!(compare(json!(20.0), json!(20)), 0);
     assert_eq!(compare(json!(20.0), json!(21)), 1);
