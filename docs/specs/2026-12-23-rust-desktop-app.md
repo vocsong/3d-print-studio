@@ -66,8 +66,8 @@ None of these blocks the switch. Each one is its own PR.
 
 1. Open STL, 3MF and STEP files by double-clicking or dragging them in.
 2. Import automatically from a chosen folder, such as Downloads.
-3. Arrange parts on the plate automatically.
-4. Track filament spools: grams left and cost per print.
+3. Smarter arranging: turn parts to fit and spill over onto more plates. Arranging in rows on one plate exists today, so it is part of the match.
+4. Track filament spools automatically: grams left after each print, and a saved cost per print. Today the owner types in an estimate.
 5. Desktop notification when a slice or print finishes.
 6. Compare two versions of a model side by side.
 7. Scheduled automatic backups.
@@ -82,7 +82,8 @@ New printability warnings are left out on purpose: repo rules require a separate
 | --- | --- | --- |
 | Reference files: the Python version writes expected results for each fixture and the Rust tests compare | Behaviour drift during the port | Bugs both versions share |
 | Core command tests (no window) | Revision, job, storage and printer-state errors | Layout and wiring |
-| Window tests with `egui_kittest` | Broken journeys, missing labels, 3D selection errors | Differences between graphics cards |
+| Window tests with `egui_kittest` | Broken journeys, missing labels, 3D selection errors | The real window opening; differences between graphics cards |
+| A test that starts the real program and waits for it to draw | An app that builds but never opens | What the window looks like |
 | CI on Windows and macOS | Platform build and behaviour gaps | The owner's Mac mini and printer |
 | Opt-in pinned slicer run | Real Bambu Studio integration | Mac slicing, which is unverified in either version |
 
@@ -98,20 +99,20 @@ Each Rust area gets its own feature-map row, with formatting, `clippy` and tests
 
 | id | slice | depends on | owns | acceptance | layers |
 | --- | --- | --- | --- | --- | --- |
-| S1 | Workspace, Windows and Mac CI, ADR-011, plan and feature-map updates | — | `rust/`, `.github/`, `docs/adr`, `.vocs/playbooks` | Empty window builds and tests on both | L0 L1 |
+| S1 | Workspace, Windows and Mac CI, ADR-011, plan and feature-map updates | — | `rust/`, `.github/`, `docs/adr`, `.vocs/playbooks` | The real window opens and draws on both | L0 L1 L2 |
 | S2 | CAD crate: pinned OCCT, validity, exact bounds | S1 | `rust/crates/cad` | Trial checks pass on both, plus an invalid solid is rejected | L0 L1 |
-| S3 | Storage, assets, revisions, jobs, secrets | S1 | `rust/crates/core` | A4, A6, A10 | L0 L1 |
+| S3 | Storage, assets, revisions, jobs, secrets | S1 | `rust/crates/core` | A4; a killed test job saves nothing partial and recovers; secrets never reach the database or logs | L0 L1 |
 | S4 | Reference-file generator and comparer | S1 | `rust/reference` | Python output is repeatable | L0 L1 |
-| S5 | Mesh crate: STL, 3MF, glTF, repair, booleans | S4 | `rust/crates/mesh` | A2 | L0 L1 |
-| S6 | App shell and library | S3, S5 | `rust/app/library` | Import, tag and reopen a project | L0 L1 L2 |
-| S7 | 3D workspace, edits, parametric parts, painting | S2, S6 | `rust/app/workspace`, `rust/crates/edit` | A3, A11 | L0 L1 L2 |
+| S5 | Mesh crate: STL, 3MF, glTF, repair, booleans | S4 | `rust/crates/mesh` | A2 for the STL, 3MF and glTF fixtures | L0 L1 |
+| S6 | App shell, library, STEP file screening and import | S2, S3, S5 | `rust/app/library`, `rust/crates/import` | A2 in full; import, tag and reopen a project | L0 L1 L2 |
+| S7 | 3D workspace, edits, parametric parts, painting | S6 | `rust/app/workspace`, `rust/crates/edit` | A3, A11 | L0 L1 L2 |
 | S8 | Measurement and printability checks | S7 | `rust/crates/inspect` | Matches reference files | L0 L1 L2 |
 | S9 | Slicing, sandbox, Prepare | S7 | `rust/crates/slicer`, `rust/app/prepare` | A5 | L0 L1 L2 |
 | S10 | Layer preview and history | S9 | `rust/app/preview`, `rust/app/history` | Changed preview bytes are refused | L0 L1 L2 |
 | S11 | Printer simulator, AMS, queue, maintenance, passive P2S | S10 | `rust/crates/printer`, `rust/app/printer` | A7 | L0 L1 L2 |
 | S12 | Model search and AI | S7 | `rust/crates/providers`, `rust/app/discover` | A8 | L0 L1 L2 |
-| S13 | Backup, restore, cleanup, diagnostics | S11, S12 | `rust/crates/ops`, `rust/app/settings` | A9, A10 | L0 L1 L2 |
-| S14 | Windows and Mac installers | S13 | `rust/packaging` | A1 | L0 L2 |
+| S13 | Backup, restore, cleanup, diagnostics | S11, S12 | `rust/crates/ops`, `rust/app/settings` | A6 and A10 in full, A9 | L0 L1 L2 |
+| S14 | Windows and Mac installers | S8, S13 | `rust/packaging` | A1 | L0 L2 |
 | S15 | Match check, then switch and remove Python and React | S14 | repo-wide | A1–A11 recorded, every old test mapped | all |
 | S16+ | Extra features, one PR each | S15 | per feature | per feature | L0 L1 L2 |
 
