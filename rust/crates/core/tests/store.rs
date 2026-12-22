@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 use studio_core::{
-    Error, JobState, MemorySecrets, ProjectId, Secret, Secrets, Store, SystemSecrets,
+    Error, JobState, MemorySecrets, ProjectId, Secret, SecretError, Secrets, Store, SystemSecrets,
 };
 use tempfile::{TempDir, tempdir};
 
@@ -361,6 +361,18 @@ fn secrets_are_kept_in_memory_for_tests() {
 fn secrets_are_kept_in_the_system_store() {
     let service = format!("vocs-3d-studio-test-{}", std::process::id());
     check_secrets(&SystemSecrets::new(&service));
+}
+
+/// Windows keeps at most 2,560 bytes. macOS has no such limit.
+#[test]
+fn a_key_that_is_too_long_is_refused_or_kept_whole() {
+    let secrets = SystemSecrets::new(&format!("vocs-3d-studio-long-{}", std::process::id()));
+    let long = Secret::new("k".repeat(5000));
+    match secrets.set("key", &long) {
+        Err(error) => assert_eq!(error, SecretError::TooLong),
+        Ok(()) => assert_eq!(secrets.get("key"), Ok(Some(long))),
+    }
+    secrets.delete("key").unwrap();
 }
 
 #[test]

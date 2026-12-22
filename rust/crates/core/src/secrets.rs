@@ -28,13 +28,32 @@ impl fmt::Debug for Secret {
     }
 }
 
-/// The system store refused or is locked. The cause is left out, as it might quote the value.
+/// Why the system store refused. Its own message is left out, as it might quote the value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SecretError;
+pub enum SecretError {
+    /// Locked, or this session isn't allowed to use it.
+    NoAccess,
+    TooLong,
+    Other,
+}
+
+impl From<keyring::Error> for SecretError {
+    fn from(error: keyring::Error) -> Self {
+        match error {
+            keyring::Error::NoStorageAccess(_) => Self::NoAccess,
+            keyring::Error::TooLong(..) => Self::TooLong,
+            _ => Self::Other,
+        }
+    }
+}
 
 impl fmt::Display for SecretError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Studio couldn't use the system's password store. Unlock it and try again.")
+        f.write_str(match self {
+            Self::NoAccess => "The system's password store is locked or refused access.",
+            Self::TooLong => "The key is too long for the system's password store.",
+            Self::Other => "The system's password store didn't work.",
+        })
     }
 }
 
@@ -60,29 +79,27 @@ impl SystemSecrets {
     }
 
     fn entry(&self, name: &str) -> Result<keyring::Entry, SecretError> {
-        keyring::Entry::new(&self.service, name).map_err(|_| SecretError)
+        Ok(keyring::Entry::new(&self.service, name)?)
     }
 }
 
 impl Secrets for SystemSecrets {
     fn set(&self, name: &str, secret: &Secret) -> Result<(), SecretError> {
-        self.entry(name)?
-            .set_password(secret.reveal())
-            .map_err(|_| SecretError)
+        Ok(self.entry(name)?.set_password(secret.reveal())?)
     }
 
     fn get(&self, name: &str) -> Result<Option<Secret>, SecretError> {
         match self.entry(name)?.get_password() {
             Ok(value) => Ok(Some(Secret(value))),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(_) => Err(SecretError),
+            Err(error) => Err(error.into()),
         }
     }
 
     fn delete(&self, name: &str) -> Result<(), SecretError> {
         match self.entry(name)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(_) => Err(SecretError),
+            Err(error) => Err(error.into()),
         }
     }
 }

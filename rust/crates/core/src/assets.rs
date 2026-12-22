@@ -7,7 +7,7 @@ use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    sync::atomic::Ordering,
+    sync::{PoisonError, atomic::Ordering},
 };
 
 pub const MAX_ASSET_BYTES: u64 = 1024 * 1024 * 1024;
@@ -63,19 +63,13 @@ impl Store {
         file.sync_all()?;
         drop(file);
 
+        // One at a time, so nobody relies on a file whose name is still on its way to the drive.
+        let _turn = self
+            .publishing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let target = blob(&self.root, &sha256);
-        let folder = target.parent().expect("blobs live in a subfolder");
-        create_private_dir(folder)?;
-        // If the same content is already here, make sure it's intact before relying on it.
-        if target.exists() {
-            check(&target, &sha256, size)?;
-        } else if let Err(error) = move_durably(&incoming.0, &target) {
-            // Another thread may have just stored the same content.
-            if !target.exists() {
-                return Err(error.into());
-            }
-            check(&target, &sha256, size)?;
-        }
+        publish(&incoming.0, &target, &sha256, size, sync_names)?;
         Ok(StagedAsset {
             root: self.root.clone(),
             sha256,
@@ -197,11 +191,30 @@ fn check(path: &Path, sha256: &str, size: u64) -> Result<(), Error> {
     }
 }
 
-/// Moves a file and waits until the drive has recorded its new name. Otherwise a power cut
-/// could lose the file but keep the database row that points to it.
+/// Gives a finished file its permanent name. Succeeds only once the drive has recorded that name:
+/// otherwise a power cut could lose the file but keep the database row that points to it.
+fn publish(
+    from: &Path,
+    to: &Path,
+    sha256: &str,
+    size: u64,
+    sync_names: fn(&Path) -> io::Result<()>,
+) -> Result<(), Error> {
+    create_private_dir(to.parent().expect("blobs live in a subfolder"))?;
+    if to.exists() {
+        // The same content is already here. Make sure it's intact before relying on it.
+        check(to, sha256, size)?;
+    } else {
+        rename(from, to)?;
+    }
+    // Even if it was already here: an earlier attempt may have failed at this step.
+    Ok(sync_names(to)?)
+}
+
+/// Waits until the drive has recorded the new name.
 #[cfg(windows)]
 #[allow(unsafe_code)]
-fn move_durably(from: &Path, to: &Path) -> io::Result<()> {
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt as _;
     use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
 
@@ -215,10 +228,18 @@ fn move_durably(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
-fn move_durably(from: &Path, to: &Path) -> io::Result<()> {
-    fs::rename(from, to)?;
+use std::fs::rename;
+
+/// Windows does this as part of the rename.
+#[cfg(windows)]
+fn sync_names(_: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn sync_names(path: &Path) -> io::Result<()> {
     // The subfolder may be new, so record its own name too.
-    for folder in to.ancestors().skip(1).take(2) {
+    for folder in path.ancestors().skip(1).take(2) {
         File::open(folder)?.sync_all()?;
     }
     Ok(())
@@ -251,6 +272,27 @@ mod tests {
         assert_eq!(incoming.count(), 0);
         let stored = fs::read_dir(folder.path().join("assets")).unwrap();
         assert_eq!(stored.count(), 1);
+    }
+
+    #[test]
+    fn a_file_counts_as_stored_only_once_its_name_is_on_the_drive() {
+        let folder = tempfile::tempdir().unwrap();
+        let (from, to) = (
+            folder.path().join("new"),
+            folder.path().join("ab").join("cd"),
+        );
+        let sha256 = hex(&Sha256::digest(b"abc"));
+        let failing = |_: &Path| Err(io::Error::other("the drive didn't answer"));
+        // The second time, the file is already in place, but its name still isn't safe.
+        for _ in 0..2 {
+            fs::write(&from, b"abc").unwrap();
+            assert!(matches!(
+                publish(&from, &to, &sha256, 3, failing),
+                Err(Error::Io(_))
+            ));
+        }
+        publish(&from, &to, &sha256, 3, sync_names).unwrap();
+        assert_eq!(fs::read(&to).unwrap(), b"abc");
     }
 
     /// A damaged file could have grown to any size, so its size is checked before reading it.

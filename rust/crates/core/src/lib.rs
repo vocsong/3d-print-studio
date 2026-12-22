@@ -42,6 +42,7 @@ pub struct Store {
     db: Mutex<Connection>,
     saving: Mutex<Option<ThreadId>>,
     next_incoming: AtomicU64,
+    publishing: Mutex<()>,
     job_active: AtomicBool,
     // Last, so the folder stays ours until the database has closed.
     _owner: File,
@@ -101,6 +102,7 @@ impl Store {
             db: Mutex::new(db),
             saving: Mutex::new(None),
             next_incoming: AtomicU64::new(0),
+            publishing: Mutex::new(()),
             job_active: AtomicBool::new(false),
             _owner: owner,
         };
