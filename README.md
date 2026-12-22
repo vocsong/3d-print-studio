@@ -19,7 +19,7 @@ On Windows PowerShell, set ` $env:STUDIO_SIMULATOR = '1' ` before the `serve` co
 
 ## Rust desktop app (in progress)
 
-A Rust desktop app for Windows and macOS is being built in `rust/` to replace this version. It only opens a window so far. With [rustup](https://rustup.rs) and a C compiler installed, run `cargo run` from `rust/`. See the [spec](docs/specs/2026-12-23-rust-desktop-app.md).
+A Rust desktop app for Windows and macOS is being built in `rust/` to replace this version. It only opens a window so far. With [rustup](https://rustup.rs) and a C++ compiler installed, run `cargo run` from `rust/`. See the [spec](docs/specs/2026-12-23-rust-desktop-app.md).
 
 ## Supported workflows and boundaries
 
