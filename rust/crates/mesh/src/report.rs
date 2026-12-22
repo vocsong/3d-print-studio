@@ -21,6 +21,9 @@ pub struct Report {
     /// Neighbouring triangles agree about which side is the outside.
     pub winding_consistent: bool,
     /// Only known for a closed mesh that faces outward.
+    ///
+    /// Accurate to about one part in 10^14 of the space the mesh spans. That only shows when
+    /// parts hundreds of metres across, some inside out, almost cancel each other.
     pub volume: Option<f64>,
 }
 

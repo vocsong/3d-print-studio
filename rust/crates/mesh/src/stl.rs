@@ -51,20 +51,23 @@ fn read_binary(records: &[u8]) -> Result<Vec<[f64; 3]>, MeshError> {
 }
 
 fn read_text(bytes: &[u8]) -> Result<Vec<[f64; 3]>, MeshError> {
-    let mut lines = bytes
-        .split_inclusive(|byte| *byte == b'\n')
-        .filter(|line| !line.trim_ascii().is_empty());
+    let mut lines = bytes.split_inclusive(|byte| *byte == b'\n');
     // The words of the next line that isn't blank, or `None` at the end of the file.
     let mut next = || -> Result<Option<Vec<&str>>, MeshError> {
-        let Some(line) = lines.next() else {
-            return Ok(None);
-        };
-        match str::from_utf8(line) {
-            Ok(text) if text.is_ascii() && text.len() <= MAX_LINE => {
-                Ok(Some(text.split_ascii_whitespace().collect()))
+        for line in lines.by_ref() {
+            let text = str::from_utf8(line).map_err(|_| MeshError::BadStl)?;
+            if !text.is_ascii() || text.len() > MAX_LINE {
+                return Err(MeshError::BadStl);
             }
-            _ => Err(MeshError::BadStl),
+            let words: Vec<_> = text
+                .split(is_space)
+                .filter(|word| !word.is_empty())
+                .collect();
+            if !words.is_empty() {
+                return Ok(Some(words));
+            }
         }
+        Ok(None)
     };
 
     if next()?.is_none_or(|words| words[0] != "solid") {
@@ -97,4 +100,9 @@ fn read_text(bytes: &[u8]) -> Result<Vec<[f64; 3]>, MeshError> {
         }
     }
     Err(MeshError::BadStl)
+}
+
+/// The same separators as Python: the usual ones, and a few old control characters.
+fn is_space(c: char) -> bool {
+    matches!(c, ' ' | '\t'..='\r' | '\x1c'..='\x1f')
 }
