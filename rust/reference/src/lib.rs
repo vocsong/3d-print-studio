@@ -37,6 +37,10 @@ pub fn cases() -> io::Result<Vec<Case>> {
     let mut cases = Vec::new();
     for entry in fs::read_dir(folder)? {
         let path = entry?.path();
+        // Finder, for one, leaves its own files in folders.
+        if path.extension().is_none_or(|kind| kind != "json") {
+            continue;
+        }
         let bad = |what: &str| io::Error::other(format!("{}: {what}", path.display()));
         let mut record: Map<String, Value> = serde_json::from_slice(&fs::read(&path)?)?;
         let mut text = |key: &str| match record.remove(key) {
@@ -64,8 +68,9 @@ pub fn cases() -> io::Result<Vec<Case>> {
 
 /// Lists every difference, with where it is. Empty means they match.
 ///
-/// Whole numbers, text and structure must be equal. Other numbers may differ by `tolerance`,
-/// or by that fraction of the expected value if it's larger than 1.
+/// Text, structure and anything recorded as a whole number, such as a count, must be equal.
+/// Numbers recorded with a decimal point may differ by `tolerance`, or by that fraction of the
+/// expected value if it's larger than 1.
 pub fn differences(expected: &Value, actual: &Value, tolerance: f64) -> Vec<String> {
     let mut found = Vec::new();
     compare("", expected, actual, tolerance, &mut found);
@@ -101,11 +106,14 @@ fn compare(at: &str, expected: &Value, actual: &Value, tolerance: f64, found: &m
     }
 }
 
-/// Counts are whole numbers in both, so they never count as merely close.
 fn close(expected: &Value, actual: &Value, tolerance: f64) -> bool {
     let (Some(want), Some(got)) = (expected.as_f64(), actual.as_f64()) else {
         return false;
     };
-    let counts = !expected.is_f64() && !actual.is_f64();
-    !counts && (want - got).abs() <= tolerance * want.abs().max(1.0)
+    let allowed = if expected.is_f64() {
+        tolerance * want.abs().max(1.0)
+    } else {
+        0.0
+    };
+    (want - got).abs() <= allowed
 }

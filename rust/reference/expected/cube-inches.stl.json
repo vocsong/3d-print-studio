@@ -56,6 +56,10 @@
     ],
     "name": "cube-inches",
     "objectId": "obj-4025ef93724d69794470-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "75b3556e51c263b0613257916098c48fe582052a2058ac8e94e85b91f5ead9d9"
    }
   ],

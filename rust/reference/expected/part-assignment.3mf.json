@@ -142,6 +142,10 @@
     "objectType": "model",
     "partId": "part-obj-1c526bba65479cd70720-0001",
     "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
    },
    {
@@ -270,6 +274,10 @@
     "objectType": "model",
     "partId": "part-obj-1c526bba65479cd70720-0002",
     "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
    },
    {
@@ -398,6 +406,10 @@
     "objectType": "model",
     "partId": "part-obj-1c526bba65479cd70720-0003",
     "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
    },
    {
@@ -526,6 +538,10 @@
     "objectType": "model",
     "partId": "part-obj-1c526bba65479cd70720-0004",
     "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
    },
    {
@@ -654,6 +670,10 @@
     "objectType": "model",
     "partId": "part-obj-1c526bba65479cd70720-0005",
     "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
    },
    {
@@ -782,6 +802,10 @@
     "objectType": "model",
     "partId": "part-obj-1c526bba65479cd70720-0006",
     "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
    }
   ],

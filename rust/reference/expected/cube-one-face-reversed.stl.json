@@ -56,6 +56,10 @@
     ],
     "name": "cube-one-face-reversed",
     "objectId": "obj-33d6fcd21693ed3f9e30-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "6fc73dbeb5a8deabbfa5eeb75b6733777bc6e1374a1fe923d549436d7f0f7ec5"
    }
   ],

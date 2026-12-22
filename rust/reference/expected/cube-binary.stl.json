@@ -56,6 +56,10 @@
     ],
     "name": "cube-binary",
     "objectId": "obj-409bca32a5001facc0b5-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "24e8b38c99106e180cf85c52b5fea3b9fb0e77dec57da938afba71f368b07792"
    }
   ],

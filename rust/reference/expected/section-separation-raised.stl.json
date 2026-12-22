@@ -56,6 +56,10 @@
     ],
     "name": "section-separation-raised",
     "objectId": "obj-9811c426fa27b23ac945-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "2f0db4b96ee1c195f360384bf126c16f2215f431f5cceeb1edf6a2f803437586"
    }
   ],

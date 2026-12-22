@@ -56,6 +56,10 @@
     ],
     "name": "horizontal-face-flat",
     "objectId": "obj-79c3e64981d5fd1a2abf-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "a608c3166014b42d14a581feafd0184d7c7730e06687f5aeb44f1dce3fb72363"
    }
   ],

@@ -55,7 +55,18 @@
      1.0
     ],
     "name": "Solid 1",
-    "objectId": "obj-61e3568f452a9c41c6d0-0001"
+    "objectId": "obj-61e3568f452a9c41c6d0-0001",
+    "solid": {
+     "faces": 3,
+     "solids": 1,
+     "valid": true,
+     "volumeMm3": 43982.297150257145
+    },
+    "storedFiles": [
+     "mesh",
+     "preview",
+     "solid"
+    ]
    }
   ],
   "plates": [

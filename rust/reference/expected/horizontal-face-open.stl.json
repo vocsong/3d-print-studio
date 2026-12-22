@@ -56,6 +56,10 @@
     ],
     "name": "horizontal-face-open",
     "objectId": "obj-d63c542fc04e7a637df9-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "7dda56fe15eae9a33f7e5762dd15cb60d867e51112b9c8ce48d8b4acd4f69084"
    }
   ],

@@ -56,6 +56,10 @@
     ],
     "name": "horizontal-face-foot",
     "objectId": "obj-0e69f8dbc22e0a6ed3ce-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "a56cd160fee024cbaa5122ef3a1d5a01b4b71ff50f7378ef2301916a82abad34"
    }
   ],

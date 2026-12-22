@@ -8,6 +8,7 @@ Run from the repository root with the Python version's environment:
 
 import argparse
 import hashlib
+import io
 import json
 import struct
 import sys
@@ -18,13 +19,17 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
+import cadquery as cq  # noqa: E402
+
 from services.workers.geometry import GeometryError, import_model  # noqa: E402
 
 MODELS = (".stl", ".step", ".stp", ".3mf", ".glb", ".gltf")
 # An STL file doesn't say which unit it uses, so these name the one the user picked.
 UNITS = {"cube-inches.stl": "inch"}
-# File names and IDs derived from exact output bytes. Rust doesn't have to produce the same bytes.
-DERIVED = ("geometryRevision", "meshAssetId", "previewAssetId", "solidAssetId", "solidRevision", "textureAssetId")
+# The files that come with an object. Their names come from their exact bytes, which Rust doesn't
+# have to reproduce, so only which ones exist is recorded.
+STORED = {"mesh": "meshAssetId", "preview": "previewAssetId", "solid": "solidAssetId", "texture": "textureAssetId"}
+DERIVED = (*STORED.values(), "geometryRevision", "solidRevision")
 
 
 def triangles(path):
@@ -32,6 +37,21 @@ def triangles(path):
     data = path.read_bytes()
     count, = struct.unpack_from("<I", data, 80)
     return b"".join(data[84 + 50 * i + 12:84 + 50 * i + 48] for i in range(count))
+
+
+def stored_files(item, files, output):
+    """Which files the object has. Stops if one is named but missing or empty."""
+    names = {kind: files[item[key]] for kind, key in STORED.items() if key in item}
+    for name in names.values():
+        if not (output / name).stat().st_size:
+            raise ValueError(f"{name} is empty")
+    return names
+
+
+def solid_facts(path):
+    """Read back the exact solid, so losing or damaging it shows up."""
+    solid = cq.Shape.importBrep(io.BytesIO(path.read_bytes()))
+    return {"valid": solid.isValid(), "solids": len(solid.Solids()), "faces": len(solid.Faces()), "volumeMm3": solid.Volume()}
 
 
 def record(path):
@@ -47,8 +67,12 @@ def record(path):
         files = scene.pop("_files")
         for item in scene["objects"]:
             # A curved STEP surface may be split into different triangles by another OCCT version.
+            stored = stored_files(item, files, output)
             if item["kind"] == "mesh":
-                item["trianglesSha256"] = hashlib.sha256(triangles(output / files[item["meshAssetId"]])).hexdigest()
+                item["trianglesSha256"] = hashlib.sha256(triangles(output / stored["mesh"])).hexdigest()
+            if "solid" in stored:
+                item["solid"] = solid_facts(output / stored["solid"])
+            item["storedFiles"] = sorted(stored)
             for key in DERIVED:
                 item.pop(key, None)
             item.get("annotations", {}).pop("geometryRevision", None)

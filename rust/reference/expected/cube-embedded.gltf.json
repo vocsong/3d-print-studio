@@ -59,6 +59,10 @@
     "objectId": "obj-950ecd3b342a12909348-0001",
     "sourceNode": 0,
     "sourcePrimitive": 0,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "2f173538903c19f94ed7a4871f319ddd1615bd63c322170b02f2bcd6b3966712"
    }
   ],

@@ -56,6 +56,10 @@
     ],
     "name": "section-separation-grounded",
     "objectId": "obj-70d161504df84e534747-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "17288dc4a4a2db0b5029d42cf27dca18518c674f3d484114674ad07e067be3f0"
    }
   ],

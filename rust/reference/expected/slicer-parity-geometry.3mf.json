@@ -83,6 +83,10 @@
     "objectType": "model",
     "partId": "part-obj-7e198d14cdb0acf4f9fe-0001",
     "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "9fd2c8cc901a7b13a94eed2e3428bd3020a8619bb270597f9005d89bb248ae1d"
    }
   ],

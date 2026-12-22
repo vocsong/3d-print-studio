@@ -83,6 +83,10 @@
     "objectType": "model",
     "partId": "part-obj-243260eac6435539027c-0001",
     "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "c2b9b5b62bd93f04a56e528a6a2c721107a811fb2779f3ed95f4568df6498e33"
    },
    {
@@ -165,6 +169,10 @@
     "objectType": "model",
     "partId": "part-obj-243260eac6435539027c-0002",
     "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
     "trianglesSha256": "8290f597300a41143b2a77b36db6e9fd6f265e09a2b6f2575dd4d32e4034a1f3"
    }
   ],

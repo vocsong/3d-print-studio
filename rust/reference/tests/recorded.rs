@@ -133,10 +133,31 @@ fn missing_and_extra_parts_are_reported() {
             ".c: unexpected 2"
         ]
     );
-    // A count written as 2.0 is still 2, but 2.0000001 isn't close to a count of 3.
-    assert_eq!(differences(&json!(2), &json!(2.0), 1e-6), [""; 0]);
+}
+
+/// Even written with a decimal point, a count that's off by a little is wrong.
+#[test]
+fn counts_must_match_exactly() {
+    let compare = |want: Value, got: Value| differences(&want, &got, 1e-6).len();
+    assert_eq!(compare(json!(332), json!(332.0)), 0);
+    assert_eq!(compare(json!(332), json!(332.0001)), 1);
+    assert_eq!(compare(json!(1_000_000), json!(1_000_001)), 1);
+    assert_eq!(compare(json!(1_000_000), json!(1_000_001.0)), 1);
+    // A measurement may come back without a decimal point.
+    assert_eq!(compare(json!(20.0), json!(20)), 0);
+    assert_eq!(compare(json!(20.0), json!(21)), 1);
+}
+
+#[test]
+fn stored_shapes_are_recorded() {
+    let step = &scene("solid-bounds-cylinder.step")["objects"][0];
+    assert_eq!(step["storedFiles"], json!(["mesh", "preview", "solid"]));
+    // Radius 20 mm, height 35 mm.
+    let volume = std::f64::consts::PI * 400.0 * 35.0;
+    let expected = json!({"valid": true, "solids": 1, "faces": 3, "volumeMm3": volume});
+    assert_eq!(differences(&expected, &step["solid"], 1e-9), [""; 0]);
     assert_eq!(
-        differences(&json!(1_000_000_000), &json!(1_000_000_001), 1e-6).len(),
-        1
+        scene("cube.glb")["objects"][0]["storedFiles"],
+        json!(["mesh", "preview"])
     );
 }
