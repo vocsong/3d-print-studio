@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-not-step.step",
+ "refused": "Incomplete STEP file or unresolved entity reference",
+ "sha256": "e9e061fe2f0a3bf7134452d4184258b47cfb0918ffadd8a02dbad8e1d6592c92",
+ "units": "mm"
+}

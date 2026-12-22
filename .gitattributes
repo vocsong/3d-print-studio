@@ -4,4 +4,9 @@ scripts/* text eol=lf
 uv.lock text eol=lf
 rust/** text=auto eol=lf
 *.brep.bin binary
+# Test models are compared by their exact bytes.
+tests/fixtures/*.stl -text
+tests/fixtures/*.step -text
+tests/fixtures/*.3mf -text
+rust/reference/inputs/** -text
 package-lock.json text eol=lf

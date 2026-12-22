@@ -1,0 +1,197 @@
+{
+ "input": "tests/fixtures/colour-reference-geometry.3mf",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "assembly": {
+     "buildKey": "243260eac6435539027c-build-1",
+     "path": [],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      95.0,
+      0.0,
+      1.0,
+      0.0,
+      108.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "probe-left",
+     "sourceObjectId": "3"
+    },
+    "bounds": [
+     [
+      95.0,
+      108.0,
+      0.0
+     ],
+     [
+      105.0,
+      118.0,
+      1.0
+     ]
+    ],
+    "dimensions": [
+     10.0,
+     10.0,
+     1.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 100.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     95.0,
+     0.0,
+     1.0,
+     0.0,
+     108.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "probe-left",
+    "objectId": "obj-243260eac6435539027c-0001",
+    "objectType": "model",
+    "partId": "part-obj-243260eac6435539027c-0001",
+    "printable": true,
+    "trianglesSha256": "c2b9b5b62bd93f04a56e528a6a2c721107a811fb2779f3ed95f4568df6498e33"
+   },
+   {
+    "assembly": {
+     "buildKey": "243260eac6435539027c-build-2",
+     "path": [],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      154.0,
+      0.0,
+      1.0,
+      0.0,
+      139.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "probe-right",
+     "sourceObjectId": "4"
+    },
+    "bounds": [
+     [
+      154.0,
+      139.0,
+      0.0
+     ],
+     [
+      166.0,
+      147.0,
+      1.399999976158142
+     ]
+    ],
+    "dimensions": [
+     12.0,
+     8.0,
+     1.399999976158142
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 134.39999771118164,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     154.0,
+     0.0,
+     1.0,
+     0.0,
+     139.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "probe-right",
+    "objectId": "obj-243260eac6435539027c-0002",
+    "objectType": "model",
+    "partId": "part-obj-243260eac6435539027c-0002",
+    "printable": true,
+    "trianglesSha256": "8290f597300a41143b2a77b36db6e9fd6f265e09a2b6f2575dd4d32e4034a1f3"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-243260eac6435539027c-0001",
+     "obj-243260eac6435539027c-0002"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "Core build and component instances retained as an editable hierarchy in millimetres.",
+     "feature": "geometryComponentsAndTransforms",
+     "status": "transformed"
+    }
+   ],
+   "format": "3mf",
+   "originalFilename": "colour-reference-geometry.3mf",
+   "schemaVersion": 1,
+   "sourceUnits": "millimeter"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "243260eac6435539027ce717dd2f89fb477160dfc924c39ef08dbe87e1c1d418",
+ "units": "mm"
+}

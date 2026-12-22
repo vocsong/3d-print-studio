@@ -1,0 +1,93 @@
+{
+ "input": "tests/fixtures/horizontal-face-open.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      8.0,
+      3.0,
+      12.0
+     ]
+    ],
+    "dimensions": [
+     8.0,
+     3.0,
+     12.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 3,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 27,
+     "vertices": 16,
+     "volumeMm3": null,
+     "watertight": false,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "horizontal-face-open",
+    "objectId": "obj-d63c542fc04e7a637df9-0001",
+    "trianglesSha256": "7dda56fe15eae9a33f7e5762dd15cb60d867e51112b9c8ce48d8b4acd4f69084"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-d63c542fc04e7a637df9-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    },
+    {
+     "detail": "Source defects are reported, not automatically repaired.",
+     "feature": "meshDefects",
+     "status": "retained"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "horizontal-face-open.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "89b318fa6f1c4681cf655da7abcb3ded8984888617d579aea7e1df448c46197e",
+ "units": "mm"
+}

@@ -1,0 +1,88 @@
+{
+ "input": "tests/fixtures/horizontal-face-foot.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      8.0,
+      3.0,
+      12.0
+     ]
+    ],
+    "dimensions": [
+     8.0,
+     3.0,
+     12.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 28,
+     "vertices": 16,
+     "volumeMm3": 246.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "horizontal-face-foot",
+    "objectId": "obj-0e69f8dbc22e0a6ed3ce-0001",
+    "trianglesSha256": "a56cd160fee024cbaa5122ef3a1d5a01b4b71ff50f7378ef2301916a82abad34"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-0e69f8dbc22e0a6ed3ce-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "horizontal-face-foot.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "9db974d2562130c58cd464b846d149479a5e8f21c880498d5c93b5f16eb3d656",
+ "units": "mm"
+}

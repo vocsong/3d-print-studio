@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-outside-file.gltf",
+ "refused": "glTF requires allowlisted inline base64 data; external paths and URLs are not supported",
+ "sha256": "23c4f9e8aba2272820cd05a454db7d5fdb692173a8ca43233f95c06ec54618b4",
+ "units": "mm"
+}

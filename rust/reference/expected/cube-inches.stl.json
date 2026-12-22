@@ -1,0 +1,88 @@
+{
+ "input": "rust/reference/inputs/cube-inches.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      25.399999618530273,
+      25.399999618530273,
+      25.399999618530273
+     ]
+    ],
+    "dimensions": [
+     25.399999618530273,
+     25.399999618530273,
+     25.399999618530273
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 16387.06326167298,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "cube-inches",
+    "objectId": "obj-4025ef93724d69794470-0001",
+    "trianglesSha256": "75b3556e51c263b0613257916098c48fe582052a2058ac8e94e85b91f5ead9d9"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-4025ef93724d69794470-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "cube-inches.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "inch",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "621ad46f81a4d850db060f5f7e9e759a723a077bcda1f45cd99cabd1f8c0a32a",
+ "units": "inch"
+}

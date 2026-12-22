@@ -1,0 +1,88 @@
+{
+ "input": "tests/fixtures/section-separation-raised.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      120.0,
+      122.0,
+      0.0
+     ],
+     [
+      143.0,
+      134.0,
+      8.0
+     ]
+    ],
+    "dimensions": [
+     23.0,
+     12.0,
+     8.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 36,
+     "vertices": 20,
+     "volumeMm3": 984.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "section-separation-raised",
+    "objectId": "obj-9811c426fa27b23ac945-0001",
+    "trianglesSha256": "2f0db4b96ee1c195f360384bf126c16f2215f431f5cceeb1edf6a2f803437586"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-9811c426fa27b23ac945-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "section-separation-raised.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "dcdc81f859e8347015edee46e3fad5d81205b72b72399c550c87835c6b9e707b",
+ "units": "mm"
+}

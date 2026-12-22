@@ -1,0 +1,90 @@
+{
+ "input": "rust/reference/inputs/cube.glb",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      50.0,
+      -20.0,
+      0.0
+     ],
+     [
+      70.0,
+      0.0,
+      20.0
+     ]
+    ],
+    "dimensions": [
+     20.0,
+     20.0,
+     20.0
+    ],
+    "displayColor": "#FF0000FF",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 8000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     50.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Red cube",
+    "objectId": "obj-d5a5d024b90e55dfc92d-0001",
+    "sourceNode": 0,
+    "sourcePrimitive": 0,
+    "trianglesSha256": "2f173538903c19f94ed7a4871f319ddd1615bd63c322170b02f2bcd6b3966712"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-d5a5d024b90e55dfc92d-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "Active scene hierarchy converted from Y-up/metres to Z-up/millimetres.",
+     "feature": "coordinateFrame",
+     "status": "transformed"
+    }
+   ],
+   "format": "glb",
+   "originalFilename": "cube.glb",
+   "schemaVersion": 1,
+   "sourceUnits": "m"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "d5a5d024b90e55dfc92d3203256d62661c064373a7f0c4bbd7722eb219025098",
+ "units": "mm"
+}

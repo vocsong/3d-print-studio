@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-not-a-zip.3mf",
+ "refused": "Invalid 3MF ZIP directory",
+ "sha256": "411e743cef41aa35267ae508d5176826da2f904870c127f670210447bd1d178c",
+ "units": "mm"
+}

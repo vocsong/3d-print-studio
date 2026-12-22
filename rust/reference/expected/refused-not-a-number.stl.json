@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-not-a-number.stl",
+ "refused": "Vertex coordinates exceed finite millimetre bounds",
+ "sha256": "8543ba096b2b22d71182626afb446951296ca34385627fa1cab0b7b069ce13e7",
+ "units": "mm"
+}
