@@ -128,7 +128,7 @@ fn finish(
 
 /// Settles jobs left marked as running. Only call this when no job is active.
 pub(crate) fn recover(changes: &Changes<'_>) -> Result<(), Error> {
-    let db = &changes.0;
+    let db = &changes.tx;
     let interrupted: Vec<(i64, bool, i64)> = db
         .prepare("SELECT id, cancel_requested, attempts FROM jobs WHERE state = 'running'")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
@@ -167,12 +167,12 @@ impl Drop for WorkFolder {
 
 impl Store {
     pub fn job(&self, id: JobId) -> Result<Job, Error> {
-        find_job(&self.db(), id)
+        find_job(&*self.db()?, id)
     }
 
     /// Newest first.
     pub fn recent_jobs(&self, limit: u32) -> Result<Vec<Job>, Error> {
-        let db = self.db();
+        let db = self.db()?;
         let mut query = db.prepare(&format!(
             "SELECT {COLUMNS} FROM jobs ORDER BY id DESC LIMIT ?1"
         ))?;
@@ -185,16 +185,16 @@ impl Store {
     /// Cancels a waiting job now, or asks a running one to stop. Finished jobs don't change.
     pub fn cancel_job(&self, id: JobId) -> Result<Job, Error> {
         self.save(|changes| {
-            let job = find_job(&changes.0, id)?;
+            let job = find_job(&changes.tx, id)?;
             if matches!(job.state, JobState::Queued | JobState::Running) {
                 changes
-                    .0
+                    .tx
                     .execute("UPDATE jobs SET cancel_requested = 1 WHERE id = ?1", [id.0])?;
             }
             if job.state == JobState::Queued {
-                finish(&changes.0, id, JobState::Cancelled, None, None)?;
+                finish(&changes.tx, id, JobState::Cancelled, None, None)?;
             }
-            find_job(&changes.0, id)
+            find_job(&changes.tx, id)
         })
     }
 
@@ -220,12 +220,12 @@ impl Store {
             .unwrap_or_else(|_| Err(Error::Job("The job stopped unexpectedly.".to_owned())));
         if let Err(error) = outcome {
             self.save(|changes| {
-                let cancelled = find_job(&changes.0, job.id)?.cancel_requested;
+                let cancelled = find_job(&changes.tx, job.id)?.cancel_requested;
                 if cancelled {
-                    finish(&changes.0, job.id, JobState::Cancelled, None, None)
+                    finish(&changes.tx, job.id, JobState::Cancelled, None, None)
                 } else {
-                    let message = error.to_string();
-                    finish(&changes.0, job.id, JobState::Failed, None, Some(&message))
+                    let message = error.saved_message();
+                    finish(&changes.tx, job.id, JobState::Failed, None, Some(&message))
                 }
             })?;
         }
@@ -247,11 +247,17 @@ impl Store {
         })?;
         self.save(|changes| {
             // Checked inside the same change, so a cancel can't slip in between.
-            if find_job(&changes.0, job.id)?.cancel_requested {
+            if find_job(&changes.tx, job.id)?.cancel_requested {
                 return Err(Error::Cancelled);
             }
             let result = publish(changes, output)?;
-            finish(&changes.0, job.id, JobState::Completed, Some(&result), None)
+            finish(
+                &changes.tx,
+                job.id,
+                JobState::Completed,
+                Some(&result),
+                None,
+            )
         })
     }
 }
@@ -260,7 +266,7 @@ fn claim(changes: &Changes<'_>) -> Result<Option<Job>, Error> {
     // Nothing is active, so a job still marked as running couldn't record how it ended.
     recover(changes)?;
     let next: Option<i64> = changes
-        .0
+        .tx
         .query_row(
             "SELECT id FROM jobs WHERE state = 'queued' ORDER BY id LIMIT 1",
             [],
@@ -270,20 +276,24 @@ fn claim(changes: &Changes<'_>) -> Result<Option<Job>, Error> {
     let Some(id) = next.map(JobId) else {
         return Ok(None);
     };
-    changes.0.execute(
+    changes.tx.execute(
         "UPDATE jobs SET state = 'running', attempts = attempts + 1,
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1",
         [id.0],
     )?;
-    find_job(&changes.0, id).map(Some)
+    find_job(&changes.tx, id).map(Some)
 }
 
 impl Changes<'_> {
+    pub fn job(&self, id: JobId) -> Result<Job, Error> {
+        find_job(&self.tx, id)
+    }
+
     pub fn queue_job(&self, kind: &str, payload: &Value) -> Result<JobId, Error> {
-        self.0.execute(
+        self.tx.execute(
             "INSERT INTO jobs (kind, state, payload) VALUES (?1, 'queued', ?2)",
             (kind, payload.to_string()),
         )?;
-        Ok(JobId(self.0.last_insert_rowid()))
+        Ok(JobId(self.tx.last_insert_rowid()))
     }
 }

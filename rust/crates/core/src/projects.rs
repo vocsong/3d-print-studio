@@ -62,12 +62,12 @@ fn find_revision(db: &Connection, id: ProjectId, number: i64) -> Result<Revision
 
 impl Store {
     pub fn project(&self, id: ProjectId) -> Result<Project, Error> {
-        find_project(&self.db(), id)
+        find_project(&*self.db()?, id)
     }
 
     /// Most recently changed first.
     pub fn projects(&self) -> Result<Vec<Project>, Error> {
-        let db = self.db();
+        let db = self.db()?;
         let mut query = db.prepare(
             "SELECT id, title, current_revision FROM projects ORDER BY updated_at DESC, id DESC",
         )?;
@@ -78,22 +78,30 @@ impl Store {
     }
 
     pub fn revision(&self, id: ProjectId, number: i64) -> Result<Revision, Error> {
-        find_revision(&self.db(), id, number)
+        find_revision(&*self.db()?, id, number)
     }
 }
 
 impl Changes<'_> {
+    pub fn project(&self, id: ProjectId) -> Result<Project, Error> {
+        find_project(&self.tx, id)
+    }
+
+    pub fn revision(&self, id: ProjectId, number: i64) -> Result<Revision, Error> {
+        find_revision(&self.tx, id, number)
+    }
+
     pub fn create_project(
         &self,
         title: &str,
         scene: &Value,
         operation: &Value,
     ) -> Result<ProjectId, Error> {
-        self.0.execute(
+        self.tx.execute(
             "INSERT INTO projects (title, current_revision) VALUES (?1, 1)",
             [title],
         )?;
-        let id = ProjectId(self.0.last_insert_rowid());
+        let id = ProjectId(self.tx.last_insert_rowid());
         self.insert_revision(id, 1, None, scene, operation)?;
         Ok(id)
     }
@@ -106,13 +114,13 @@ impl Changes<'_> {
         scene: &Value,
         operation: &Value,
     ) -> Result<i64, Error> {
-        let current = find_project(&self.0, id)?.current_revision;
+        let current = find_project(&self.tx, id)?.current_revision;
         if current != expected {
             return Err(Error::Stale { expected, current });
         }
         let number = current + 1;
         self.insert_revision(id, number, Some(current), scene, operation)?;
-        self.0.execute(
+        self.tx.execute(
             "UPDATE projects SET current_revision = ?2,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1",
             (id.0, number),
@@ -122,7 +130,7 @@ impl Changes<'_> {
 
     /// Goes back to an earlier revision by adding a new one with the same scene.
     pub fn restore(&self, id: ProjectId, expected: i64, earlier: i64) -> Result<i64, Error> {
-        let scene = find_revision(&self.0, id, earlier)?.scene;
+        let scene = find_revision(&self.tx, id, earlier)?.scene;
         let operation = serde_json::json!({ "operation": "restore", "revision": earlier });
         self.revise(id, expected, &scene, &operation)
     }
@@ -135,7 +143,7 @@ impl Changes<'_> {
         scene: &Value,
         operation: &Value,
     ) -> Result<(), Error> {
-        self.0.execute(
+        self.tx.execute(
             "INSERT INTO revisions (project_id, number, parent, scene, operation)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             (

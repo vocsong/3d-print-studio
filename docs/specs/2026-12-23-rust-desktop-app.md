@@ -105,7 +105,7 @@ Each Rust area gets its own feature-map row, with formatting, `clippy` and tests
 | S3 | Storage, assets, revisions, jobs, secrets | S1 | `rust/crates/core` | A4; a killed test job saves nothing partial and recovers; secrets never reach the database or logs | L0 L1 |
 | S4 | Reference-file generator and comparer | S1 | `rust/reference` | Python output is repeatable | L0 L1 |
 | S5 | Mesh crate: STL, 3MF, glTF, repair, booleans | S4 | `rust/crates/mesh` | A2 for the STL, 3MF and glTF fixtures | L0 L1 |
-| S6 | App shell, library, STEP file screening, and import in a separate process so a CAD crash cannot end the app | S2, S3, S5 | `rust/app/library`, `rust/crates/import` | A2 in full; import, tag and reopen a project | L0 L1 L2 |
+| S6 | App shell, library, STEP file screening and import | S2, S3, S5 | `rust/app/library`, `rust/crates/import` | A2 in full; import, tag and reopen a project | L0 L1 L2 |
 | S7 | 3D workspace, edits, parametric parts, painting | S6 | `rust/app/workspace`, `rust/crates/edit` | A3, A11 | L0 L1 L2 |
 | S8 | Measurement and printability checks | S7 | `rust/crates/inspect` | Matches reference files | L0 L1 L2 |
 | S9 | Slicing, sandbox, Prepare | S7 | `rust/crates/slicer`, `rust/app/prepare` | A5 | L0 L1 L2 |

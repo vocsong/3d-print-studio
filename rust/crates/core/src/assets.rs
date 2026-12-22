@@ -1,12 +1,13 @@
 //! Files are stored under their SHA-256 and never change.
 
 use crate::{AssetId, Changes, Error, Store, create_private_dir, hex};
-use rusqlite::OptionalExtension as _;
+use rusqlite::{Connection, OptionalExtension as _};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
+    sync::atomic::Ordering,
 };
 
 pub const MAX_ASSET_BYTES: u64 = 1024 * 1024 * 1024;
@@ -23,6 +24,8 @@ pub struct Asset {
 /// A file that is safely on disk but doesn't belong to anything yet.
 #[derive(Debug, Clone)]
 pub struct StagedAsset {
+    /// The data folder that holds it. It can't be added to another one.
+    root: PathBuf,
     sha256: String,
     size: u64,
     filename: String,
@@ -47,28 +50,34 @@ impl Store {
         kind: &str,
         limit: u64,
     ) -> Result<StagedAsset, Error> {
-        let mut file = tempfile::NamedTempFile::new_in(self.root.join("incoming"))?;
-        let (sha256, size) = copy_hashing(&mut source.take(limit + 1), file.as_file_mut())?;
+        // The incoming folder is ours alone, and is empty each time Studio starts.
+        let number = self.next_incoming.fetch_add(1, Ordering::Relaxed);
+        let incoming = Incoming(self.root.join("incoming").join(number.to_string()));
+        let mut file = File::create_new(&incoming.0)?;
+        let (sha256, size) = copy_hashing(&mut source.take(limit + 1), &mut file)?;
         match size {
             0 => return Err(Error::EmptyFile),
             size if size > limit => return Err(Error::TooLarge),
             _ => {}
         }
-        file.as_file().sync_all()?;
+        file.sync_all()?;
+        drop(file);
 
-        let target = self.blob(&sha256);
+        let target = blob(&self.root, &sha256);
         let folder = target.parent().expect("blobs live in a subfolder");
         create_private_dir(folder)?;
-        match file.persist_noclobber(&target) {
-            Ok(_) => sync_folder(folder)?,
-            // The same content is already here. Make sure it's still intact before relying on it.
-            Err(error) if target.exists() => {
-                drop(error);
-                check(&target, &sha256)?;
+        // If the same content is already here, make sure it's intact before relying on it.
+        if target.exists() {
+            check(&target, &sha256, size)?;
+        } else if let Err(error) = move_durably(&incoming.0, &target) {
+            // Another thread may have just stored the same content.
+            if !target.exists() {
+                return Err(error.into());
             }
-            Err(error) => return Err(error.error.into()),
+            check(&target, &sha256, size)?;
         }
         Ok(StagedAsset {
+            root: self.root.clone(),
             sha256,
             size,
             filename: display_name(filename),
@@ -77,50 +86,88 @@ impl Store {
     }
 
     pub fn asset(&self, id: AssetId) -> Result<Asset, Error> {
-        self.db()
-            .query_row(
-                "SELECT id, sha256, size, filename, kind FROM assets WHERE id = ?1",
-                [id.0],
-                |row| {
-                    Ok(Asset {
-                        id: AssetId(row.get(0)?),
-                        sha256: row.get(1)?,
-                        size: row.get(2)?,
-                        filename: row.get(3)?,
-                        kind: row.get(4)?,
-                    })
-                },
-            )
-            .optional()?
-            .ok_or(Error::NotFound("file"))
+        find_asset(&*self.db()?, id)
     }
 
     /// Reads a stored file, checking it still matches its fingerprint.
     pub fn read_asset(&self, id: AssetId) -> Result<Vec<u8>, Error> {
-        let asset = self.asset(id)?;
-        let bytes = match fs::read(self.blob(&asset.sha256)) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Error::Damaged),
-            result => result?,
-        };
-        if hex(&Sha256::digest(&bytes)) != asset.sha256 {
-            return Err(Error::Damaged);
-        }
-        Ok(bytes)
+        read_blob(&self.root, &self.asset(id)?)
     }
+}
 
-    fn blob(&self, sha256: &str) -> PathBuf {
-        let (folder, name) = sha256.split_at(2);
-        self.root.join("assets").join(folder).join(name)
+fn find_asset(db: &Connection, id: AssetId) -> Result<Asset, Error> {
+    db.query_row(
+        "SELECT id, sha256, size, filename, kind FROM assets WHERE id = ?1",
+        [id.0],
+        |row| {
+            Ok(Asset {
+                id: AssetId(row.get(0)?),
+                sha256: row.get(1)?,
+                size: row.get(2)?,
+                filename: row.get(3)?,
+                kind: row.get(4)?,
+            })
+        },
+    )
+    .optional()?
+    .ok_or(Error::NotFound("file"))
+}
+
+fn blob(root: &Path, sha256: &str) -> PathBuf {
+    let (folder, name) = sha256.split_at(2);
+    root.join("assets").join(folder).join(name)
+}
+
+fn read_blob(root: &Path, asset: &Asset) -> Result<Vec<u8>, Error> {
+    let file = open_blob(&blob(root, &asset.sha256), asset.size)?;
+    let mut bytes = Vec::new();
+    // One byte more than expected, so a file that grew meanwhile is noticed but never loaded whole.
+    file.take(asset.size + 1).read_to_end(&mut bytes)?;
+    if hex(&Sha256::digest(&bytes)) != asset.sha256 {
+        return Err(Error::Damaged);
+    }
+    Ok(bytes)
+}
+
+/// Opens a stored file only if it's there and has the right size.
+fn open_blob(path: &Path, size: u64) -> Result<File, Error> {
+    let file = match File::open(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Error::Damaged),
+        result => result?,
+    };
+    if file.metadata()?.len() != size {
+        return Err(Error::Damaged);
+    }
+    Ok(file)
+}
+
+struct Incoming(PathBuf);
+
+impl Drop for Incoming {
+    fn drop(&mut self) {
+        // Already gone if it was moved into place. Otherwise the next start clears it.
+        let _ = fs::remove_file(&self.0);
     }
 }
 
 impl Changes<'_> {
+    pub fn asset(&self, id: AssetId) -> Result<Asset, Error> {
+        find_asset(&self.tx, id)
+    }
+
+    pub fn read_asset(&self, id: AssetId) -> Result<Vec<u8>, Error> {
+        read_blob(self.root, &self.asset(id)?)
+    }
+
     pub fn add_asset(&self, staged: &StagedAsset) -> Result<AssetId, Error> {
-        self.0.execute(
+        if staged.root != self.root {
+            return Err(Error::NotFound("file"));
+        }
+        self.tx.execute(
             "INSERT INTO assets (sha256, size, filename, kind) VALUES (?1, ?2, ?3, ?4)",
             (&staged.sha256, staged.size, &staged.filename, &staged.kind),
         )?;
-        Ok(AssetId(self.0.last_insert_rowid()))
+        Ok(AssetId(self.tx.last_insert_rowid()))
     }
 }
 
@@ -141,8 +188,8 @@ fn copy_hashing(source: &mut dyn Read, target: &mut dyn Write) -> Result<(String
     }
 }
 
-fn check(path: &Path, sha256: &str) -> Result<(), Error> {
-    let (found, _) = copy_hashing(&mut File::open(path)?, &mut io::sink())?;
+fn check(path: &Path, sha256: &str, size: u64) -> Result<(), Error> {
+    let (found, _) = copy_hashing(&mut open_blob(path, size)?.take(size), &mut io::sink())?;
     if found == sha256 {
         Ok(())
     } else {
@@ -150,9 +197,28 @@ fn check(path: &Path, sha256: &str) -> Result<(), Error> {
     }
 }
 
-/// Windows records the new name with the file. Elsewhere the folder needs its own sync.
-fn sync_folder(folder: &Path) -> Result<(), Error> {
-    if cfg!(unix) {
+/// Moves a file and waits until the drive has recorded its new name. Otherwise a power cut
+/// could lose the file but keep the database row that points to it.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn move_durably(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt as _;
+    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
+
+    let wide = |path: &Path| -> Vec<u16> { path.as_os_str().encode_wide().chain([0]).collect() };
+    let (from, to) = (wide(from), wide(to));
+    // SAFETY: both are zero-terminated and outlive the call.
+    match unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_WRITE_THROUGH) } {
+        0 => Err(io::Error::last_os_error()),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(not(windows))]
+fn move_durably(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)?;
+    // The subfolder may be new, so record its own name too.
+    for folder in to.ancestors().skip(1).take(2) {
         File::open(folder)?.sync_all()?;
     }
     Ok(())
@@ -185,6 +251,18 @@ mod tests {
         assert_eq!(incoming.count(), 0);
         let stored = fs::read_dir(folder.path().join("assets")).unwrap();
         assert_eq!(stored.count(), 1);
+    }
+
+    /// A damaged file could have grown to any size, so its size is checked before reading it.
+    #[test]
+    fn a_file_with_the_wrong_size_is_never_opened_for_reading() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("blob");
+        fs::write(&path, b"abcd").unwrap();
+        assert!(open_blob(&path, 4).is_ok());
+        for size in [3, 5] {
+            assert!(matches!(open_blob(&path, size), Err(Error::Damaged)));
+        }
     }
 
     #[test]

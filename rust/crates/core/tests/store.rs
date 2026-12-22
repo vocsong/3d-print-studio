@@ -139,6 +139,72 @@ fn stored_files_keep_their_bytes_and_damage_is_noticed() {
 }
 
 #[test]
+fn a_file_cannot_be_added_to_another_data_folder() {
+    let (_first_folder, first) = new_store();
+    let (_second_folder, second) = new_store();
+    let staged = first
+        .stage(&mut b"abc".as_slice(), "a.stl", "original")
+        .unwrap();
+    let result = second.save(|changes| changes.add_asset(&staged));
+    assert!(matches!(result, Err(Error::NotFound("file"))));
+    first.save(|changes| changes.add_asset(&staged)).unwrap();
+}
+
+#[test]
+fn a_change_can_read_what_it_wrote_but_never_waits_for_itself() {
+    let (_folder, store) = new_store();
+    let staged = store
+        .stage(&mut b"abc".as_slice(), "a.stl", "original")
+        .unwrap();
+    store
+        .save(|changes| {
+            let asset = changes.add_asset(&staged)?;
+            assert_eq!(changes.read_asset(asset)?, b"abc");
+            let project = changes.create_project("New", &json!({"size": 1}), &json!({}))?;
+            assert_eq!(changes.project(project)?.title, "New");
+            assert_eq!(changes.revision(project, 1)?.scene, json!({"size": 1}));
+            let job = changes.queue_job("import", &json!({}))?;
+            assert_eq!(changes.job(job)?.state, JobState::Queued);
+
+            assert!(matches!(store.project(project), Err(Error::Nested)));
+            assert!(matches!(store.save(|_| Ok(())), Err(Error::Nested)));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(store.projects().unwrap().len(), 1);
+}
+
+#[test]
+fn a_failed_job_never_saves_text_from_other_libraries() {
+    let (folder, store) = new_store();
+    let key = "sk-TEST-KEY-12345678";
+    let leaks: [fn(&str) -> Error; 2] = [
+        |key| std::io::Error::other(format!("refused: {key}")).into(),
+        |key| {
+            serde_json::from_str::<u8>(&format!("\"{key}\""))
+                .unwrap_err()
+                .into()
+        },
+    ];
+    for leak in leaks {
+        store.save(|c| c.queue_job("search", &json!({}))).unwrap();
+        let job = store
+            .run_next_job(|_| Err::<(), _>(leak(key)), |_, ()| Ok(json!(1)))
+            .unwrap()
+            .unwrap();
+        assert_eq!(job.state, JobState::Failed);
+        assert!(!job.error.unwrap().contains(key));
+    }
+    for name in ["studio.sqlite3", "studio.sqlite3-wal"] {
+        let bytes = fs::read(folder.path().join(name)).unwrap();
+        assert!(
+            !bytes.windows(key.len()).any(|part| part == key.as_bytes()),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn jobs_run_in_order_and_save_their_results() {
     let (folder, store) = new_store();
     let first = store

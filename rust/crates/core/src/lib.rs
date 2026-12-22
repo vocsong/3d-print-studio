@@ -20,7 +20,11 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, TryLockError},
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, PoisonError, atomic::AtomicBool},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, AtomicU64},
+    },
+    thread::{self, ThreadId},
 };
 
 const MIGRATIONS: &[(&str, &str)] = &[("001_core", include_str!("../migrations/001_core.sql"))];
@@ -36,13 +40,28 @@ ids!(AssetId, ProjectId, JobId);
 pub struct Store {
     root: PathBuf,
     db: Mutex<Connection>,
+    saving: Mutex<Option<ThreadId>>,
+    next_incoming: AtomicU64,
     job_active: AtomicBool,
     // Last, so the folder stays ours until the database has closed.
     _owner: File,
 }
 
-/// Changes that are saved together, or not at all.
-pub struct Changes<'a>(Transaction<'a>);
+/// Changes that are saved together, or not at all. Read through this, not the [`Store`], while
+/// making a change: the store is busy until the change ends.
+pub struct Changes<'a> {
+    tx: Transaction<'a>,
+    root: &'a Path,
+}
+
+/// Remembers which thread is making a change, so it can't wait for itself forever.
+struct Saving<'a>(&'a Mutex<Option<ThreadId>>);
+
+impl Drop for Saving<'_> {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+}
 
 impl Store {
     /// Opens or creates a data folder. Fails with [`Error::InUse`] while another app has it open.
@@ -70,6 +89,9 @@ impl Store {
         let mut db = Connection::open(root.join("studio.sqlite3"))?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "FULL")?;
+        // On macOS a normal sync can leave writes in the drive's cache. Ignored elsewhere.
+        db.pragma_update(None, "fullfsync", true)?;
+        db.pragma_update(None, "checkpoint_fullfsync", true)?;
         db.pragma_update(None, "foreign_keys", true)?;
         db.pragma_update(None, "trusted_schema", false)?;
         migrate(&mut db, MIGRATIONS)?;
@@ -77,6 +99,8 @@ impl Store {
         let store = Self {
             root,
             db: Mutex::new(db),
+            saving: Mutex::new(None),
+            next_incoming: AtomicU64::new(0),
             job_active: AtomicBool::new(false),
             _owner: owner,
         };
@@ -89,16 +113,26 @@ impl Store {
         &self,
         change: impl FnOnce(&Changes<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let mut db = self.db();
-        let changes = Changes(db.transaction_with_behavior(TransactionBehavior::Immediate)?);
+        let mut db = self.db()?;
+        let me = thread::current().id();
+        *self.saving.lock().unwrap_or_else(PoisonError::into_inner) = Some(me);
+        let _saving = Saving(&self.saving);
+        let changes = Changes {
+            tx: db.transaction_with_behavior(TransactionBehavior::Immediate)?,
+            root: &self.root,
+        };
         let value = change(&changes)?;
-        changes.0.commit()?;
+        changes.tx.commit()?;
         Ok(value)
     }
 
-    fn db(&self) -> MutexGuard<'_, Connection> {
+    fn db(&self) -> Result<MutexGuard<'_, Connection>, Error> {
+        let saving = *self.saving.lock().unwrap_or_else(PoisonError::into_inner);
+        if saving == Some(thread::current().id()) {
+            return Err(Error::Nested);
+        }
         // A panic mid-change rolls its transaction back, so the connection is still good.
-        self.db.lock().unwrap_or_else(PoisonError::into_inner)
+        Ok(self.db.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
@@ -177,6 +211,18 @@ mod tests {
             migrate(&mut db, &[first, edited]),
             Err(Error::ChangedMigration(name)) if name == "002"
         ));
+    }
+
+    #[test]
+    fn commits_reach_the_drive() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let db = store.db().unwrap();
+        let setting = |name| db.pragma_query_value(None, name, |row| row.get::<_, i64>(0));
+        // 2 is FULL.
+        assert_eq!(setting("synchronous").unwrap(), 2);
+        assert_eq!(setting("fullfsync").unwrap(), 1);
+        assert_eq!(setting("checkpoint_fullfsync").unwrap(), 1);
     }
 
     #[test]

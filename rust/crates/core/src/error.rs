@@ -19,7 +19,10 @@ pub enum Error {
     Damaged,
     DiskFull,
     Cancelled,
-    /// A job's own explanation of what went wrong, safe to show.
+    /// A change tried to use the store directly. Use the methods on [`crate::Changes`] instead.
+    Nested,
+    /// A job's own explanation of what went wrong. It's shown and saved, so never put text
+    /// from another service or library in it.
     Job(String),
     Io(io::Error),
     Database(rusqlite::Error),
@@ -44,6 +47,10 @@ impl fmt::Display for Error {
             Self::Damaged => write!(f, "A stored file is missing or damaged. Restore a backup."),
             Self::DiskFull => write!(f, "The disk is full. Free some space and try again."),
             Self::Cancelled => write!(f, "The job was cancelled."),
+            Self::Nested => write!(
+                f,
+                "Studio tried to read its data in the middle of a change."
+            ),
             Self::Job(message) => write!(f, "{message}"),
             Self::Io(error) => write!(f, "Studio couldn't use a file: {error}"),
             Self::Database(error) => write!(f, "Studio couldn't use its database: {error}"),
@@ -53,6 +60,19 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl Error {
+    /// What to save when a job fails. Errors from files, the database or other libraries can
+    /// quote anything, even a key, so only their general kind is kept.
+    pub(crate) fn saved_message(&self) -> String {
+        match self {
+            Self::Io(error) => format!("A file couldn't be used: {}.", error.kind()),
+            Self::Database(_) => "The database couldn't be used.".to_owned(),
+            Self::Json(_) => "Saved data couldn't be read.".to_owned(),
+            other => other.to_string(),
+        }
+    }
+}
 
 impl From<io::Error> for Error {
     fn from(error: io::Error) -> Self {
