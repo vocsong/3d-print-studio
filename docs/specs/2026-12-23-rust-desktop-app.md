@@ -1,0 +1,146 @@
+# Rust desktop app
+
+Status: signed off by the owner · 2026-12-23
+
+Rebuild Vocs 3D Studio as one native Rust desktop app for Windows and macOS. It replaces the Python service and the React web UI once it matches every feature they have today.
+
+## Settled decisions
+
+1. The product is a desktop app, not a browser app backed by a service.
+2. One standalone app runs on both Windows and macOS. The owner picks the machine later.
+3. The interface is Rust too. No web view, React or TypeScript.
+4. The Rust app replaces the Python one only after it matches every current feature.
+5. Useful extra features may be added. They are listed below so any can be vetoed.
+6. Phone and other-device access is out of scope for now.
+
+These replace rows 3 and 4 of the plan's confirmed requirements (browser application, Mac mini host), its mobile scope (§4.4) and ADR-001. The first slice records that in the plan and as ADR-011. Every other rule in plan §0 and §23.4 still applies.
+
+### Defaults
+
+- The Rust code lives in this repo beside the Python version, which stays as the reference until the switch.
+- There is no data to migrate: the owner hasn't started using Studio.
+- OCCT (CAD) and Bambu Studio (slicing) remain C++. There is no realistic Rust replacement for either.
+- No separate login. The computer account protects the app.
+- Secrets go in the macOS Keychain or Windows Credential Manager, never in plain text.
+- Closing the window keeps jobs running in the tray. Quitting stops them, and they recover safely on the next start.
+- Only one running copy may use a data folder at a time.
+- Core logic never depends on the UI, so remote access can be added later without a rewrite.
+- Physical printing and paid AI calls stay disabled until the owner approves testing them.
+
+## Trial results
+
+Run on Windows x64 on 2026-12-23 in a scratch folder outside the repo.
+
+| Question | Result |
+| --- | --- |
+| Can Rust do the CAD work? | Yes. `cadrum` 0.9.3 (OCCT 8.0.2) passed 35 of 35 checks against the Python version: STEP and B-rep round trips, exact bounds, face areas, fillet, chamfer, drilling, closed mesh. |
+| Is anything missing from it? | A whole-solid validity check and exact bounds. Both took a few lines in a local copy. No invalid solid was tested, so the check has only been seen to return "valid". |
+| Can a Rust UI show the models? | Yes. `egui` 0.38.1 drew 161,616 triangles in 13.4 ms (median) on Windows' software renderer. |
+| Can the UI be tested automatically? | Yes. A scripted click selected the right object, and drawing and selection agreed at 187 of 187 points. |
+| Will it work on a Mac? | Partly shown. The UI code type-checks for Apple Silicon and prebuilt OCCT exists for it. Nothing has been linked or run on a Mac. |
+
+`cadrum` downloads compiled OCCT libraries without checking their integrity. We keep our own copy of its source and check each download against a pinned SHA-256.
+
+## Behaviour
+
+Owner of every criterion: the lead session, except where a row names the project owner.
+
+| ID | Starting state | Expected outcome |
+| --- | --- | --- |
+| A1 | Clean Windows PC or Mac | The app installs and opens without Python, Node or a browser |
+| A2 | Every fixture in `tests/fixtures` | Import reports match the Python version: units, dimensions, topology, warnings |
+| A3 | Any edit in the current catalogue | Preview, apply and undo give geometry within the stated tolerance of the Python result, and originals never change |
+| A4 | Two edits based on the same revision | The second is refused and nothing is overwritten |
+| A5 | Pinned Bambu Studio on Windows, approved PLA and PETG profiles | Slicing runs in the no-network sandbox and passes the same archive and toolpath checks |
+| A6 | App killed during import, edit, slice or backup | No partial result is saved, and the job recovers or fails clearly on restart |
+| A7 | Simulated printer | Every current printer, AMS, queue and maintenance test passes, and an uncertain start is never retried |
+| A8 | Fake AI, model-site and Meshy responses | Consent, cost and no-duplicate-payment rules match today's |
+| A9 | Backup from one OS | It restores on the other with projects and history intact and no pending print replayed |
+| A10 | Saved keys and printer codes | None appear in logs, exports, backups or support bundles |
+| A11 | 161,604-triangle fixture on the owner's PC | Orbiting stays smooth: p95 frame time at or below 16.7 ms |
+| A12 | Mac mini, P2S, live providers | Checked by the project owner when available; until then reported as unverified |
+
+## Extra features
+
+None of these blocks the switch. Each one is its own PR.
+
+1. Open STL, 3MF and STEP files by double-clicking or dragging them in.
+2. Import automatically from a chosen folder, such as Downloads.
+3. Arrange parts on the plate automatically.
+4. Track filament spools: grams left and cost per print.
+5. Desktop notification when a slice or print finishes.
+6. Compare two versions of a model side by side.
+7. Scheduled automatic backups.
+8. Command palette and keyboard shortcuts.
+9. Cost and filament totals across print history.
+
+New printability warnings are left out on purpose: repo rules require a separate approved spec for those.
+
+## Test seams
+
+| Seam | Catches | Misses |
+| --- | --- | --- |
+| Reference files: the Python version writes expected results for each fixture and the Rust tests compare | Behaviour drift during the port | Bugs both versions share |
+| Core command tests (no window) | Revision, job, storage and printer-state errors | Layout and wiring |
+| Window tests with `egui_kittest` | Broken journeys, missing labels, 3D selection errors | Differences between graphics cards |
+| CI on Windows and macOS | Platform build and behaviour gaps | The owner's Mac mini and printer |
+| Opt-in pinned slicer run | Real Bambu Studio integration | Mac slicing, which is unverified in either version |
+
+Each Rust area gets its own feature-map row, with formatting, `clippy` and tests as the minimum.
+
+## Prior art
+
+- The 77 pytest files and 53 browser specs list the required behaviour, and each one maps to a Rust test or a recorded reason for dropping it.
+- The geometry, slicer, printer and provider compatibility documents define the limits to keep.
+- The SQL migrations and `Jobs` fencing rules are the model for storage and job recovery.
+
+## Slices
+
+| id | slice | depends on | owns | acceptance | layers |
+| --- | --- | --- | --- | --- | --- |
+| S1 | Workspace, Windows and Mac CI, ADR-011, plan and feature-map updates | — | `rust/`, `.github/`, `docs/adr`, `.vocs/playbooks` | Empty window builds and tests on both | L0 L1 |
+| S2 | CAD crate: pinned OCCT, validity, exact bounds | S1 | `rust/crates/cad` | Trial checks pass on both, plus an invalid solid is rejected | L0 L1 |
+| S3 | Storage, assets, revisions, jobs, secrets | S1 | `rust/crates/core` | A4, A6, A10 | L0 L1 |
+| S4 | Reference-file generator and comparer | S1 | `rust/reference` | Python output is repeatable | L0 L1 |
+| S5 | Mesh crate: STL, 3MF, glTF, repair, booleans | S4 | `rust/crates/mesh` | A2 | L0 L1 |
+| S6 | App shell and library | S3, S5 | `rust/app/library` | Import, tag and reopen a project | L0 L1 L2 |
+| S7 | 3D workspace, edits, parametric parts, painting | S2, S6 | `rust/app/workspace`, `rust/crates/edit` | A3, A11 | L0 L1 L2 |
+| S8 | Measurement and printability checks | S7 | `rust/crates/inspect` | Matches reference files | L0 L1 L2 |
+| S9 | Slicing, sandbox, Prepare | S7 | `rust/crates/slicer`, `rust/app/prepare` | A5 | L0 L1 L2 |
+| S10 | Layer preview and history | S9 | `rust/app/preview`, `rust/app/history` | Changed preview bytes are refused | L0 L1 L2 |
+| S11 | Printer simulator, AMS, queue, maintenance, passive P2S | S10 | `rust/crates/printer`, `rust/app/printer` | A7 | L0 L1 L2 |
+| S12 | Model search and AI | S7 | `rust/crates/providers`, `rust/app/discover` | A8 | L0 L1 L2 |
+| S13 | Backup, restore, cleanup, diagnostics | S11, S12 | `rust/crates/ops`, `rust/app/settings` | A9, A10 | L0 L1 L2 |
+| S14 | Windows and Mac installers | S13 | `rust/packaging` | A1 | L0 L2 |
+| S15 | Match check, then switch and remove Python and React | S14 | repo-wide | A1–A11 recorded, every old test mapped | all |
+| S16+ | Extra features, one PR each | S15 | per feature | per feature | L0 L1 L2 |
+
+Ready first: S1. Then S2, S3 and S4 in any order.
+
+- [ ] S1 Workspace and CI
+- [ ] S2 CAD crate
+- [ ] S3 Storage and jobs
+- [ ] S4 Reference files
+- [ ] S5 Mesh crate
+- [ ] S6 App shell and library
+- [ ] S7 3D workspace and edits
+- [ ] S8 Measurement and checks
+- [ ] S9 Slicing and Prepare
+- [ ] S10 Preview and history
+- [ ] S11 Printer
+- [ ] S12 Model search and AI
+- [ ] S13 Backup and diagnostics
+- [ ] S14 Installers
+- [ ] S15 Match check and switch
+- [ ] S16+ Extra features
+
+## Out of scope
+
+- Phone, tablet and remote access.
+- A Rust slicer or CAD kernel.
+- Real prints and paid AI calls without separate approval.
+- Sharing the app with others. Before that, OCCT's LGPL terms require that users can relink it.
+
+## Open
+
+None.

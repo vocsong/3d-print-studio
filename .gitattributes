@@ -2,4 +2,5 @@
 *.sql text eol=lf
 scripts/* text eol=lf
 uv.lock text eol=lf
+rust/** text=auto eol=lf
 package-lock.json text eol=lf

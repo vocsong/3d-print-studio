@@ -17,6 +17,10 @@ Open `http://127.0.0.1:8000` and create the first owner account. Development is 
 
 On Windows PowerShell, set ` $env:STUDIO_SIMULATOR = '1' ` before the `serve` command when testing with the simulator. `uv run --locked python scripts/check-environment --json` inventories the current host without contacting a printer or provider.
 
+## Rust desktop app (in progress)
+
+A Rust desktop app for Windows and macOS is being built in `rust/` to replace this version. It only opens a window so far. With [rustup](https://rustup.rs) and a C compiler installed, run `cargo run` from `rust/`. See the [spec](docs/specs/2026-12-23-rust-desktop-app.md).
+
 ## Supported workflows and boundaries
 
 - **Library and editor:** STL, STEP, standard/selected vendor 3MF, and self-contained GLB/glTF. Search and filter saved projects across bounded pages, including older projects outside the recent list. Keep originals; review preservation, edit previews and revision history. Reopen completed drafts from History without rerunning them. Edit selected geometry, build deterministic templates, assign logical filaments, or export a project, 3MF or selected geometry.

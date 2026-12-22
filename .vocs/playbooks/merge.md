@@ -42,8 +42,9 @@ Leave the PR open for human review and state the reason whenever any of the foll
    - `migrations/**`, `services/api/cli.py`, `scripts/backup`, `scripts/restore`, `services/api/domain/portability.py`, `services/api/domain/cleanup_storage.py`, `services/api/domain/interrupted_staging.py`, `services/api/domain/unregistered_assets.py`
    - `services/api/auth.py`, `services/api/settings.py`, `services/api/state_gate.py`
    - `services/api/adapters/ai/**`, `services/api/adapters/sources/egress.py`, `services/api/routes/ai.py`
+   - `rust/crates/core/**`, `rust/crates/ops/**`, `rust/crates/printer/**`, `rust/crates/providers/**`, `rust/crates/slicer/**`
    - `.github/**`, `.vocs/playbooks/**`
-3. Any new runtime or dev dependency is added to `pyproject.toml`, `uv.lock`, or `apps/web/package.json`.
+3. Any new runtime or dev dependency is added to `pyproject.toml`, `uv.lock`, `apps/web/package.json`, or a `Cargo.toml` under `rust/`.
 4. Any gate-integrity flag was raised during `vreview` (deleted/skipped/loosened test, raised timeout, suppressed lint/type check).
 5. `vverify` ran with `"sameFamily": true` (no independent model family available) or left a required layer `INCONCLUSIVE`.
 

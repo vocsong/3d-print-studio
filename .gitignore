@@ -1,6 +1,7 @@
 .venv/
 .node-cache/
 node_modules/
+rust/target/
 dist/
 __pycache__/
 *.pyc

@@ -63,6 +63,16 @@ Source: [`package.json`](../apps/web/package.json), [`package-lock.json`](../app
 
 Installed transitive packages other than MIT: Apache-2.0 (`@dimforge/rapier3d-compat`, `baseline-browser-mapping`, `playwright`, `playwright-core`, `yaml-ast-parser`); BSD-3-Clause (`@webgpu/types`, `source-map-js`); CC-BY-4.0 (`caniuse-lite` browser data); ISC (`electron-to-chromium`, `lru-cache`, `minimatch`, `picocolors`, `semver`, `yallist`, `yargs-parser`); `Python-2.0` (the exact manifest label for `argparse`); and `MIT OR CC0-1.0` (`type-fest`). The remaining installed transitive entries are labelled MIT in the lock. The 51 optional, uninstalled entries (`@esbuild/*`, `@rollup/rollup-*`, and both `fsevents` versions on this host) are lock-labelled MIT; Macintosh/Linux platform binaries and third-party components must be checked from actual artifacts. Build-only presence does not by itself establish which code reaches a browser bundle.
 
+### Rust desktop app dependencies
+
+Source: `cargo metadata --locked` for [`rust/Cargo.lock`](../rust/Cargo.lock), inspected on **2026-12-23** for Windows x64 and Apple Silicon. This reads declared metadata only and includes test and build dependencies.
+
+| Direct dependency | Declared licence |
+| --- | --- |
+| `eframe@0.38.1`, `egui_kittest@0.38.1` (dev) | `MIT OR Apache-2.0` |
+
+All 207 packages offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so keep those notices when packaging. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. The CAD trial's `cadrum` (MIT) and its OCCT build (LGPL-2.1) aren't dependencies yet.
+
 ## Engines, protocol references and services
 
 | Item | How Studio uses it / review boundary |
