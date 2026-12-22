@@ -18,6 +18,7 @@ These replace rows 3 and 4 of the plan's confirmed requirements (browser applica
 ### Defaults
 
 - The Rust code lives in this repo beside the Python version, which stays as the reference until the switch.
+- The Python version's CI checks run only when started by hand, because that code no longer changes.
 - There is no data to migrate: the owner hasn't started using Studio.
 - OCCT (CAD) and Bambu Studio (slicing) remain C++. There is no realistic Rust replacement for either.
 - No separate login. The computer account protects the app.
