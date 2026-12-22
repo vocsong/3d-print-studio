@@ -1,0 +1,289 @@
+//! Background jobs, one at a time, oldest first.
+//!
+//! A job works in its own folder and changes nothing else. Its results and its "completed"
+//! mark are then saved together, so stopping at any moment leaves either all of it or none.
+
+use crate::{Changes, Error, JobId, Store, create_private_dir};
+use rusqlite::{Connection, OptionalExtension as _, Row};
+use serde_json::Value;
+use std::{
+    fs,
+    panic::{AssertUnwindSafe, catch_unwind},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+/// How many times a job may start before we stop retrying after interruptions.
+pub const MAX_ATTEMPTS: i64 = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobState {
+    Queued,
+    Running,
+    Completed,
+    Failed,
+    Cancelled,
+}
+
+impl JobState {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Job {
+    pub id: JobId,
+    pub kind: String,
+    pub state: JobState,
+    pub payload: Value,
+    pub result: Option<Value>,
+    pub error: Option<String>,
+    pub cancel_requested: bool,
+    pub attempts: i64,
+}
+
+/// What a job sees while it works.
+pub struct RunningJob<'a> {
+    store: &'a Store,
+    pub job: &'a Job,
+    /// Private to this job, and deleted when it ends.
+    pub folder: &'a Path,
+}
+
+impl RunningJob<'_> {
+    /// Call this often. It fails with [`Error::Cancelled`] once someone cancels the job.
+    pub fn check(&self) -> Result<(), Error> {
+        if self.store.job(self.job.id)?.cancel_requested {
+            return Err(Error::Cancelled);
+        }
+        Ok(())
+    }
+}
+
+const COLUMNS: &str = "id, kind, state, payload, result, error, cancel_requested, attempts";
+
+fn read_job(row: &Row<'_>) -> rusqlite::Result<Job> {
+    let json = |index, text: String| {
+        serde_json::from_str(&text).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                index,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })
+    };
+    Ok(Job {
+        id: JobId(row.get(0)?),
+        kind: row.get(1)?,
+        state: match row.get::<_, String>(2)?.as_str() {
+            "queued" => JobState::Queued,
+            "running" => JobState::Running,
+            "completed" => JobState::Completed,
+            "cancelled" => JobState::Cancelled,
+            // The table only allows these five.
+            _ => JobState::Failed,
+        },
+        payload: json(3, row.get(3)?)?,
+        result: row
+            .get::<_, Option<String>>(4)?
+            .map(|text| json(4, text))
+            .transpose()?,
+        error: row.get(5)?,
+        cancel_requested: row.get(6)?,
+        attempts: row.get(7)?,
+    })
+}
+
+fn find_job(db: &Connection, id: JobId) -> Result<Job, Error> {
+    db.query_row(
+        &format!("SELECT {COLUMNS} FROM jobs WHERE id = ?1"),
+        [id.0],
+        read_job,
+    )
+    .optional()?
+    .ok_or(Error::NotFound("job"))
+}
+
+fn finish(
+    db: &Connection,
+    id: JobId,
+    state: JobState,
+    result: Option<&Value>,
+    error: Option<&str>,
+) -> Result<(), Error> {
+    db.execute(
+        "UPDATE jobs SET state = ?2, result = ?3, error = ?4,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1",
+        (id.0, state.name(), result.map(Value::to_string), error),
+    )?;
+    Ok(())
+}
+
+/// Settles jobs left marked as running. Only call this when no job is active.
+pub(crate) fn recover(changes: &Changes<'_>) -> Result<(), Error> {
+    let db = &changes.0;
+    let interrupted: Vec<(i64, bool, i64)> = db
+        .prepare("SELECT id, cancel_requested, attempts FROM jobs WHERE state = 'running'")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    for (id, cancel_requested, attempts) in interrupted {
+        let (state, error) = if cancel_requested {
+            (JobState::Cancelled, None)
+        } else if attempts >= MAX_ATTEMPTS {
+            let message = "Studio stopped each time it ran this job, so it won't retry by itself.";
+            (JobState::Failed, Some(message))
+        } else {
+            (JobState::Queued, None)
+        };
+        finish(db, JobId(id), state, None, error)?;
+    }
+    Ok(())
+}
+
+/// Lets the next job start when this one ends, however it ends.
+struct Turn<'a>(&'a AtomicBool);
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+struct WorkFolder(PathBuf);
+
+impl Drop for WorkFolder {
+    fn drop(&mut self) {
+        // If this fails, opening the data folder next time clears it.
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Store {
+    pub fn job(&self, id: JobId) -> Result<Job, Error> {
+        find_job(&self.db(), id)
+    }
+
+    /// Newest first.
+    pub fn recent_jobs(&self, limit: u32) -> Result<Vec<Job>, Error> {
+        let db = self.db();
+        let mut query = db.prepare(&format!(
+            "SELECT {COLUMNS} FROM jobs ORDER BY id DESC LIMIT ?1"
+        ))?;
+        let jobs = query
+            .query_map([limit], read_job)?
+            .collect::<Result<_, _>>()?;
+        Ok(jobs)
+    }
+
+    /// Cancels a waiting job now, or asks a running one to stop. Finished jobs don't change.
+    pub fn cancel_job(&self, id: JobId) -> Result<Job, Error> {
+        self.save(|changes| {
+            let job = find_job(&changes.0, id)?;
+            if matches!(job.state, JobState::Queued | JobState::Running) {
+                changes
+                    .0
+                    .execute("UPDATE jobs SET cancel_requested = 1 WHERE id = ?1", [id.0])?;
+            }
+            if job.state == JobState::Queued {
+                finish(&changes.0, id, JobState::Cancelled, None, None)?;
+            }
+            find_job(&changes.0, id)
+        })
+    }
+
+    /// Runs the oldest waiting job and returns how it ended, or `None` if there's nothing to do
+    /// or a job is already running.
+    ///
+    /// `work` does the slow part. `publish` saves its output, together with the job's result.
+    pub fn run_next_job<T>(
+        &self,
+        work: impl FnOnce(&RunningJob<'_>) -> Result<T, Error>,
+        publish: impl FnOnce(&Changes<'_>, T) -> Result<Value, Error>,
+    ) -> Result<Option<Job>, Error> {
+        if self.job_active.swap(true, Ordering::Acquire) {
+            return Ok(None);
+        }
+        let _turn = Turn(&self.job_active);
+        let Some(job) = self.save(claim)? else {
+            return Ok(None);
+        };
+
+        // A panic must not leave the job marked as running.
+        let outcome = catch_unwind(AssertUnwindSafe(|| self.perform(&job, work, publish)))
+            .unwrap_or_else(|_| Err(Error::Job("The job stopped unexpectedly.".to_owned())));
+        if let Err(error) = outcome {
+            self.save(|changes| {
+                let cancelled = find_job(&changes.0, job.id)?.cancel_requested;
+                if cancelled {
+                    finish(&changes.0, job.id, JobState::Cancelled, None, None)
+                } else {
+                    let message = error.to_string();
+                    finish(&changes.0, job.id, JobState::Failed, None, Some(&message))
+                }
+            })?;
+        }
+        self.job(job.id).map(Some)
+    }
+
+    fn perform<T>(
+        &self,
+        job: &Job,
+        work: impl FnOnce(&RunningJob<'_>) -> Result<T, Error>,
+        publish: impl FnOnce(&Changes<'_>, T) -> Result<Value, Error>,
+    ) -> Result<(), Error> {
+        let folder = WorkFolder(self.root.join("work").join(job.id.0.to_string()));
+        create_private_dir(&folder.0)?;
+        let output = work(&RunningJob {
+            store: self,
+            job,
+            folder: &folder.0,
+        })?;
+        self.save(|changes| {
+            // Checked inside the same change, so a cancel can't slip in between.
+            if find_job(&changes.0, job.id)?.cancel_requested {
+                return Err(Error::Cancelled);
+            }
+            let result = publish(changes, output)?;
+            finish(&changes.0, job.id, JobState::Completed, Some(&result), None)
+        })
+    }
+}
+
+fn claim(changes: &Changes<'_>) -> Result<Option<Job>, Error> {
+    // Nothing is active, so a job still marked as running couldn't record how it ended.
+    recover(changes)?;
+    let next: Option<i64> = changes
+        .0
+        .query_row(
+            "SELECT id FROM jobs WHERE state = 'queued' ORDER BY id LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(id) = next.map(JobId) else {
+        return Ok(None);
+    };
+    changes.0.execute(
+        "UPDATE jobs SET state = 'running', attempts = attempts + 1,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1",
+        [id.0],
+    )?;
+    find_job(&changes.0, id).map(Some)
+}
+
+impl Changes<'_> {
+    pub fn queue_job(&self, kind: &str, payload: &Value) -> Result<JobId, Error> {
+        self.0.execute(
+            "INSERT INTO jobs (kind, state, payload) VALUES (?1, 'queued', ?2)",
+            (kind, payload.to_string()),
+        )?;
+        Ok(JobId(self.0.last_insert_rowid()))
+    }
+}

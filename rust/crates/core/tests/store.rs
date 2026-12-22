@@ -1,0 +1,307 @@
+use serde_json::{Value, json};
+use std::{fs, path::Path};
+use studio_core::{
+    Error, JobState, MemorySecrets, ProjectId, Secret, Secrets, Store, SystemSecrets,
+};
+use tempfile::{TempDir, tempdir};
+
+fn new_store() -> (TempDir, Store) {
+    let folder = tempdir().unwrap();
+    let store = Store::open(folder.path()).unwrap();
+    (folder, store)
+}
+
+fn new_project(store: &Store) -> ProjectId {
+    store
+        .save(|changes| changes.create_project("Bracket", &json!({"size": 1}), &json!({})))
+        .unwrap()
+}
+
+fn is_empty(folder: &Path) -> bool {
+    fs::read_dir(folder).unwrap().next().is_none()
+}
+
+#[test]
+fn a_second_app_cannot_open_the_same_folder() {
+    let (folder, store) = new_store();
+    assert!(matches!(Store::open(folder.path()), Err(Error::InUse)));
+    drop(store);
+    Store::open(folder.path()).unwrap();
+}
+
+#[test]
+fn the_second_of_two_edits_from_one_revision_is_refused() {
+    let (_folder, store) = new_store();
+    let id = new_project(&store);
+    let edit =
+        |size| store.save(|changes| changes.revise(id, 1, &json!({"size": size}), &json!({})));
+    assert_eq!(edit(2).unwrap(), 2);
+    assert!(matches!(
+        edit(3),
+        Err(Error::Stale {
+            expected: 1,
+            current: 2
+        })
+    ));
+
+    assert_eq!(store.project(id).unwrap().current_revision, 2);
+    assert_eq!(store.revision(id, 2).unwrap().scene, json!({"size": 2}));
+    assert!(matches!(
+        store.revision(id, 3),
+        Err(Error::NotFound("revision"))
+    ));
+}
+
+#[test]
+fn many_edits_at_once_let_exactly_one_through() {
+    let (_folder, store) = new_store();
+    let id = new_project(&store);
+    let saved = std::thread::scope(|scope| {
+        let edits: Vec<_> = (0..16)
+            .map(|n| {
+                let store = &store;
+                scope.spawn(move || {
+                    store.save(|changes| changes.revise(id, 1, &json!({"size": n}), &json!({})))
+                })
+            })
+            .collect();
+        edits
+            .into_iter()
+            .map(|edit| edit.join().unwrap())
+            .filter(Result::is_ok)
+            .count()
+    });
+    assert_eq!(saved, 1);
+    assert_eq!(store.project(id).unwrap().current_revision, 2);
+}
+
+#[test]
+fn undo_adds_a_revision_and_keeps_the_others() {
+    let (folder, store) = new_store();
+    let id = new_project(&store);
+    store
+        .save(|changes| changes.revise(id, 1, &json!({"size": 2}), &json!({})))
+        .unwrap();
+    assert_eq!(store.save(|changes| changes.restore(id, 2, 1)).unwrap(), 3);
+    drop(store);
+
+    let store = Store::open(folder.path()).unwrap();
+    let sizes: Vec<_> = (1..=3)
+        .map(|number| store.revision(id, number).unwrap().scene["size"].clone())
+        .collect();
+    assert_eq!(sizes, [json!(1), json!(2), json!(1)]);
+    assert_eq!(store.revision(id, 3).unwrap().parent, Some(2));
+}
+
+#[test]
+fn a_change_that_fails_part_way_saves_nothing() {
+    let (_folder, store) = new_store();
+    let result: Result<(), _> = store.save(|changes| {
+        changes.create_project("Half done", &json!({}), &json!({}))?;
+        Err(Error::Cancelled)
+    });
+    assert!(result.is_err());
+    assert_eq!(store.projects().unwrap(), []);
+}
+
+#[test]
+fn stored_files_keep_their_bytes_and_damage_is_noticed() {
+    let (folder, store) = new_store();
+    let bytes = b"solid cube".as_slice();
+    let staged = store
+        .stage(&mut &*bytes, "C:\\parts\\cube.stl", "original")
+        .unwrap();
+    let id = store.save(|changes| changes.add_asset(&staged)).unwrap();
+    let again = store.stage(&mut &*bytes, "copy.stl", "original").unwrap();
+    let copy = store.save(|changes| changes.add_asset(&again)).unwrap();
+
+    let asset = store.asset(id).unwrap();
+    assert_eq!(asset.filename, "cube.stl");
+    assert_eq!(asset.size, 10);
+    // From `printf 'solid cube' | sha256sum`.
+    assert_eq!(
+        asset.sha256,
+        "d3a15aa3cd30cc79123d6a50d2809ed794a452e67fa857bbc7ac343cbfca9971"
+    );
+    assert_eq!(store.read_asset(id).unwrap(), bytes);
+    assert_eq!(store.asset(copy).unwrap().sha256, asset.sha256);
+
+    let (start, rest) = asset.sha256.split_at(2);
+    let blob = folder.path().join("assets").join(start).join(rest);
+    fs::write(&blob, b"solid cubf").unwrap();
+    assert!(matches!(store.read_asset(id), Err(Error::Damaged)));
+    assert!(matches!(
+        store.stage(&mut &*bytes, "cube.stl", "original"),
+        Err(Error::Damaged)
+    ));
+    fs::remove_file(&blob).unwrap();
+    assert!(matches!(store.read_asset(id), Err(Error::Damaged)));
+}
+
+#[test]
+fn jobs_run_in_order_and_save_their_results() {
+    let (folder, store) = new_store();
+    let first = store
+        .save(|c| c.queue_job("import", &json!({"n": 1})))
+        .unwrap();
+    let second = store
+        .save(|c| c.queue_job("import", &json!({"n": 2})))
+        .unwrap();
+    for id in [first, second] {
+        let job = store
+            .run_next_job(
+                |running| {
+                    fs::write(running.folder.join("part.tmp"), b"working")?;
+                    // Only one job runs at a time.
+                    assert_eq!(
+                        store.run_next_job(|_| Ok(()), |_, ()| Ok(json!(null)))?,
+                        None
+                    );
+                    Ok(running.job.payload["n"].clone())
+                },
+                |changes, n| {
+                    let project = changes.create_project("Imported", &n, &json!({}))?;
+                    Ok(json!({"project": project.0}))
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (job.id, job.state, job.attempts),
+            (id, JobState::Completed, 1)
+        );
+        let project = ProjectId(job.result.unwrap()["project"].as_i64().unwrap());
+        assert_eq!(store.revision(project, 1).unwrap().scene, job.payload["n"]);
+    }
+    assert_eq!(
+        store
+            .run_next_job(|_| Ok(()), |_, ()| Ok(json!(null)))
+            .unwrap(),
+        None
+    );
+    assert!(is_empty(&folder.path().join("work")));
+}
+
+#[test]
+fn a_job_that_fails_or_panics_saves_nothing_and_the_next_one_runs() {
+    let (_folder, store) = new_store();
+    for _ in 0..4 {
+        store.save(|c| c.queue_job("edit", &json!({}))).unwrap();
+    }
+    let failed = store
+        .run_next_job(
+            |_| Err::<(), _>(Error::Job("No solid in the file.".into())),
+            |_, ()| Ok(json!(1)),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(failed.state, JobState::Failed);
+    assert_eq!(failed.error.as_deref(), Some("No solid in the file."));
+
+    let panicked = store
+        .run_next_job(
+            |_| -> Result<(), Error> { panic!("test panic") },
+            |_, ()| Ok(json!(1)),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(panicked.state, JobState::Failed);
+
+    let publish = |changes: &studio_core::Changes<'_>, ()| -> Result<Value, Error> {
+        changes.create_project("Half done", &json!({}), &json!({}))?;
+        Err(Error::DiskFull)
+    };
+    let unsaved = store.run_next_job(|_| Ok(()), publish).unwrap().unwrap();
+    assert_eq!(unsaved.state, JobState::Failed);
+    assert_eq!(store.projects().unwrap(), []);
+
+    let last = store
+        .run_next_job(|_| Ok(()), |_, ()| Ok(json!(1)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(last.state, JobState::Completed);
+}
+
+#[test]
+fn cancelling_stops_waiting_and_running_jobs_but_not_finished_ones() {
+    let (_folder, store) = new_store();
+    let queue = || store.save(|c| c.queue_job("slice", &json!({}))).unwrap();
+    let waiting = queue();
+    assert_eq!(
+        store.cancel_job(waiting).unwrap().state,
+        JobState::Cancelled
+    );
+
+    let noticed = queue();
+    let job = store
+        .run_next_job(
+            |running| {
+                running.check()?;
+                store.cancel_job(noticed)?;
+                running.check()
+            },
+            |_, ()| Ok(json!(1)),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!((job.state, job.error), (JobState::Cancelled, None));
+
+    // Even if the work never checks, its output isn't saved.
+    let ignored = queue();
+    let job = store
+        .run_next_job(
+            |_| store.cancel_job(ignored).map(|_| ()),
+            |changes, ()| {
+                changes
+                    .create_project("Too late", &json!({}), &json!({}))
+                    .map(|_| json!(1))
+            },
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(job.state, JobState::Cancelled);
+    assert_eq!(store.projects().unwrap(), []);
+
+    let done = queue();
+    store
+        .run_next_job(|_| Ok(()), |_, ()| Ok(json!(1)))
+        .unwrap();
+    let job = store.cancel_job(done).unwrap();
+    assert_eq!(
+        (job.state, job.cancel_requested),
+        (JobState::Completed, false)
+    );
+}
+
+fn check_secrets(secrets: &dyn Secrets) {
+    let name = "printer-access-code";
+    assert_eq!(secrets.get(name), Ok(None));
+    for value in ["12345678", "replaced \u{1f511}"] {
+        secrets.set(name, &Secret::new(value.into())).unwrap();
+        assert_eq!(secrets.get(name).unwrap().unwrap().reveal(), value);
+    }
+    secrets.delete(name).unwrap();
+    assert_eq!(secrets.get(name), Ok(None));
+    secrets.delete(name).unwrap();
+}
+
+#[test]
+fn secrets_are_kept_in_memory_for_tests() {
+    check_secrets(&MemorySecrets::default());
+}
+
+/// Uses the real Keychain or Credential Manager, under a name no installed app uses.
+#[test]
+fn secrets_are_kept_in_the_system_store() {
+    let service = format!("vocs-3d-studio-test-{}", std::process::id());
+    check_secrets(&SystemSecrets::new(&service));
+}
+
+#[test]
+fn printing_a_secret_hides_it() {
+    let secret = Secret::new("12345678".into());
+    assert_eq!(
+        format!("{secret:?} {:?}", Some(&secret)),
+        "Secret(hidden) Some(Secret(hidden))"
+    );
+}

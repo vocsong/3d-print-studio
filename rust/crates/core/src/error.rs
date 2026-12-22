@@ -1,0 +1,79 @@
+use std::{fmt, io};
+
+#[derive(Debug)]
+pub enum Error {
+    /// Another running app has this data folder open.
+    InUse,
+    /// The data was written by a newer version of Studio.
+    NewerData,
+    ChangedMigration(String),
+    NotFound(&'static str),
+    /// The project moved on after this change was prepared.
+    Stale {
+        expected: i64,
+        current: i64,
+    },
+    EmptyFile,
+    TooLarge,
+    /// A stored file is missing or no longer matches its fingerprint.
+    Damaged,
+    DiskFull,
+    Cancelled,
+    /// A job's own explanation of what went wrong, safe to show.
+    Job(String),
+    Io(io::Error),
+    Database(rusqlite::Error),
+    Json(serde_json::Error),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InUse => write!(f, "Studio is already open with this data folder."),
+            Self::NewerData => write!(f, "A newer version of Studio saved this data."),
+            Self::ChangedMigration(name) => {
+                write!(
+                    f,
+                    "Database update {name} doesn't match the one already used."
+                )
+            }
+            Self::NotFound(what) => write!(f, "The {what} wasn't found."),
+            Self::Stale { .. } => write!(f, "The project changed. Preview again before applying."),
+            Self::EmptyFile => write!(f, "The file is empty."),
+            Self::TooLarge => write!(f, "The file is larger than 1 GiB."),
+            Self::Damaged => write!(f, "A stored file is missing or damaged. Restore a backup."),
+            Self::DiskFull => write!(f, "The disk is full. Free some space and try again."),
+            Self::Cancelled => write!(f, "The job was cancelled."),
+            Self::Job(message) => write!(f, "{message}"),
+            Self::Io(error) => write!(f, "Studio couldn't use a file: {error}"),
+            Self::Database(error) => write!(f, "Studio couldn't use its database: {error}"),
+            Self::Json(error) => write!(f, "Saved data couldn't be read: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<io::Error> for Error {
+    fn from(error: io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Self::DiskFull,
+            _ => Self::Io(error),
+        }
+    }
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(error: rusqlite::Error) -> Self {
+        match error.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::DiskFull) => Self::DiskFull,
+            _ => Self::Database(error),
+        }
+    }
+}
+
+impl From<serde_json::Error> for Error {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Json(error)
+    }
+}
