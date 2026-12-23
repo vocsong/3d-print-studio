@@ -266,7 +266,12 @@ fn every_recorded_model_imports_as_in_python() {
             }
             Answer::Scene(python) => {
                 assert_eq!(job.state, JobState::Completed, "{}: {job:?}", case.name);
-                let scene = scene_of(&store, &job);
+                let mut scene = scene_of(&store, &job);
+                if python["filaments"].as_array().is_some_and(Vec::is_empty) {
+                    // Here every new project starts with one.
+                    let first = std::mem::take(&mut scene.filaments);
+                    assert_eq!(first, Scene::<i64>::blank().filaments);
+                }
                 let actual = describe(&store, &scene, &python["filaments"]);
                 let found = differences(&simplify(&python), &actual, 1e-9);
                 assert_eq!(found, [""; 0], "{}", case.name);
@@ -274,7 +279,7 @@ fn every_recorded_model_imports_as_in_python() {
             }
         }
     }
-    assert_eq!((made, refused), (23, 21));
+    assert_eq!((made, refused), (24, 21));
 }
 
 const TRIANGLE: &str = "solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\n\

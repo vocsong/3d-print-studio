@@ -1,7 +1,8 @@
 //! Slow work, kept off the window's thread: copying files in, and running jobs.
 
+use crate::shapes::{Shapes, Wanted};
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::HashSet,
     fs::File,
     mem,
     path::PathBuf,
@@ -12,10 +13,10 @@ use std::{
     },
     thread::{self, JoinHandle},
 };
-use studio_core::{AssetId, Changes, Error, JobId, JobState, ProjectId, Store};
+use studio_core::{Changes, Error, JobId, JobState, ProjectId, Store};
 use studio_edit::{Edit, Preview, Saved, record};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
-use studio_mesh::{Mesh, Unit};
+use studio_mesh::Unit;
 use studio_scene::Scene;
 use studio_worker::Worker;
 
@@ -44,9 +45,6 @@ struct Shared {
     problems: Mutex<Vec<String>>,
     closing: AtomicBool,
 }
-
-/// Meshes by the number of the file that holds them.
-pub type Meshes = HashMap<i64, Arc<Mesh>>;
 
 /// Something slow that's going on in the background.
 pub struct Working<T> {
@@ -213,17 +211,10 @@ impl Engine {
         }
     }
 
-    /// Reads these mesh files. Dropping the answer stops the reading.
-    pub fn load_meshes(&self, files: BTreeSet<i64>) -> Working<Meshes> {
+    /// Reads shapes and pictures. Dropping the answer stops the reading.
+    pub fn load_shapes(&self, wanted: Wanted) -> Working<Shapes> {
         self.work(false, move |store, check| {
-            let read = |file: i64| -> Result<_, Error> {
-                check()?;
-                let bytes = store.read_asset(AssetId(file))?;
-                let mesh = Mesh::from_stl(&bytes, Unit::Millimetre);
-                let mesh = mesh.map_err(|error| Error::Job(error.to_string()))?;
-                Ok((file, Arc::new(mesh)))
-            };
-            files.into_iter().map(read).collect()
+            Shapes::read(store, &wanted, check)
         })
     }
 
@@ -310,6 +301,7 @@ mod tests {
     use super::*;
     use std::time::Instant;
     use studio_reference::repository;
+    use studio_scene::FileKind;
 
     #[test]
     fn reading_stops_when_nobody_wants_the_shapes_any_more() {
@@ -319,10 +311,10 @@ mod tests {
         let staged = store.stage(&mut File::open(cube).unwrap(), "cube.stl", "mesh");
         let staged = staged.unwrap();
         let add = |_| store.save(|changes| changes.add_asset(&staged)).unwrap().0;
-        let files: BTreeSet<i64> = (0..400).map(add).collect();
+        let files: Wanted = (0..400).map(|n| (add(n), FileKind::Mesh)).collect();
         let engine = Engine::start(store, Worker::this_program().unwrap(), Arc::new(|| {}));
         let engine = engine.unwrap();
-        let wait = |loading: &Working<Meshes>| {
+        let wait = |loading: &Working<Shapes>| {
             loop {
                 if let Some(answer) = loading.answer() {
                     break answer;
@@ -332,13 +324,13 @@ mod tests {
         };
 
         let started = Instant::now();
-        let meshes = wait(&engine.load_meshes(files.clone())).unwrap();
+        let meshes = wait(&engine.load_shapes(files.clone())).unwrap().meshes;
         let whole = started.elapsed();
         assert_eq!(meshes.len(), 400);
-        assert_eq!(meshes[files.first().unwrap()].triangles().len(), 12);
+        assert_eq!(meshes[&files.first().unwrap().0].triangles().len(), 12);
 
         let started = Instant::now();
-        drop(engine.load_meshes(files));
+        drop(engine.load_shapes(files));
         // Only the two threads that run all the time are left.
         while {
             let threads = engine.threads.lock().unwrap();
@@ -353,7 +345,8 @@ mod tests {
         let stopped = started.elapsed();
         assert!(stopped < whole / 2, "{stopped:?} of {whole:?}");
 
-        let error = wait(&engine.load_meshes(BTreeSet::from([9999]))).unwrap_err();
+        let missing = Wanted::from([(9999, FileKind::Mesh)]);
+        let error = wait(&engine.load_shapes(missing)).err().unwrap();
         assert!(error.contains("wasn't found"), "{error}");
     }
 }

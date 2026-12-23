@@ -1,9 +1,10 @@
 //! Draws the scene with the graphics card into a picture that the window then shows.
 
 use super::{
-    Colours, Item,
+    Colours, Item, Skin,
     camera::{BED, Camera},
     pick::as_matrix,
+    skins::Skins,
 };
 use eframe::{
     egui::{self, TextureId},
@@ -20,8 +21,12 @@ const COLOUR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// Smooths edges. Every graphics card supports four.
 const SAMPLES: u32 = 4;
-/// Three numbers for the place, then four bytes each for the direction and the colour.
-const CORNER_BYTES: u64 = 20;
+/// Three numbers for the place, then four bytes for the direction.
+const CORNER_BYTES: u64 = 16;
+/// The colour. If the last byte is zero, a picture shows instead.
+const COLOUR_BYTES: u64 = 4;
+/// Where a corner is on a picture, across and down.
+const PLACE_BYTES: u64 = 8;
 const PART_BYTES: u64 = 64 * 3 + 16 * 2;
 const BACKGROUND: [u8; 3] = [0x14, 0x1B, 0x1C];
 const GRID: [u8; 3] = [0x2C, 0x3B, 0x3C];
@@ -32,8 +37,10 @@ const SELECTED: [u8; 3] = [0xA4, 0xED, 0xCD];
 pub struct Painter {
     state: RenderState,
     surfaces: wgpu::RenderPipeline,
+    pictured: wgpu::RenderPipeline,
     lines: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
+    skins: Skins,
     bed: Corners,
     parts: Vec<Part>,
     /// One slot for each part, plus the last for lines.
@@ -43,9 +50,11 @@ pub struct Painter {
     drawn: Option<Drawn>,
 }
 
-/// Corners in the graphics card's memory.
+/// Corners in the graphics card's memory. Their colours are apart, because painting changes only
+/// those.
 struct Corners {
-    buffer: wgpu::Buffer,
+    places: Rc<wgpu::Buffer>,
+    colours: Rc<wgpu::Buffer>,
     count: u32,
 }
 
@@ -53,9 +62,17 @@ struct Part {
     id: u32,
     mesh: Arc<Mesh>,
     colours: Colours,
-    corners: Rc<Corners>,
+    corners: Corners,
+    skin: Option<Rc<OnCard>>,
     world: DMat4,
     bounds: Bounds,
+}
+
+/// A picture that's ready to be drawn on a mesh.
+struct OnCard {
+    skin: Skin,
+    places: wgpu::Buffer,
+    group: wgpu::BindGroup,
 }
 
 struct Settings {
@@ -83,16 +100,37 @@ struct Drawn {
     selected: Vec<u32>,
 }
 
-fn add_corner(bytes: &mut Vec<u8>, place: [f32; 3], normal: [i8; 3], colour: [u8; 3]) {
+fn add_corner(bytes: &mut Vec<u8>, place: [f32; 3], normal: [i8; 3]) {
     bytes.extend(place.iter().flat_map(|number| number.to_le_bytes()));
     bytes.extend(normal.map(|number| number as u8));
     bytes.push(0);
-    bytes.extend(colour);
-    bytes.push(255);
 }
 
-/// Pairs of corners for the edges of a box.
-fn box_edges(bounds: &Bounds, colour: [u8; 3]) -> Vec<u8> {
+/// Pairs of corners, and their colours.
+#[derive(Default)]
+struct Lines {
+    places: Vec<u8>,
+    colours: Vec<u8>,
+}
+
+impl Lines {
+    fn add(&mut self, ends: [[f32; 3]; 2], [red, green, blue]: [u8; 3]) {
+        for end in ends {
+            add_corner(&mut self.places, end, [0; 3]);
+            self.colours.extend([red, green, blue, 255]);
+        }
+    }
+
+    fn upload(&self, device: &wgpu::Device) -> Corners {
+        Corners {
+            places: upload(device, &self.places),
+            colours: upload(device, &self.colours),
+            count: (self.places.len() as u64 / CORNER_BYTES) as u32,
+        }
+    }
+}
+
+fn box_edges(bounds: &Bounds, colour: [u8; 3]) -> Lines {
     let corner = |number: usize| {
         std::array::from_fn(|axis| {
             let side = if number >> axis & 1 == 0 {
@@ -103,25 +141,22 @@ fn box_edges(bounds: &Bounds, colour: [u8; 3]) -> Vec<u8> {
             side[axis] as f32
         })
     };
-    let mut bytes = Vec::new();
+    let mut lines = Lines::default();
     for from in 0..8usize {
         for axis in 0..3 {
             let to = from | 1 << axis;
             if to != from {
-                add_corner(&mut bytes, corner(from), [0; 3], colour);
-                add_corner(&mut bytes, corner(to), [0; 3], colour);
+                lines.add([corner(from), corner(to)], colour);
             }
         }
     }
-    bytes
+    lines
 }
 
-fn bed_lines() -> Vec<u8> {
-    let (mut bytes, size) = (Vec::new(), BED as f32);
+fn bed_lines() -> Lines {
+    let (mut lines, size) = (Lines::default(), BED as f32);
     let mut line = |from: [f32; 2], to: [f32; 2], colour| {
-        for [x, y] in [from, to] {
-            add_corner(&mut bytes, [x, y, 0.0], [0; 3], colour);
-        }
+        lines.add([from, to].map(|[x, y]| [x, y, 0.0]), colour);
     };
     for step in 1..32 {
         let at = size * step as f32 / 32.0;
@@ -133,24 +168,28 @@ fn bed_lines() -> Vec<u8> {
     for side in 0..4 {
         line(corners[side], corners[(side + 1) % 4], BED_EDGE);
     }
-    bytes
+    lines
 }
 
-fn surface(item: &Item) -> Vec<u8> {
-    let triangles = item.mesh.triangles().len();
-    let mut bytes = Vec::with_capacity(triangles * 3 * CORNER_BYTES as usize);
-    for (triangle, corners) in item.mesh.corners().enumerate() {
+fn surface(mesh: &Mesh) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(mesh.triangles().len() * 3 * CORNER_BYTES as usize);
+    for corners in mesh.corners() {
         let [a, b, c] = corners.map(|corner| DVec3::from(corner.map(f64::from)));
         let normal = (b - a).cross(c - a).normalize_or_zero();
         let normal = (normal * 127.0)
             .round()
             .to_array()
             .map(|number| number as i8);
-        let colours = item.colours.of(triangle as u32);
-        for (corner, colour) in corners.into_iter().zip(colours) {
-            add_corner(&mut bytes, corner, normal, colour);
+        for corner in corners {
+            add_corner(&mut bytes, corner, normal);
         }
     }
+    bytes
+}
+
+fn paint(colours: &Colours, triangles: usize) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(triangles * 3 * COLOUR_BYTES as usize);
+    colours.write(triangles, &mut bytes);
     bytes
 }
 
@@ -171,24 +210,40 @@ impl Painter {
                 count: None,
             }],
         });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("scene"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
-        let pipeline = |vertex, fragment, topology| {
+        let skins = Skins::new(device);
+        let pipeline_layout = |groups: &[Option<&wgpu::BindGroupLayout>]| {
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("scene"),
+                bind_group_layouts: groups,
+                immediate_size: 0,
+            })
+        };
+        let plain = pipeline_layout(&[Some(&layout)]);
+        let with_picture = pipeline_layout(&[Some(&layout), Some(&skins.layout)]);
+        let buffer = |stride, attributes| {
+            Some(wgpu::VertexBufferLayout {
+                array_stride: stride,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes,
+            })
+        };
+        let places = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4];
+        let colours = wgpu::vertex_attr_array![2 => Unorm8x4];
+        let on_picture = wgpu::vertex_attr_array![3 => Float32x2];
+        let buffers = [
+            buffer(CORNER_BYTES, &places[..]),
+            buffer(COLOUR_BYTES, &colours[..]),
+            buffer(PLACE_BYTES, &on_picture[..]),
+        ];
+        let pipeline = |vertex, fragment, topology, layout, buffers| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment),
-                layout: Some(&pipeline_layout),
+                layout: Some(layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some(vertex),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: CORNER_BYTES,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Unorm8x4],
-                    })],
+                    buffers,
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
@@ -215,18 +270,31 @@ impl Painter {
                 cache: None,
             })
         };
+        let triangles = wgpu::PrimitiveTopology::TriangleList;
         let surfaces = pipeline(
             "surface_corner",
             "surface",
-            wgpu::PrimitiveTopology::TriangleList,
+            triangles,
+            &plain,
+            &buffers[..2],
         );
-        let lines = pipeline("line_corner", "line", wgpu::PrimitiveTopology::LineList);
-        let bed = upload(device, &bed_lines());
+        let pictured = pipeline(
+            "pictured_corner",
+            "pictured",
+            triangles,
+            &with_picture,
+            &buffers[..],
+        );
+        let lines = wgpu::PrimitiveTopology::LineList;
+        let lines = pipeline("line_corner", "line", lines, &plain, &buffers[..2]);
+        let bed = bed_lines().upload(device);
         let settings = settings(device, &layout, 1);
         Self {
             surfaces,
+            pictured,
             lines,
             layout,
+            skins,
             bed,
             parts: Vec::new(),
             settings,
@@ -242,18 +310,43 @@ impl Painter {
         let device = &self.state.device;
         let old = std::mem::take(&mut self.parts);
         let parts = items.iter().map(|item| {
-            // Moving something doesn't change its shape, so the card already has it.
-            let known = old
-                .iter()
-                .find(|part| Arc::ptr_eq(&part.mesh, &item.mesh) && part.colours == item.colours);
+            // Moving or painting something doesn't change its shape, so the card already has it.
+            let same = |part: &&Part| Arc::ptr_eq(&part.mesh, &item.mesh);
+            let triangles = item.mesh.triangles().len();
+            let places = old.iter().find(same).map_or_else(
+                || upload(device, &surface(&item.mesh)),
+                |part| part.corners.places.clone(),
+            );
+            let painted = |part: &&Part| same(part) && part.colours == item.colours;
+            let colours = old.iter().find(painted).map_or_else(
+                || upload(device, &paint(&item.colours, triangles)),
+                |part| part.corners.colours.clone(),
+            );
+            let skin = item.skin.as_ref().map(|skin| {
+                let known = old.iter().filter_map(|part| part.skin.as_ref());
+                let known = known.clone().find(|known| known.skin == *skin);
+                known.cloned().unwrap_or_else(|| {
+                    Rc::new(OnCard {
+                        places: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("places on a picture"),
+                            contents: &skin.places,
+                            usage: wgpu::BufferUsages::VERTEX,
+                        }),
+                        group: self.skins.group(&self.state, skin),
+                        skin: skin.clone(),
+                    })
+                })
+            });
             Part {
                 id: item.id,
                 mesh: item.mesh.clone(),
                 colours: item.colours.clone(),
-                corners: known.map_or_else(
-                    || Rc::new(upload(device, &surface(item))),
-                    |part| part.corners.clone(),
-                ),
+                corners: Corners {
+                    places,
+                    colours,
+                    count: triangles as u32 * 3,
+                },
+                skin,
                 world: as_matrix(&item.transform),
                 bounds: item.bounds,
             }
@@ -297,7 +390,7 @@ impl Painter {
     fn outline(&mut self, selected: &[u32]) {
         let device = &self.state.device;
         let chosen = self.parts.iter().filter(|part| selected.contains(&part.id));
-        let outline = |part: &Part| upload(device, &box_edges(&part.bounds, SELECTED));
+        let outline = |part: &Part| box_edges(&part.bounds, SELECTED).upload(device);
         self.outlines = chosen.map(outline).collect();
     }
 
@@ -361,7 +454,7 @@ impl Painter {
         };
         for (slot, part) in self.parts.iter().enumerate() {
             let chosen = selected.contains(&part.id);
-            write(slot, part.world, if chosen { 0.22 } else { 0.0 });
+            write(slot, part.world, if chosen { 0.12 } else { 0.0 });
         }
         write(self.parts.len(), DMat4::IDENTITY, 0.0);
     }
@@ -399,8 +492,14 @@ impl Painter {
             for corners in std::iter::once(&self.bed).chain(&self.outlines) {
                 set(&mut pass, &self.settings, lines, corners);
             }
-            pass.set_pipeline(&self.surfaces);
             for (slot, part) in self.parts.iter().enumerate() {
+                if let Some(skin) = &part.skin {
+                    pass.set_pipeline(&self.pictured);
+                    pass.set_bind_group(1, &skin.group, &[]);
+                    pass.set_vertex_buffer(2, skin.places.slice(..));
+                } else {
+                    pass.set_pipeline(&self.surfaces);
+                }
                 set(&mut pass, &self.settings, slot, &part.corners);
             }
         }
@@ -413,19 +512,19 @@ fn set(pass: &mut wgpu::RenderPass<'_>, settings: &Settings, slot: usize, corner
         return;
     }
     pass.set_bind_group(0, &settings.group, &[(slot as u64 * settings.step) as u32]);
-    pass.set_vertex_buffer(0, corners.buffer.slice(..));
+    pass.set_vertex_buffer(0, corners.places.slice(..));
+    pass.set_vertex_buffer(1, corners.colours.slice(..));
     pass.draw(0..corners.count, 0..1);
 }
 
-fn upload(device: &wgpu::Device, bytes: &[u8]) -> Corners {
-    Corners {
-        buffer: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+fn upload(device: &wgpu::Device, bytes: &[u8]) -> Rc<wgpu::Buffer> {
+    Rc::new(
+        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("corners"),
             contents: bytes,
             usage: wgpu::BufferUsages::VERTEX,
         }),
-        count: (bytes.len() as u64 / CORNER_BYTES) as u32,
-    }
+    )
 }
 
 fn settings(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, slots: u64) -> Settings {

@@ -1,14 +1,18 @@
 //! The app's side of an edit that changes shapes: trying it out, then saving it.
 
-use crate::{EDIT, Edit, EditRequest, Edited, File, check_limits, input_name};
+use crate::{
+    EDIT, Edit, EditError, EditRequest, Edited, File, FindMesh, Note, check_limits, input_name,
+    reshape, workshop::ReadOnly,
+};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet, btree_map::Entry},
+    convert::Infallible,
     sync::Arc,
 };
 use studio_core::{AssetId, Error, ProjectId, Store};
 use studio_mesh::{Mesh, Unit};
-use studio_scene::{FileKind, Scene};
+use studio_scene::{FileKind, Object, Scene};
 use studio_worker::{Worker, library_kind, nonsense};
 
 /// How many bytes say where a picture sits on one triangle.
@@ -19,11 +23,12 @@ const PLACE_BYTES: usize = 24;
 pub struct Preview {
     pub scene: Scene<File>,
     /// What else the user should know.
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
     /// The new meshes, by the names the scene has for them.
     pub meshes: HashMap<String, Arc<Mesh>>,
+    changed: Vec<u32>,
     edit: Edit,
-    files: BTreeMap<String, Vec<u8>>,
+    files: BTreeMap<String, Arc<Vec<u8>>>,
 }
 
 /// What [`Preview::save`] saved.
@@ -31,11 +36,28 @@ pub struct Saved {
     pub scene: Scene<i64>,
     /// The new meshes, by their numbers in the library.
     pub meshes: HashMap<i64, Arc<Mesh>>,
+    /// Where pictures sit on meshes, if that's new.
+    pub places: HashMap<i64, Arc<Vec<u8>>>,
 }
 
-/// How a version remembers the edit that made it.
+/// How a version remembers the edit that made it. Lists of painted triangles are left out, because
+/// they can be long and the version has the result.
 pub fn record(edit: &Edit) -> Value {
+    let mut edit = edit.clone();
+    edit.forget_triangles();
     json!({ "operation": "edit", "edit": edit })
+}
+
+fn all_saved(scene: Scene<i64>) -> Scene<File> {
+    let saved = scene.map_files(|_, file| Ok::<_, Infallible>(File::Saved(file)));
+    saved.unwrap_or_else(|never| match never {})
+}
+
+/// The objects that are new, or not as they were.
+fn changed(old: &Scene<File>, new: &Scene<File>) -> Vec<u32> {
+    let same = |object: &&Object<File>| old.objects.iter().all(|before| before != *object);
+    let changed = new.objects.iter().filter(same);
+    changed.map(|object| object.id).collect()
 }
 
 fn failed(error: impl ToString) -> Error {
@@ -43,6 +65,24 @@ fn failed(error: impl ToString) -> Error {
 }
 
 impl Preview {
+    /// Does an edit that doesn't need the helper, on the spot. See [`Edit::needs_helper`].
+    pub fn quick(
+        scene: &Scene<i64>,
+        edit: Edit,
+        mesh: FindMesh<'_, i64>,
+    ) -> Result<Self, EditError> {
+        let (new, notes) = reshape(scene, &edit, &mut ReadOnly(mesh))?;
+        let (old, scene) = (all_saved(scene.clone()), all_saved(new));
+        Ok(Self {
+            changed: changed(&old, &scene),
+            scene,
+            notes,
+            meshes: HashMap::new(),
+            edit,
+            files: BTreeMap::new(),
+        })
+    }
+
     /// Does an edit in the helper process. Calls `check` often, and stops as soon as it fails.
     pub fn make(
         store: &Store,
@@ -65,9 +105,9 @@ impl Preview {
 
         let EditRequest { scene: old, edit } = request;
         let mut known = HashSet::new();
-        old.map_files(|kind, file| {
+        let old = old.map_files(|kind, file| {
             known.insert((kind, file));
-            Ok::<_, Error>(file)
+            Ok::<_, Error>(File::Saved(file))
         })?;
         let (mut files, mut meshes) = (BTreeMap::new(), HashMap::new());
         let scene = scene.map_files(|kind, file| {
@@ -86,7 +126,7 @@ impl Preview {
                             let mesh = Mesh::from_stl(&bytes, Unit::Millimetre).map_err(failed)?;
                             meshes.insert(name.clone(), Arc::new(mesh));
                         }
-                        entry.insert(bytes);
+                        entry.insert(Arc::new(bytes));
                     }
                 }
             }
@@ -108,6 +148,7 @@ impl Preview {
             }
         }
         Ok(Self {
+            changed: changed(&old, &scene),
             scene,
             notes,
             meshes,
@@ -116,18 +157,21 @@ impl Preview {
         })
     }
 
-    /// The objects that have a new shape.
-    pub fn changed(&self) -> impl Iterator<Item = u32> {
-        let objects = self.scene.objects.iter();
-        objects
-            .filter(|object| matches!(object.mesh, File::New(_)))
-            .map(|object| object.id)
+    /// The objects that are new, or not as they were.
+    pub fn changed(&self) -> &[u32] {
+        &self.changed
+    }
+
+    /// A new file, by the name the scene has for it.
+    pub fn file(&self, name: &str) -> Option<&Arc<Vec<u8>>> {
+        self.files.get(name)
     }
 
     /// Saves it as a new version, but only if `expected` is still the latest one.
     pub fn save(&self, store: &Store, project: ProjectId, expected: i64) -> Result<Saved, Error> {
         let mut staged = Vec::new();
-        for (name, mut bytes) in self.files.iter().map(|(name, bytes)| (name, &bytes[..])) {
+        for (name, bytes) in &self.files {
+            let mut bytes = &bytes[..];
             let kind = library_kind(name).unwrap_or_default();
             staged.push((name, store.stage(&mut bytes, name, kind)?));
         }
@@ -147,9 +191,15 @@ impl Preview {
             changes.revise(project, expected, &saved, &record(&self.edit))?;
             let meshes = self.meshes.iter();
             let meshes = meshes.map(|(name, mesh)| (numbers[name.as_str()], mesh.clone()));
+            let places = self
+                .files
+                .iter()
+                .filter(|(name, _)| library_kind(name) == Some(FileKind::PicturePlaces.name()));
+            let places = places.map(|(name, bytes)| (numbers[name.as_str()], bytes.clone()));
             Ok(Saved {
                 scene,
                 meshes: meshes.collect(),
+                places: places.collect(),
             })
         })
     }

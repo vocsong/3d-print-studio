@@ -1,20 +1,25 @@
 //! Tools that change shapes. A tool shows what it would do, and saves it only when asked to.
 
 mod blocks;
+mod brush;
+mod colours;
 mod cuts;
 mod mend;
 mod menu;
 mod part;
 
 pub use blocks::open_picture;
+pub use brush::{Brush, next_filament};
+pub use colours::{FromPicture, Match};
 pub use menu::{Start, show_add, show_change};
 pub use part::Part;
 
 use crate::{
-    engine::{Engine, Meshes, Working},
+    engine::{Engine, Working},
+    shapes::Shapes,
     text::count,
     theme::{self, main_button},
-    view::{Hit, Mark},
+    view::{Hit, Layer, Mark, Pointed},
 };
 use eframe::egui::{Grid, Key, RichText, ScrollArea, Ui};
 use std::{sync::Arc, time::Duration};
@@ -35,7 +40,7 @@ pub struct Context<'a> {
     pub scene: &'a Scene<i64>,
     /// The id of the plate that's shown.
     pub plate: &'a str,
-    pub meshes: &'a Meshes,
+    pub shapes: &'a Shapes,
 }
 
 impl Context<'_> {
@@ -62,6 +67,30 @@ pub trait Form {
     }
 
     fn click(&mut self, _: &Hit, _: &Context<'_>) {}
+
+    /// Whether dragging across a part paints it.
+    fn paints(&self) -> bool {
+        false
+    }
+
+    /// The brush went over these.
+    fn brush(&mut self, _: &[Hit], _: &Context<'_>) {}
+
+    /// The brush was lifted.
+    fn lift(&mut self) {}
+
+    /// The brush is above this, or nothing.
+    fn hover(&mut self, _: Option<Hit>) {}
+
+    /// Which paint the view should show.
+    fn layer(&self) -> Layer {
+        Layer::Filaments
+    }
+
+    /// Whether it's about colours. Then nothing in the view should be tinted.
+    fn about_colours(&self) -> bool {
+        self.paints()
+    }
 
     fn marks(&self, _: &Context<'_>) -> Vec<Mark> {
         Vec::new()
@@ -129,6 +158,29 @@ impl Tool {
         self.form.marks(context)
     }
 
+    pub fn paints(&self) -> bool {
+        self.form.paints()
+    }
+
+    pub fn layer(&self) -> Layer {
+        self.form.layer()
+    }
+
+    pub fn about_colours(&self) -> bool {
+        self.form.about_colours()
+    }
+
+    /// What the pointer does while the tool paints.
+    pub fn point(&mut self, pointed: Pointed, context: &Context<'_>) {
+        match pointed {
+            Pointed::Clicked { hit: Some(hit), .. } => self.click(&hit, context),
+            Pointed::Painting(hits) if self.saving.is_none() => self.form.brush(&hits, context),
+            Pointed::Painted => self.form.lift(),
+            Pointed::Over(hit) => self.form.hover(hit),
+            _ => {}
+        }
+    }
+
     /// Picks up what got ready in the background. Gives back what was saved, once it is.
     pub fn receive(&mut self) -> Option<Saved> {
         if let Some(answer) = self.trying.as_ref().and_then(Working::answer) {
@@ -186,7 +238,7 @@ impl Tool {
             let pressed = |key| !self.typing && ui.input(|input| input.key_pressed(key));
             let (enter, escape) = (pressed(Key::Enter), pressed(Key::Escape));
             ui.horizontal(|ui| {
-                let same = |preview: &Arc<Preview>| preview.changed().next().is_none();
+                let same = |preview: &Arc<Preview>| preview.changed().is_empty();
                 let ready = self.saving.is_none()
                     && self.missing.is_none()
                     && self.problem.is_none()
@@ -240,6 +292,19 @@ impl Tool {
             };
             self.asked = Some(asked.clone());
         }
+        if !asked.1.needs_helper() {
+            self.trying = None;
+            let mesh = |file: &i64| context.shapes.meshes.get(file).cloned();
+            self.problem = None;
+            match Preview::quick(context.scene, asked.1.clone(), &mesh) {
+                Ok(preview) => self.preview = Some(Arc::new(preview)),
+                Err(error) => self.fail(error.to_string()),
+            }
+            self.tried = Some(asked);
+            // The view was drawn before this.
+            ui.ctx().request_repaint();
+            return;
+        }
         if !self.apply && (held || now - self.since < PAUSE) {
             let again = Duration::from_secs_f64(PAUSE);
             ui.ctx().request_repaint_after(again);
@@ -292,7 +357,12 @@ impl Tool {
         let new = new.filter(|o| self.form.objects().contains(&o.id) || !known(o.id));
         show_facts(ui, Facts::of(old), Facts::of(new));
         for note in &preview.notes {
-            ui.colored_label(theme::WARNING, note);
+            let colour = if note.warning {
+                theme::WARNING
+            } else {
+                theme::TEXT
+            };
+            ui.colored_label(colour, &note.text);
         }
     }
 }
@@ -346,6 +416,9 @@ fn show_facts(ui: &mut Ui, before: Option<Facts>, after: Option<Facts>) {
         return;
     };
     let before = before.map(|facts| facts.rows());
+    if before.as_ref() == Some(&after.rows()) {
+        return;
+    }
     let grid = Grid::new("before and after").spacing([12.0, 2.0]);
     grid.min_row_height(18.0).show(ui, |ui| {
         if before.is_some() {

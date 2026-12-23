@@ -11,6 +11,7 @@ mod repair;
 mod report;
 mod solid;
 mod stl;
+mod surface;
 mod threemf;
 mod transform;
 mod xml;
@@ -25,6 +26,7 @@ pub use repair::{Repair, Repaired};
 pub use report::{Bounds, Report};
 pub use solid::{Combine, Keep};
 pub use studio_manifold::Solid;
+pub use surface::Surface;
 pub use transform::Transform;
 
 use std::fmt;

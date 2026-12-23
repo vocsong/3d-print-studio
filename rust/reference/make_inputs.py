@@ -150,6 +150,40 @@ def assembly():
     return glb(doc, data)
 
 
+def textured():
+    """Three wavy sheets with the same picture. Each repeats it past its edges in another way."""
+    side = 12
+    colours = [(225, 35, 30), (30, 190, 70), (35, 60, 205), (120, 120, 118)]
+    pixels = [tuple(max(0, c - (x * 5 + y * 3) % 17) for c in colours[(x // 6 + y // 8) % 4]) for y in range(16) for x in range(24)]
+    corners = [(0.1 * i / side, 0.004 * ((i * i + 3 * j) % 5), 0.1 * j / side) for j in range(side + 1) for i in range(side + 1)]
+    places = [(3.1 * i / side - 1.2, 2.6 * j / side - 0.9) for j in range(side + 1) for i in range(side + 1)]
+    at = [(j * (side + 1) + i, j * (side + 1) + i + 1, (j + 1) * (side + 1) + i, (j + 1) * (side + 1) + i + 1) for j in range(side) for i in range(side)]
+    index = [n for a, b, c, d in at for n in (a, c, b, b, c, d)]
+    parts = [b"".join(struct.pack("<3f", *c) for c in corners), b"".join(struct.pack("<2f", *p) for p in places),
+             struct.pack(f"<{len(index)}H", *index), png(24, 16, pixels)]
+    data, views = b"", []
+    for part in parts:
+        data += bytes(-len(data) % 4)
+        views.append({"buffer": 0, "byteOffset": len(data), "byteLength": len(part)})
+        data += part
+    wraps = [{}, {"wrapS": 33648, "wrapT": 33648}, {"wrapS": 33071, "wrapT": 33071}]
+    doc = {
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, 1, 2]}],
+        "nodes": [{"name": name, "mesh": n, "translation": [0.12 * n, 0, 0]} for n, name in enumerate(("Repeated", "Mirrored", "Stretched"))],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": n}]} for n in range(3)],
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": n}}} for n in range(3)],
+        "textures": [{"source": 0, "sampler": n} for n in range(3)],
+        "samplers": wraps, "images": [{"mimeType": "image/png", "bufferView": 3}],
+        "buffers": [{"byteLength": len(data)}], "bufferViews": views,
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": len(corners), "type": "VEC3"},
+            {"bufferView": 1, "componentType": 5126, "count": len(places), "type": "VEC2"},
+            {"bufferView": 2, "componentType": 5123, "count": len(index), "type": "SCALAR"},
+        ],
+    }
+    return glb(doc, data)
+
+
 def glb(doc=None, binary=None):
     if doc is None:
         doc, binary = gltf()
@@ -286,6 +320,7 @@ def main():
         "cube-open.stl": binary_stl(FACES[1:]),
         "cube-one-face-reversed.stl": binary_stl([FACES[0][::-1], *FACES[1:]]),
         "assembly.glb": assembly(),
+        "textured.glb": textured(),
         "cube.glb": glb(),
         "cube-embedded.gltf": json.dumps(gltf("")[0], indent=1).encode(),
         "refused-empty.stl": b"",

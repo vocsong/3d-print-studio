@@ -4,6 +4,7 @@ mod camera;
 mod draw;
 mod marks;
 mod pick;
+mod skins;
 
 use camera::Camera;
 use draw::{Painter, pixels};
@@ -15,9 +16,10 @@ use glam::{DVec2, DVec3};
 pub use marks::Mark;
 use marks::Screen;
 pub use pick::Hit;
+pub use skins::Skin;
 use std::{collections::BTreeMap, sync::Arc};
 use studio_mesh::{Bounds, Colour, Mesh, Transform};
-use studio_scene::{Object, Scene};
+use studio_scene::{Force, Object, Scene};
 
 /// An object with its mesh, ready to draw.
 pub struct Item {
@@ -27,25 +29,59 @@ pub struct Item {
     /// After the transform.
     pub bounds: Bounds,
     pub colours: Colours,
+    pub skin: Option<Skin>,
 }
 
-/// What colour each triangle is. Filaments win over colours that are only for show.
+/// What colour each triangle is. Filaments win over colours and pictures that are only for show.
 #[derive(Clone, PartialEq)]
 pub struct Colours {
     base: [u8; 3],
+    /// Triangles without paint show the picture.
+    pictured: bool,
     corners: BTreeMap<u32, [[u8; 3]; 3]>,
+}
+
+/// Which paint to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum Layer {
+    /// How it's going to look.
+    #[default]
+    Filaments,
+    Supports,
+    Seams,
 }
 
 const PLAIN: [u8; 3] = [0xC9, 0xCD, 0xD6];
 /// Parts that don't print, such as another slicer's cut-outs.
 const NOT_PRINTED: [u8; 3] = [0x7A, 0x6E, 0x58];
+pub const ENFORCED: [u8; 3] = [0x3D, 0x9B, 0xE8];
+pub const BLOCKED: [u8; 3] = [0xE0, 0x55, 0x50];
 
 fn opaque([r, g, b, _]: Colour) -> [u8; 3] {
     [r, g, b]
 }
 
 impl Colours {
-    pub fn new<F>(object: &Object<F>, scene: &Scene<F>) -> Self {
+    pub fn new<F>(object: &Object<F>, scene: &Scene<F>, layer: Layer) -> Self {
+        let guides = match layer {
+            Layer::Filaments => None,
+            Layer::Supports => Some(&object.support_paint),
+            Layer::Seams => Some(&object.seam_paint),
+        };
+        if let Some(guides) = guides {
+            let colour = |force: &Force| match force {
+                Force::Enforce => ENFORCED,
+                Force::Block => BLOCKED,
+            };
+            let corners = guides
+                .iter()
+                .map(|(face, force)| (*face, [colour(force); 3]));
+            return Self {
+                base: PLAIN,
+                pictured: false,
+                corners: corners.collect(),
+            };
+        }
         let filament = |id: u32| {
             let found = scene.filaments.iter().find(|filament| filament.id == id);
             found.map_or(PLAIN, |filament| opaque(filament.colour))
@@ -64,11 +100,28 @@ impl Colours {
         for (face, id) in &object.face_filaments {
             corners.insert(*face, [filament(*id); 3]);
         }
-        Self { base, corners }
+        Self {
+            base,
+            pictured: object.texture.is_some() && object.filament.is_none() && object.printable,
+            corners,
+        }
     }
 
-    fn of(&self, triangle: u32) -> [[u8; 3]; 3] {
-        *self.corners.get(&triangle).unwrap_or(&[self.base; 3])
+    /// Four bytes for each corner of this many triangles. The last is 0 where a picture shows.
+    fn write(&self, triangles: usize, bytes: &mut Vec<u8>) {
+        let [red, green, blue] = self.base;
+        let plain = [[red, green, blue, if self.pictured { 0 } else { 255 }]; 3];
+        let mut painted = self.corners.iter().peekable();
+        for triangle in 0..triangles as u32 {
+            match painted.next_if(|(face, _)| **face == triangle) {
+                None => bytes.extend(plain.as_flattened()),
+                Some((_, corners)) => {
+                    for [red, green, blue] in corners {
+                        bytes.extend([*red, *green, *blue, 255]);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -81,6 +134,17 @@ pub struct View {
     /// Look at everything the next time it's drawn, when the size is known.
     fitting: bool,
     dragging: Option<Dragging>,
+    /// Where the brush was last, while it's painting.
+    brush: Option<Pos2>,
+}
+
+/// What dragging does to an object. Anywhere else it turns the view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drag {
+    Turn,
+    /// Only if it's selected.
+    Move,
+    Paint,
 }
 
 /// Objects that follow the pointer across the bed.
@@ -91,7 +155,7 @@ struct Dragging {
 }
 
 /// What the user did in the view.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Pointed {
     /// A surface, or nothing. `add` is for picking several.
     Clicked {
@@ -103,6 +167,12 @@ pub enum Pointed {
     Dropped([f64; 2]),
     /// The drag was cancelled.
     LetGo,
+    /// The brush went over these, in this order.
+    Painting(Vec<Hit>),
+    /// The brush was lifted.
+    Painted,
+    /// The brush is above this, or nothing.
+    Over(Option<Hit>),
 }
 
 /// Shorter drags are probably just an unsteady click.
@@ -117,6 +187,7 @@ impl View {
             camera: Camera::bed(),
             fitting: true,
             dragging: None,
+            brush: None,
         }
     }
 
@@ -170,14 +241,13 @@ impl View {
         }
     }
 
-    /// Draws the view with `marks` over it, and handles the pointer. Dragging a selected object
-    /// moves it if `movable`, and dragging anything else turns the view.
+    /// Draws the view with `marks` over it, and handles the pointer.
     pub fn show(
         &mut self,
         ui: &mut Ui,
         size: Vec2,
         selected: &[u32],
-        movable: bool,
+        drag: Drag,
         marks: &[Mark],
     ) -> Option<Pointed> {
         let size = size.max(Vec2::splat(40.0)).round();
@@ -195,10 +265,10 @@ impl View {
         let screen = Screen::new(&self.camera, response.rect);
         marks::draw(&ui.painter_at(response.rect), &screen, marks);
         let held = self.dragging.is_some();
-        let cursor = if held {
-            CursorIcon::Grabbing
-        } else {
-            CursorIcon::Grab
+        let cursor = match drag {
+            Drag::Paint => CursorIcon::Crosshair,
+            _ if held => CursorIcon::Grabbing,
+            _ => CursorIcon::Grab,
         };
         let response = response.on_hover_cursor(cursor);
         let place = |at: Pos2| {
@@ -207,9 +277,36 @@ impl View {
         };
 
         let modifiers = ui.input(|input| input.modifiers);
-        if response.drag_started_by(PointerButton::Primary) && movable && !modifiers.shift {
-            let pressed = ui.input(|input| input.pointer.press_origin());
-            self.dragging = pressed.and_then(|at| self.pick_up(place(at), size, selected));
+        let started = response.drag_started_by(PointerButton::Primary) && !modifiers.shift;
+        let pressed = ui.input(|input| input.pointer.press_origin());
+        let pressed = pressed.filter(|_| started);
+        match drag {
+            Drag::Turn => {}
+            Drag::Move => {
+                let picked = pressed.and_then(|at| self.pick_up(place(at), size, selected));
+                self.dragging = picked.or(self.dragging.take());
+            }
+            Drag::Paint => {
+                let start = pressed.filter(|at| self.hit(place(*at), size).is_some());
+                self.brush = start.or(self.brush);
+            }
+        }
+        if let Some(last) = self.brush {
+            ui.ctx().request_repaint();
+            if !response.dragged() && !response.drag_stopped() {
+                self.brush = None;
+                return Some(Pointed::Painted);
+            }
+            // Close enough together to leave no gaps, however fast it goes.
+            let now = response.interact_pointer_pos().unwrap_or(last);
+            let steps = (last.distance(now) / 5.0).ceil().clamp(1.0, 12.0) as u8;
+            let first = u8::from(pressed.is_none());
+            let along = (first..=steps)
+                .map(|step| last.lerp(now, f32::from(step) / f32::from(steps)))
+                .filter_map(|at| self.hit(place(at), size));
+            let hits = along.collect();
+            self.brush = Some(now);
+            return Some(Pointed::Painting(hits));
         }
         if let Some(dragging) = &self.dragging {
             let from = dragging.from;
@@ -241,7 +338,10 @@ impl View {
 
         self.turn(ui, &response, size);
         if !response.clicked() {
-            return None;
+            let hovering = drag == Drag::Paint && !response.dragged();
+            let over = response.hover_pos().filter(|_| hovering);
+            let over = over.and_then(|at| self.hit(place(at), size));
+            return hovering.then_some(Pointed::Over(over));
         }
         let at = place(response.interact_pointer_pos()?);
         Some(Pointed::Clicked {
@@ -312,7 +412,7 @@ mod tests {
         ops::{Deref, DerefMut},
         sync::{Mutex, MutexGuard, PoisonError},
     };
-    use studio_mesh::Unit;
+    use studio_mesh::{Image, Sampler, Unit};
     use studio_reference::repository;
 
     const RED: [u8; 3] = [230, 30, 30];
@@ -322,6 +422,7 @@ mod tests {
     struct App {
         view: View,
         selected: Vec<u32>,
+        drag: Drag,
         marks: Vec<Mark>,
         pointed: Vec<Pointed>,
         state: RenderState,
@@ -329,7 +430,9 @@ mod tests {
 
     impl eframe::App for App {
         fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
-            let pointed = self.view.show(ui, SIZE, &self.selected, true, &self.marks);
+            let pointed = self
+                .view
+                .show(ui, SIZE, &self.selected, self.drag, &self.marks);
             self.pointed.extend(pointed);
         }
     }
@@ -345,8 +448,10 @@ mod tests {
             transform,
             colours: Colours {
                 base,
+                pictured: false,
                 corners: BTreeMap::new(),
             },
+            skin: None,
         }
     }
 
@@ -414,6 +519,7 @@ mod tests {
                 App {
                     view,
                     selected: Vec::new(),
+                    drag: Drag::Move,
                     marks: Vec::new(),
                     pointed: Vec::new(),
                     state,
@@ -566,6 +672,79 @@ mod tests {
         let front = (ray.from - view.camera.eye()).length();
         let items = [wall(1, front * 0.4), wall(2, front * 5.0)];
         assert_eq!(pick::pick(&items, ray).unwrap().object, 2);
+    }
+
+    /// A sheet with a picture of four colours on it. One of its two triangles gets painted.
+    #[test]
+    fn a_picture_shows_where_it_belongs_and_paint_covers_it() {
+        let mut window = window();
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [80.0, 0.0, 0.0],
+            [80.0, 80.0, 0.0],
+            [0.0, 80.0, 0.0],
+        ];
+        let mesh = Arc::new(Mesh::new(&corners, &[[0, 1, 2], [0, 2, 3]]).unwrap());
+        // Pictures start at the top left. Red and green on top, blue and white below.
+        let image = Image {
+            width: 2,
+            height: 2,
+            rgb: vec![220, 0, 0, 0, 200, 0, 0, 0, 230, 240, 240, 240],
+        };
+        let places = [0, 1, 2, 0, 2, 3].map(|n: usize| {
+            let [x, y, _] = corners[n].map(|part| part as f32 / 80.0);
+            [x, 1.0 - y]
+        });
+        let bytes = places.iter().flatten().flat_map(|part| part.to_le_bytes());
+        let skin = Skin {
+            image: Arc::new(image),
+            places: Arc::new(bytes.collect()),
+            sampler: Sampler {
+                magnify: Some(9728),
+                ..Sampler::default()
+            },
+        };
+        let sheet = |painted: &[(u32, [u8; 3])]| Item {
+            id: 1,
+            bounds: mesh.bounds(),
+            mesh: mesh.clone(),
+            transform: Transform::IDENTITY,
+            colours: Colours {
+                base: PLAIN,
+                pictured: true,
+                corners: painted.iter().map(|(n, c)| (*n, [*c; 3])).collect(),
+            },
+            skin: Some(skin.clone()),
+        };
+        let bounds = mesh.bounds();
+        let camera = Camera::around(&bounds, f64::from(SIZE.x / SIZE.y)).looking_down();
+        let screen = camera.matrix(f64::from(SIZE.x / SIZE.y));
+        let mut look = |items: Vec<Item>| {
+            window.state_mut().view.show_items(items, false);
+            let picture = picture(window.state_mut(), camera, &[]);
+            [(20.0, 60.0), (60.0, 60.0), (20.0, 20.0), (60.0, 20.0)].map(|(x, y)| {
+                let at = screen.project_point3(DVec3::new(x, y, 0.0));
+                let across = ((at.x + 1.0) / 2.0 * f64::from(SIZE.x)) as usize;
+                let down = ((1.0 - at.y) / 2.0 * f64::from(SIZE.y)) as usize;
+                let [red, green, blue, _] = picture[down * SIZE.x as usize + across];
+                let top = red.max(green).max(blue);
+                [red, green, blue].map(|part| part > top / 2)
+            })
+        };
+        let (red, green, blue) = (
+            [true, false, false],
+            [false, true, false],
+            [false, false, true],
+        );
+        let white = [true; 3];
+        assert_eq!(look(vec![sheet(&[])]), [red, green, blue, white]);
+        // The lower right triangle is painted green now, the picture stays on the other.
+        let painted = look(vec![sheet(&[(0, [0, 200, 0])])]);
+        assert_eq!((painted[0], painted[3]), (red, green));
+        // Without its picture it's plain.
+        let mut plain = sheet(&[]);
+        plain.skin = None;
+        assert_eq!(look(vec![plain]), [white; 4]);
     }
 
     #[test]
@@ -756,9 +935,67 @@ mod tests {
             transform: Transform::IDENTITY,
             colours: Colours {
                 base: PLAIN,
+                pictured: false,
                 corners: BTreeMap::new(),
             },
+            skin: None,
         }
+    }
+
+    #[test]
+    #[ignore = "measures speed, so run it on its own, with --release"]
+    fn painting_a_large_model_keeps_up() {
+        let mut window = window_with(WgpuSetupCreateNew::without_display_handle().into());
+        let app = window.state_mut();
+        println!("graphics: {}", app.state.adapter.get_info().name);
+        let item = ring();
+        let started = std::time::Instant::now();
+        let surface = studio_mesh::Surface::new(item.mesh.clone());
+        println!("which triangles touch: {:.0?}", started.elapsed());
+        let (mesh, bounds) = (item.mesh.clone(), item.bounds);
+        app.view.show_items(vec![item], true);
+        app.view.fit(4.0 / 3.0);
+        let mut corners = BTreeMap::new();
+        let mut times: Vec<f64> = (0..120)
+            .map(|step| {
+                let started = std::time::Instant::now();
+                // What one frame of a quick stroke does: a few spots, new colours, and a picture.
+                for spot in 0..4 {
+                    let across = 0.2 + 0.6 * f64::from(step * 4 + spot) / 480.0;
+                    let at = DVec2::new(across, 0.42);
+                    let Some(hit) = app.view.hit(at, Vec2::new(1600.0, 1200.0)) else {
+                        continue;
+                    };
+                    let place = Transform::IDENTITY;
+                    let covered = surface.near(hit.triangle, hit.point, 3.0, &place);
+                    corners.extend(covered.into_iter().map(|triangle| (triangle, [RED; 3])));
+                }
+                let painted = Item {
+                    id: 1,
+                    bounds,
+                    mesh: mesh.clone(),
+                    transform: Transform::IDENTITY,
+                    colours: Colours {
+                        base: PLAIN,
+                        pictured: false,
+                        corners: corners.clone(),
+                    },
+                    skin: None,
+                };
+                app.view.show_items(vec![painted], false);
+                app.view.painter.draw(app.view.camera, [1600, 1200], &[]);
+                let wait = wgpu::PollType::wait_indefinitely();
+                app.state.device.poll(wait).unwrap();
+                started.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        times.sort_by(f64::total_cmp);
+        let (middle, slow) = (times[times.len() / 2], times[times.len() * 95 / 100]);
+        println!("{} triangles painted", corners.len());
+        println!(
+            "a frame while painting takes {middle:.1} ms, or {slow:.1} ms at the 95th percentile"
+        );
+        assert!(corners.len() > 1000 && slow <= 33.0);
     }
 
     #[test]

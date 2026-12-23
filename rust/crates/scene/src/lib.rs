@@ -3,8 +3,10 @@
 //! Shapes and pictures are too big to save here, so the scene names the files that hold them.
 //! `F` is that name: a database number once the scene is saved, or a file name before that.
 
+mod filament;
 mod recipe;
 
+pub use filament::{Filament, Force, LostPaint};
 pub use recipe::{Base, DIMENSIONS, EdgeKind, Edges, Holes, Recipe};
 
 use serde::{Deserialize, Serialize};
@@ -52,6 +54,12 @@ pub struct Object<F> {
     pub colour: Option<Colour>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub face_filaments: BTreeMap<u32, u32>,
+    /// Where supports must or mustn't go. Only kept here so far: no slicer gets it yet.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub support_paint: BTreeMap<u32, Force>,
+    /// The same for the seam, where each layer starts and ends.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub seam_paint: BTreeMap<u32, Force>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub corner_colours: BTreeMap<u32, [Colour; 3]>,
     /// Another slicer's painting, kept as it was written because we can't interpret it.
@@ -94,7 +102,7 @@ pub struct Plate {
 }
 
 /// What one of a scene's files is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum FileKind {
     Mesh,
     Solid,
@@ -116,45 +124,6 @@ impl FileKind {
             Self::Original => "original",
         }
     }
-}
-
-/// How many triangles lost each kind of paint.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LostPaint {
-    pub filaments: usize,
-    pub colours: usize,
-    /// Another slicer's painting.
-    pub vendor: usize,
-}
-
-impl LostPaint {
-    pub fn is_empty(&self) -> bool {
-        *self == Self::default()
-    }
-
-    pub fn total(&self) -> usize {
-        self.filaments + self.colours + self.vendor
-    }
-
-    #[must_use]
-    pub fn and(self, more: Self) -> Self {
-        Self {
-            filaments: self.filaments + more.filaments,
-            colours: self.colours + more.colours,
-            vendor: self.vendor + more.vendor,
-        }
-    }
-}
-
-/// A filament the model asks for. The user still picks a real spool.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Filament {
-    pub id: u32,
-    pub material: String,
-    pub name: Option<String>,
-    pub colour: Colour,
 }
 
 /// What we learned from an imported file.
@@ -183,11 +152,6 @@ pub struct Finding {
 }
 
 impl<F> Object<F> {
-    /// How many triangles have paint, counting each layer of paint.
-    pub fn painted(&self) -> usize {
-        self.face_filaments.len() + self.corner_colours.len() + self.vendor_paint.len()
-    }
-
     /// Whether what it says about its shape is true.
     pub fn describes(&self, mesh: &Mesh) -> bool {
         let bounds = mesh.placed_bounds(&self.transform);
@@ -288,16 +252,10 @@ impl<F> Scene<F> {
                 object.vendor_role.is_none() || !object.printable,
                 "it would print a part that another slicer uses as a tool",
             )?;
-            let layers = [
-                object.face_filaments.last_key_value().map(|(face, _)| face),
-                object.corner_colours.last_key_value().map(|(face, _)| face),
-                object.vendor_paint.last_key_value().map(|(face, _)| face),
-            ];
             need(
-                layers
-                    .into_iter()
-                    .flatten()
-                    .all(|face| (*face as usize) < object.report.triangles),
+                object
+                    .last_painted()
+                    .is_none_or(|face| (face as usize) < object.report.triangles),
                 "a painted triangle is missing",
             )?;
             need(
@@ -410,6 +368,8 @@ impl<F> Scene<F> {
                 filament: object.filament,
                 colour: object.colour,
                 face_filaments: object.face_filaments,
+                support_paint: object.support_paint,
+                seam_paint: object.seam_paint,
                 corner_colours: object.corner_colours,
                 vendor_paint: object.vendor_paint,
                 vendor_role: object.vendor_role,

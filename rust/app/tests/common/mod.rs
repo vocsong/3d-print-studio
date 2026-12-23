@@ -2,7 +2,10 @@
 #![allow(dead_code, reason = "each test program uses only some of these")]
 
 use eframe::egui::{self, accesskit::Role};
-use egui_kittest::{Harness, kittest::Queryable as _};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT as _, Queryable as _},
+};
 use std::{
     ops::{Deref, DerefMut},
     path::{Path, PathBuf},
@@ -151,6 +154,12 @@ pub fn press_last(window: &mut Window, label: &str) {
     let found = window.get_all_by_role_and_label(Role::Button, label);
     found.last().unwrap().click();
     window.run_steps(4);
+}
+
+/// Whether this one of several choices is picked.
+pub fn is_on(window: &Window, label: &str) -> bool {
+    let choice = window.get_by_role_and_label(Role::RadioButton, label);
+    choice.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
 }
 
 /// Types into one of the number boxes, as after a double click on it.

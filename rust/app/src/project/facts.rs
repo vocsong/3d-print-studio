@@ -3,6 +3,7 @@
 use super::{on_plate, short};
 use crate::{text::count, theme};
 use eframe::egui::{Align, Grid, Layout, Ui};
+use studio_edit::Edit;
 use studio_mesh::{Report, Status};
 use studio_scene::{Import, Plate, Scene};
 
@@ -34,10 +35,10 @@ pub fn show_list(ui: &mut Ui, scene: &Scene<i64>, plate: &Plate, selected: &mut 
     });
 }
 
-pub fn show_object(ui: &mut Ui, scene: &Scene<i64>, id: u32) {
-    let Some(object) = scene.objects.iter().find(|object| object.id == id) else {
-        return;
-    };
+/// Returns what to do, if the user asked for something.
+pub fn show_object(ui: &mut Ui, scene: &Scene<i64>, id: u32) -> Option<Edit> {
+    let object = scene.objects.iter().find(|object| object.id == id)?;
+    let mut edit = None;
     theme::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
         let facts = Grid::new("facts").num_columns(2).spacing([14.0, 2.0]);
@@ -72,13 +73,19 @@ pub fn show_object(ui: &mut Ui, scene: &Scene<i64>, id: u32) {
         if !object.printable {
             ui.colored_label(theme::WARNING, "This part won't be printed.");
         }
-        if object.texture.is_some() {
-            ui.weak("It has a picture on it, which this view doesn't show yet.");
+        if !object.lost_paint.is_empty() {
+            let triangles = count(object.lost_paint.total());
+            let text = format!("Paint on {triangles} triangles was lost when its shape changed.");
+            ui.colored_label(theme::WARNING, text);
+            if ui.button("That's fine").clicked() {
+                edit = Some(Edit::ForgetLostPaint { objects: vec![id] });
+            }
         }
         if !object.vendor_paint.is_empty() {
             ui.weak("Another slicer's painting is kept, but Studio can't show it.");
         }
     });
+    edit
 }
 
 pub fn show_import(ui: &mut Ui, import: &Import<i64>) {

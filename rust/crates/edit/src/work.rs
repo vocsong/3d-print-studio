@@ -1,6 +1,6 @@
 //! Edits that change shapes, done by the helper process.
 
-use crate::{Edit, EditError, Result, Workshop, reshape};
+use crate::{Edit, EditError, Note, Result, Workshop, reshape};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -35,7 +35,7 @@ pub struct EditRequest {
 pub struct Edited {
     pub scene: Scene<File>,
     /// What else the user should know.
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
 }
 
 impl EditRequest {
@@ -50,10 +50,13 @@ impl EditRequest {
         }
         let objects = self.scene.objects.iter();
         let objects = objects.filter(|object| chosen.contains(&object.id));
+        let pictures = self.edit.reads_pictures();
         objects
             .flat_map(|object| {
-                let corners = object.texture.as_ref().map(|texture| texture.corners);
-                [Some(object.mesh), object.solid, corners]
+                let texture = object.texture.as_ref();
+                let corners = texture.map(|texture| texture.corners);
+                let picture = texture.filter(|_| pictures).map(|texture| texture.image);
+                [Some(object.mesh), object.solid, corners, picture]
             })
             .flatten()
             .collect()

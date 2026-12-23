@@ -179,13 +179,13 @@ fn each_plate_shows_its_own_objects() {
     window.get_by_label("Logo");
     shot(&mut window, "plate-1");
     click(&mut window, "Shade");
-    window.get_by_label("PETG");
+    assert!(is_on(&window, "PETG"));
     // A choice on one plate doesn't carry over to the next.
     click(&mut window, "Unassigned");
     window.get_by_label("2 objects");
-    assert!(window.query_by_label("Logo").is_none() && window.query_by_label("PETG").is_none());
+    assert!(window.query_by_label("Logo").is_none() && !is_on(&window, "PETG"));
     click(&mut window, "Body");
-    window.get_by_label("Red PLA Basic");
+    assert!(is_on(&window, "Red PLA Basic (PLA)") && !is_on(&window, "PETG"));
     shot(&mut window, "plate-3");
 }
 

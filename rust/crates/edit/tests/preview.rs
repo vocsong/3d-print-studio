@@ -107,7 +107,7 @@ fn trying_leaves_nothing_behind_and_saving_keeps_it_all() {
     let studio = Studio::new();
     let before = studio.files();
     let preview = studio.preview(block("Cube")).unwrap();
-    assert_eq!(preview.changed().collect::<Vec<_>>(), [1]);
+    assert_eq!(preview.changed(), [1]);
     assert_eq!((studio.files(), studio.scene().0), (before, 1));
     let scene = studio.save(&preview);
     assert_eq!(scene.objects[0].name, "Cube");

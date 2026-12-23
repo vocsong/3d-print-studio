@@ -5,6 +5,7 @@ mod engine;
 mod imports;
 mod library;
 mod project;
+mod shapes;
 mod text;
 mod theme;
 mod view;

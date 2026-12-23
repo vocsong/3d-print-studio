@@ -1,0 +1,273 @@
+//! Filaments and painting, the way a person would do it.
+
+mod common;
+
+use common::*;
+use eframe::egui::{self, accesskit::Role};
+use egui_kittest::kittest::Queryable as _;
+use studio_scene::Force;
+
+fn ready(window: &mut Window) {
+    window.run_steps(3);
+    wait_until(window, |window| {
+        window
+            .query_by_label("The view shows how it would be.")
+            .is_some()
+            && window.query_by_label("Trying it out…").is_none()
+            && window.query_by_label("Getting the brush ready…").is_none()
+    });
+}
+
+fn apply(window: &mut Window) {
+    click(window, "Apply");
+    wait_until(window, |window| window.query_by_label("Apply").is_none());
+    window.run_steps(2);
+}
+
+fn pick(window: &mut Window, menu: &str, item: &str) {
+    click(window, menu);
+    let found = window.get_all_by_role_and_label(Role::Button, item).next();
+    found.unwrap().click();
+    window.run_steps(4);
+}
+
+/// Types into a box that isn't for numbers.
+fn write(window: &mut Window, label: &str, text: &str) {
+    type_into(window, label, text);
+}
+
+/// Adds filaments through the dialog. The first one is there already.
+fn add_filaments(window: &mut Window, more: &[(&str, &str)]) {
+    click(window, "Change filaments");
+    for (number, (material, name)) in more.iter().enumerate() {
+        click(window, "Add filament");
+        write(window, &format!("Material {}", number + 2), material);
+        write(window, &format!("Name {}", number + 2), name);
+    }
+}
+
+fn middle(window: &Window) -> egui::Pos2 {
+    window.get_by_label("3D view").rect().center()
+}
+
+fn click_at(window: &mut Window, at: egui::Pos2) {
+    window.event(egui::Event::PointerMoved(at));
+    window.run_steps(1);
+    window.drag_at(at);
+    window.run_steps(1);
+    window.drop_at(at);
+    window.run_steps(3);
+}
+
+fn start_painting(window: &mut Window) {
+    click(window, "Paint");
+    wait_until(window, |window| {
+        window.query_by_label("Getting the brush ready…").is_none()
+    });
+}
+
+/// Drags in small steps, as a hand would.
+fn drag(window: &mut Window, from: egui::Pos2, to: egui::Pos2) {
+    window.event(egui::Event::PointerMoved(from));
+    window.run_steps(1);
+    hold(window, from, true);
+    for step in 1..=6 {
+        let at = from.lerp(to, step as f32 / 6.0);
+        window.event(egui::Event::PointerMoved(at));
+        window.run_steps(1);
+    }
+    hold(window, to, false);
+    window.run_steps(2);
+}
+
+#[test]
+fn filaments_are_added_changed_and_given_to_parts() {
+    let (folder, mut window, _) = with_model("cube-binary.stl");
+    press(&mut window, "cube-binary");
+    add_filaments(&mut window, &[("PETG", "Sky"), ("PLA Silk", "")]);
+    shot(&mut window, "filaments");
+    click(&mut window, "Save");
+    let (version, scene) = saved(folder.path());
+    assert_eq!((version, scene.filaments.len()), (2, 3));
+    let sky = &scene.filaments[1];
+    assert_eq!(
+        (sky.material.as_str(), sky.name.as_deref()),
+        ("PETG", Some("Sky"))
+    );
+    assert_eq!(scene.filaments[2].name, None);
+    // New ones look different from each other.
+    assert_ne!(scene.filaments[1].colour, scene.filaments[2].colour);
+
+    click(&mut window, "Sky (PETG)");
+    let (version, scene) = saved(folder.path());
+    assert_eq!((version, scene.objects[0].filament), (3, Some(2)));
+    shot(&mut window, "filament-given");
+    // Clicking the same one again isn't a change.
+    click(&mut window, "Sky (PETG)");
+    assert_eq!(saved(folder.path()).0, 3);
+
+    // The one that's used can't go. Its new name shows up everywhere.
+    click(&mut window, "Change filaments");
+    window.get_by_label("Remove filament 2").click();
+    window.run_steps(3);
+    write(&mut window, "Name 2", "Night");
+    click(&mut window, "Remove filament 3");
+    click(&mut window, "Save");
+    let (version, scene) = saved(folder.path());
+    let names: Vec<_> = scene.filaments.iter().map(|f| f.name.as_deref()).collect();
+    assert_eq!((version, names), (4, vec![None, Some("Night")]));
+    window.get_by_label("Night (PETG)");
+    // Saving without a change adds no version.
+    click(&mut window, "Change filaments");
+    click(&mut window, "Save");
+    assert_eq!(saved(folder.path()).0, 4);
+    click(&mut window, "Not chosen yet");
+    assert_eq!(saved(folder.path()).1.objects[0].filament, None);
+}
+
+#[test]
+fn a_part_is_painted_with_a_brush() {
+    let (folder, mut window, _) = with_model("ball-damaged.stl");
+    press(&mut window, "ball-damaged");
+    add_filaments(&mut window, &[("PLA", "Red")]);
+    click(&mut window, "Save");
+    let start = saved(folder.path()).0;
+    click(&mut window, "From above");
+    start_painting(&mut window);
+    window.get_by_label("Paint on the part to start.");
+    click(&mut window, "Red (PLA)");
+    set_number(&mut window, "Brush size", "3");
+    let at = middle(&window);
+    drag(
+        &mut window,
+        at - egui::vec2(120.0, 0.0),
+        at + egui::vec2(120.0, 0.0),
+    );
+    ready(&mut window);
+    shot(&mut window, "paint-brush");
+    assert_eq!(saved(folder.path()).0, start, "nothing is saved yet");
+    let painted = |window: &Window| -> usize {
+        let texts = window.query_all_by_label_contains(" triangles");
+        let mut numbers = texts.filter_map(|text| {
+            let text = text.value()?;
+            text.strip_suffix(" triangles")?.parse().ok()
+        });
+        numbers.next().expect("it says how many are painted")
+    };
+    let stripe = painted(&window);
+    assert!(stripe > 6 && stripe < 80, "{stripe}");
+
+    // Another stroke, and back.
+    drag(
+        &mut window,
+        at - egui::vec2(0.0, 80.0),
+        at + egui::vec2(0.0, 80.0),
+    );
+    assert!(painted(&window) > stripe);
+    window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::Z]);
+    window.run_steps(3);
+    assert_eq!(painted(&window), stripe);
+
+    // Dragging beside the part turns the view instead.
+    let corner = window.get_by_label("3D view").rect().min + egui::vec2(12.0, 12.0);
+    drag(&mut window, corner, corner + egui::vec2(30.0, 6.0));
+    assert_eq!(painted(&window), stripe);
+    apply(&mut window);
+    let (version, scene) = saved(folder.path());
+    assert_eq!(version, start + 1);
+    let object = &scene.objects[0];
+    assert_eq!(object.face_filaments.len(), stripe);
+    assert!(object.face_filaments.values().all(|id| *id == 2));
+
+    // Supports are a layer of their own.
+    start_painting(&mut window);
+    click(&mut window, "Supports");
+    click(&mut window, "Not here");
+    click(&mut window, "Area");
+    click(&mut window, "From above");
+    click_at(&mut window, at);
+    ready(&mut window);
+    shot(&mut window, "paint-supports");
+    apply(&mut window);
+    let (_, scene) = saved(folder.path());
+    let object = &scene.objects[0];
+    assert_eq!(object.face_filaments.len(), stripe);
+    assert!(object.support_paint.len() > 5);
+    assert!(
+        object
+            .support_paint
+            .values()
+            .all(|force| *force == Force::Block)
+    );
+
+    // Erasing takes the paint off again.
+    start_painting(&mut window);
+    click(&mut window, "Erase");
+    click(&mut window, "Piece");
+    click_at(&mut window, at);
+    ready(&mut window);
+    apply(&mut window);
+    let (_, scene) = saved(folder.path());
+    assert!(scene.objects[0].face_filaments.is_empty());
+    assert!(!scene.objects[0].support_paint.is_empty());
+}
+
+#[test]
+fn lost_paint_is_pointed_out_until_that_is_fine() {
+    let (folder, mut window, _) = with_model("cube-binary.stl");
+    press(&mut window, "cube-binary");
+    click(&mut window, "From above");
+    start_painting(&mut window);
+    click(&mut window, "Area");
+    let at = middle(&window);
+    click_at(&mut window, at);
+    ready(&mut window);
+    apply(&mut window);
+    assert_eq!(saved(folder.path()).1.objects[0].face_filaments.len(), 2);
+    pick(&mut window, "Change shape", "Cut in two");
+    ready(&mut window);
+    window.get_by_label_contains("Paint on 2 triangles was lost");
+    apply(&mut window);
+    press(&mut window, "cube-binary");
+    window.get_by_label("That's fine").scroll_to_me();
+    window.run_steps(3);
+    shot(&mut window, "lost-paint");
+    click(&mut window, "That's fine");
+    let (_, scene) = saved(folder.path());
+    let lost: Vec<_> = scene.objects.iter().map(|o| o.lost_paint.total()).collect();
+    assert_eq!(lost, [0, 2]);
+    assert!(window.query_by_label("That's fine").is_none());
+}
+
+#[test]
+fn colours_and_pictures_from_a_file_become_filaments() {
+    let (folder, mut window, _) = with_model("textured.glb");
+    shot(&mut window, "picture-on-a-part");
+    press(&mut window, "Mirrored");
+    add_filaments(
+        &mut window,
+        &[("PLA", "One"), ("PLA", "Two"), ("PETG", "Other")],
+    );
+    click(&mut window, "Save");
+    click(&mut window, "From picture");
+    // A filament of another material isn't ticked to begin with.
+    ready(&mut window);
+    window.get_by_label_contains("triangles got a filament from the picture");
+    shot(&mut window, "from-picture");
+    apply(&mut window);
+    let (_, scene) = saved(folder.path());
+    let mirrored = scene.objects.iter().find(|o| o.name == "Mirrored").unwrap();
+    assert!(mirrored.face_filaments.len() > 20);
+    assert!(mirrored.face_filaments.values().all(|id| *id != 4));
+
+    click(&mut window, "Match colours");
+    ready(&mut window);
+    click(&mut window, "Use One (PLA)");
+    click(&mut window, "Use Two (PLA)");
+    ready(&mut window);
+    shot(&mut window, "match-colours");
+    apply(&mut window);
+    let (_, scene) = saved(folder.path());
+    let mirrored = scene.objects.iter().find(|o| o.name == "Mirrored").unwrap();
+    assert!(mirrored.face_filaments.values().all(|id| *id == 1));
+}
