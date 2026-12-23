@@ -125,7 +125,9 @@ impl ProjectPage {
                 act = self.show_plates(ui, &loaded.scene).or(act);
                 act = self.show_body(ui, &loaded).or(act);
                 act = self.show_dialog(ui, &loaded).or(act);
-                act = self.shortcuts(ui, &loaded.scene).or(act);
+                if act.is_none() {
+                    act = self.shortcuts(ui, &loaded.scene);
+                }
                 self.loaded = Some(Ok(loaded));
             }
             Some(Err(problem)) => {
@@ -528,7 +530,9 @@ impl ProjectPage {
     }
 
     fn shortcuts(&mut self, ui: &Ui, scene: &Scene<i64>) -> Option<Act> {
-        if ui.ctx().egui_wants_keyboard_input() || self.dialog.is_some() || self.draft.is_some() {
+        // While something is held, such as a part that's being dragged, only that can change it.
+        let held = ui.input(|input| input.pointer.any_down());
+        if held || ui.ctx().egui_wants_keyboard_input() || self.dialog.is_some() {
             return None;
         }
         let pressed = |modifiers, key| {

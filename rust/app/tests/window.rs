@@ -553,6 +553,59 @@ fn a_number_dragged_too_far_leaves_nothing_half_done() {
 }
 
 #[test]
+fn a_number_dragged_back_to_where_it_was_changes_nothing() {
+    let (folder, mut window, _) = with_model("cube-binary.stl");
+    press(&mut window, "cube-binary");
+    set_number(&mut window, "Position Z", "5");
+    let there_and_back = |window: &mut Window, label: &str| {
+        let at = window.get_by_role_and_label(Role::SpinButton, label);
+        let at = at.rect().center();
+        window.event(egui::Event::PointerMoved(at));
+        window.run_steps(1);
+        hold(window, at, true);
+        for away in [30.0, 60.0, 0.0] {
+            window.event(egui::Event::PointerMoved(at + egui::vec2(away, 0.0)));
+            window.run_steps(2);
+            // Not even the keyboard changes a part while it's held.
+            window.key_press(egui::Key::Delete);
+            window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::Z]);
+            window.run_steps(2);
+        }
+        hold(window, at, false);
+    };
+    // Dragging snaps to round numbers, so these start at one.
+    for label in ["Size X", "Position Z", "Turn X"] {
+        there_and_back(&mut window, label);
+        let (version, scene) = saved(folder.path());
+        assert_eq!(version, 2, "{label}");
+        // It isn't put down on the bed either.
+        assert_eq!(scene.objects[0].bounds.min[2], 5.0, "{label}");
+    }
+    // The boxes show three decimals, but take more.
+    set_number(&mut window, "Size X", "0.001");
+    set_number(&mut window, "Size X", "0.0014");
+    let (version, scene) = saved(folder.path());
+    assert_eq!(version, 4);
+    assert!((scene.objects[0].bounds.size()[0] - 0.0014).abs() < 1e-9);
+    set_number(&mut window, "Size X", "0.001");
+    assert_eq!(
+        saved(folder.path()).0,
+        4,
+        "that's what the box already said"
+    );
+    // So it doesn't sneak in with the next change either.
+    click(&mut window, "Keep the proportions");
+    set_number(&mut window, "Size Y", "0.5");
+    let (version, scene) = saved(folder.path());
+    let [x, y, _] = scene.objects[0].bounds.size();
+    assert_eq!(version, 5);
+    assert!(
+        (x - 0.0014).abs() < 1e-9 && (y - 0.5).abs() < 1e-9,
+        "{x} {y}"
+    );
+}
+
+#[test]
 fn going_back_never_leaves_another_part_picked() {
     let (_folder, mut window, _) = with_model("cube-binary.stl");
     // A copy, deleted and made again, gets the same number as the first one.

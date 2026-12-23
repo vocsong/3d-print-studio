@@ -39,8 +39,6 @@ const FAR: RangeInclusive<f64> = -MAX_COORDINATE..=MAX_COORDINATE;
 /// Nothing smaller could be seen, let alone printed.
 const SIZES: RangeInclusive<f64> = 0.001..=MAX_COORDINATE;
 const TURNS: RangeInclusive<f64> = -MAX_TURN..=MAX_TURN;
-/// The boxes show thousandths, so a smaller difference is only rounding.
-const UNCHANGED: f64 = 0.0005;
 /// How far copies are from what they were copied from.
 const BESIDE: [f64; 3] = [10.0, 10.0, 0.0];
 
@@ -57,11 +55,25 @@ fn corner(bounds: &Bounds) -> [f64; 3] {
     [x, y, bounds.min[2]]
 }
 
-/// How far along changing a number is.
+/// Which of three numbers is changing, and whether it still is.
 #[derive(Clone, Copy, PartialEq)]
 enum Change {
     Still(usize),
     Done(usize),
+}
+
+impl Change {
+    fn axis(self) -> usize {
+        let (Self::Still(axis) | Self::Done(axis)) = self;
+        axis
+    }
+}
+
+/// Whether a number only differs because its box doesn't show every digit.
+fn is_rounding(new: f64, old: f64) -> bool {
+    let shown = (old * 1000.0).round() / 1000.0;
+    // Boxes show large numbers with about six digits.
+    (new - shown).abs() < 1e-9 || (new - old).abs() <= old.abs() * 2e-6
 }
 
 impl Form {
@@ -111,7 +123,8 @@ impl Form {
             act = act.take().or(moved.map(|change| {
                 let from = corner(&bounds);
                 let by = std::array::from_fn(|axis| self.position[axis] - from[axis]);
-                let same = by.iter().all(|by: &f64| by.abs() < UNCHANGED);
+                let axis = change.axis();
+                let same = is_rounding(self.position[axis], from[axis]);
                 let edit = Edit::Move {
                     objects: objects.clone(),
                     by,
@@ -137,10 +150,7 @@ impl Form {
                     factors,
                     around,
                 };
-                let sides = self.size.iter().zip(old);
-                let same = sides
-                    .into_iter()
-                    .all(|(new, old)| (new - old).abs() < UNCHANGED);
+                let same = is_rounding(self.size[change.axis()], old[change.axis()]);
                 step(change, same, scale)
             }));
             ui.add(Checkbox::new(
@@ -150,7 +160,8 @@ impl Form {
 
             let turned = numbers(ui, "Turn", "degrees", TURNS, 1.0, &mut self.turn);
             act = act.take().or(turned.map(|change| {
-                let same = self.turn.iter().all(|turn| turn.abs() < UNCHANGED);
+                // Then it doesn't land on the bed either. It stays exactly where it was.
+                let same = self.turn == [0.0; 3];
                 step(change, same, self.turned(&objects, &bounds, self.turn))
             }));
             let quarter = buttons(ui, "Turn 90°", |name| format!("Turn 90° around {name}"));
@@ -172,12 +183,16 @@ impl Form {
             ui.add(Checkbox::new(&mut self.keep_on_bed, "Keep it on the bed"))
                 .on_hover_text("After turning or mirroring, the lowest point touches the bed.");
         });
+        if act == Some(Act::DropDraft) {
+            // A rounded number mustn't come along when another one changes.
+            self.forget();
+        }
         act
     }
 
     /// Fills in the other two sides.
     fn resize(&mut self, bounds: &Bounds, change: Change) {
-        let (Change::Still(axis) | Change::Done(axis)) = change;
+        let axis = change.axis();
         let old = bounds.size();
         if self.proportional && old[axis] > 1e-9 {
             let factor = self.size[axis] / old[axis];
