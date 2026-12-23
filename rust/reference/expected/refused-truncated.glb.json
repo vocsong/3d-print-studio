@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-truncated.glb",
+ "refused": "Invalid GLB v2 header",
+ "sha256": "f9ea73ce87822fdc432eb5120ec7eccc7065cea52348cedd8958ad13dd1a2101",
+ "units": "mm"
+}

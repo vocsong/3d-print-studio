@@ -1,0 +1,864 @@
+{
+ "input": "tests/fixtures/part-assignment.3mf",
+ "scene": {
+  "filaments": [
+   {
+    "color": "#D32F2F",
+    "id": "1c526bba65479cd7-filament-1",
+    "material": "PLA",
+    "name": "Red PLA"
+   },
+   {
+    "color": "#1565C0",
+    "id": "1c526bba65479cd7-filament-2",
+    "material": "PLA",
+    "name": "Blue PLA"
+   }
+  ],
+  "objects": [
+   {
+    "assembly": {
+     "buildKey": "1c526bba65479cd70720-build-1",
+     "path": [
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        4.0,
+        0.0,
+        1.0,
+        0.0,
+        3.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Carrier"
+      },
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Insert"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      24.0,
+      0.0,
+      1.0,
+      0.0,
+      36.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Panel assembly",
+     "sourceObjectId": "4"
+    },
+    "bounds": [
+     [
+      28.0,
+      39.0,
+      0.0
+     ],
+     [
+      46.0,
+      51.0,
+      6.0
+     ]
+    ],
+    "dimensions": [
+     18.0,
+     12.0,
+     6.0
+    ],
+    "filamentId": "1c526bba65479cd7-filament-1",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1296.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     28.0,
+     0.0,
+     1.0,
+     0.0,
+     39.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Insert",
+    "objectId": "obj-1c526bba65479cd70720-0001",
+    "objectType": "model",
+    "partId": "part-obj-1c526bba65479cd70720-0001",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
+   },
+   {
+    "assembly": {
+     "buildKey": "1c526bba65479cd70720-build-1",
+     "path": [
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        4.0,
+        0.0,
+        1.0,
+        0.0,
+        3.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Carrier"
+      },
+      {
+       "index": 1,
+       "matrix": [
+        0.0,
+        -1.0,
+        0.0,
+        42.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Insert"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      24.0,
+      0.0,
+      1.0,
+      0.0,
+      36.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Panel assembly",
+     "sourceObjectId": "4"
+    },
+    "bounds": [
+     [
+      58.0,
+      39.0,
+      0.0
+     ],
+     [
+      70.0,
+      57.0,
+      6.0
+     ]
+    ],
+    "dimensions": [
+     12.0,
+     18.0,
+     6.0
+    ],
+    "filamentId": "1c526bba65479cd7-filament-1",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1296.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     0.0,
+     -1.0,
+     0.0,
+     70.0,
+     1.0,
+     0.0,
+     0.0,
+     39.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Insert",
+    "objectId": "obj-1c526bba65479cd70720-0002",
+    "objectType": "model",
+    "partId": "part-obj-1c526bba65479cd70720-0002",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
+   },
+   {
+    "assembly": {
+     "buildKey": "1c526bba65479cd70720-build-2",
+     "path": [
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        4.0,
+        0.0,
+        1.0,
+        0.0,
+        3.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Carrier"
+      },
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Insert"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      100.0,
+      0.0,
+      1.0,
+      0.0,
+      36.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Panel assembly",
+     "sourceObjectId": "4"
+    },
+    "bounds": [
+     [
+      104.0,
+      39.0,
+      0.0
+     ],
+     [
+      122.0,
+      51.0,
+      6.0
+     ]
+    ],
+    "dimensions": [
+     18.0,
+     12.0,
+     6.0
+    ],
+    "filamentId": "1c526bba65479cd7-filament-1",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1296.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     104.0,
+     0.0,
+     1.0,
+     0.0,
+     39.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Insert",
+    "objectId": "obj-1c526bba65479cd70720-0003",
+    "objectType": "model",
+    "partId": "part-obj-1c526bba65479cd70720-0003",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
+   },
+   {
+    "assembly": {
+     "buildKey": "1c526bba65479cd70720-build-2",
+     "path": [
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        4.0,
+        0.0,
+        1.0,
+        0.0,
+        3.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Carrier"
+      },
+      {
+       "index": 1,
+       "matrix": [
+        0.0,
+        -1.0,
+        0.0,
+        42.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Insert"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      100.0,
+      0.0,
+      1.0,
+      0.0,
+      36.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Panel assembly",
+     "sourceObjectId": "4"
+    },
+    "bounds": [
+     [
+      134.0,
+      39.0,
+      0.0
+     ],
+     [
+      146.0,
+      57.0,
+      6.0
+     ]
+    ],
+    "dimensions": [
+     12.0,
+     18.0,
+     6.0
+    ],
+    "filamentId": "1c526bba65479cd7-filament-1",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1296.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     0.0,
+     -1.0,
+     0.0,
+     146.0,
+     1.0,
+     0.0,
+     0.0,
+     39.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Insert",
+    "objectId": "obj-1c526bba65479cd70720-0004",
+    "objectType": "model",
+    "partId": "part-obj-1c526bba65479cd70720-0004",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
+   },
+   {
+    "assembly": {
+     "buildKey": "1c526bba65479cd70720-build-3",
+     "path": [
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        4.0,
+        0.0,
+        1.0,
+        0.0,
+        3.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Carrier"
+      },
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Insert"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      24.0,
+      0.0,
+      1.0,
+      0.0,
+      92.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Panel assembly",
+     "sourceObjectId": "4"
+    },
+    "bounds": [
+     [
+      28.0,
+      95.0,
+      0.0
+     ],
+     [
+      46.0,
+      107.0,
+      6.0
+     ]
+    ],
+    "dimensions": [
+     18.0,
+     12.0,
+     6.0
+    ],
+    "filamentId": "1c526bba65479cd7-filament-1",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1296.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     28.0,
+     0.0,
+     1.0,
+     0.0,
+     95.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Insert",
+    "objectId": "obj-1c526bba65479cd70720-0005",
+    "objectType": "model",
+    "partId": "part-obj-1c526bba65479cd70720-0005",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
+   },
+   {
+    "assembly": {
+     "buildKey": "1c526bba65479cd70720-build-3",
+     "path": [
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        4.0,
+        0.0,
+        1.0,
+        0.0,
+        3.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Carrier"
+      },
+      {
+       "index": 1,
+       "matrix": [
+        0.0,
+        -1.0,
+        0.0,
+        42.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Insert"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      24.0,
+      0.0,
+      1.0,
+      0.0,
+      92.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Panel assembly",
+     "sourceObjectId": "4"
+    },
+    "bounds": [
+     [
+      58.0,
+      95.0,
+      0.0
+     ],
+     [
+      70.0,
+      113.0,
+      6.0
+     ]
+    ],
+    "dimensions": [
+     12.0,
+     18.0,
+     6.0
+    ],
+    "filamentId": "1c526bba65479cd7-filament-1",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1296.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     0.0,
+     -1.0,
+     0.0,
+     70.0,
+     1.0,
+     0.0,
+     0.0,
+     95.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Insert",
+    "objectId": "obj-1c526bba65479cd70720-0006",
+    "objectType": "model",
+    "partId": "part-obj-1c526bba65479cd70720-0006",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "70f667e73ed51ca4bae5c343976951cc463a842a45b43cf5ec39e001232725f7"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "name": "Plate 1",
+    "objectIds": [
+     "obj-1c526bba65479cd70720-0001",
+     "obj-1c526bba65479cd70720-0002",
+     "obj-1c526bba65479cd70720-0003",
+     "obj-1c526bba65479cd70720-0004"
+    ]
+   },
+   {
+    "id": "2",
+    "name": "Plate 2",
+    "objectIds": [
+     "obj-1c526bba65479cd70720-0005",
+     "obj-1c526bba65479cd70720-0006"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "Known Bambu/Orca plate/instance records mapped to scene plates.",
+     "feature": "vendorPlates",
+     "status": "transformed"
+    },
+    {
+     "detail": "Names and known logical filament assignments are supported; unknown settings and assemble data are original-only.",
+     "feature": "vendorModelSettings",
+     "status": "transformed"
+    },
+    {
+     "detail": "Core build and component instances retained as an editable hierarchy in millimetres.",
+     "feature": "geometryComponentsAndTransforms",
+     "status": "transformed"
+    },
+    {
+     "detail": "Supported base materials mapped to logical filaments; no physical spool assigned.",
+     "feature": "logicalMaterials",
+     "status": "transformed"
+    }
+   ],
+   "format": "3mf",
+   "originalFilename": "part-assignment.3mf",
+   "schemaVersion": 1,
+   "sourceUnits": "millimeter"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "1c526bba65479cd7072072738bbf4ce2aadc6b585b1a49d71cd509290164c0f9",
+ "units": "mm"
+}

@@ -1,0 +1,107 @@
+{
+ "input": "tests/fixtures/solid-bounds-cylinder.step",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      -16.0,
+      -23.0,
+      8.0
+     ],
+     [
+      24.0,
+      17.0,
+      43.0
+     ]
+    ],
+    "dimensions": [
+     40.0,
+     40.0,
+     35.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 332,
+     "vertices": 168,
+     "volumeMm3": 43941.29509099878,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "imported_solid",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Solid 1",
+    "objectId": "obj-61e3568f452a9c41c6d0-0001",
+    "solid": {
+     "faces": 3,
+     "solids": 1,
+     "valid": true,
+     "volumeMm3": 43982.297150257145
+    },
+    "storedFiles": [
+     "mesh",
+     "preview",
+     "solid"
+    ]
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-61e3568f452a9c41c6d0-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "OCCT BREP occurrence retained alongside a 0.05 mm / 0.15 rad tessellation.",
+     "feature": "nativeSolid",
+     "status": "retained"
+    },
+    {
+     "detail": "Solid positions are retained; STEP assembly labels, mates and original CAD history are not recovered.",
+     "feature": "assemblyFeatures",
+     "status": "unsupported"
+    },
+    {
+     "detail": "Embedded STEP length units converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "step",
+   "originalFilename": "solid-bounds-cylinder.step",
+   "schemaVersion": 1,
+   "sourceUnits": "embedded"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "61e3568f452a9c41c6d03719c8f7e8526b7a97d0bc13c587e1c1300400e47f4d",
+ "units": "mm"
+}

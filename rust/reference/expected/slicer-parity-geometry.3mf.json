@@ -1,0 +1,118 @@
+{
+ "input": "tests/fixtures/slicer-parity-geometry.3mf",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "assembly": {
+     "buildKey": "7e198d14cdb0acf4f9fe-build-1",
+     "path": [],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      118.0,
+      0.0,
+      1.0,
+      0.0,
+      118.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Object 1",
+     "sourceObjectId": "1"
+    },
+    "bounds": [
+     [
+      118.0,
+      118.0,
+      0.0
+     ],
+     [
+      138.0,
+      138.0,
+      20.0
+     ]
+    ],
+    "dimensions": [
+     20.0,
+     20.0,
+     20.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 8000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     118.0,
+     0.0,
+     1.0,
+     0.0,
+     118.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Object 1",
+    "objectId": "obj-7e198d14cdb0acf4f9fe-0001",
+    "objectType": "model",
+    "partId": "part-obj-7e198d14cdb0acf4f9fe-0001",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "9fd2c8cc901a7b13a94eed2e3428bd3020a8619bb270597f9005d89bb248ae1d"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-7e198d14cdb0acf4f9fe-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "Core build and component instances retained as an editable hierarchy in millimetres.",
+     "feature": "geometryComponentsAndTransforms",
+     "status": "transformed"
+    }
+   ],
+   "format": "3mf",
+   "originalFilename": "slicer-parity-geometry.3mf",
+   "schemaVersion": 1,
+   "sourceUnits": "millimeter"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "7e198d14cdb0acf4f9fee38822abaa1d7082948cdfbcc31f5ea3713aaeaa77a4",
+ "units": "mm"
+}

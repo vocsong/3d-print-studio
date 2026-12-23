@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-too-many-claimed.stl",
+ "refused": "Invalid binary STL size or triangle count",
+ "sha256": "4a966bdda04943700596c2a4a2838a3a9562866488093c5e94235d9ffa1ca0e7",
+ "units": "mm"
+}

@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-flat.stl",
+ "refused": "Mesh has no non-degenerate triangles at stored precision",
+ "sha256": "0d316b1b4bfe77ba5211c82e2eb4f9ea4feb0e9e7a0940e23a9ac9933b5d4b85",
+ "units": "mm"
+}
