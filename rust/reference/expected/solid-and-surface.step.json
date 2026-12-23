@@ -55,7 +55,7 @@
      1.0
     ],
     "name": "Solid 1",
-    "objectId": "obj-9d38551492ae287ff38d-0001",
+    "objectId": "obj-b4e6e555e8a83734bbdc-0001",
     "solid": {
      "faces": 6,
      "solids": 1,
@@ -73,7 +73,7 @@
    {
     "id": "1",
     "objectIds": [
-     "obj-9d38551492ae287ff38d-0001"
+     "obj-b4e6e555e8a83734bbdc-0001"
     ]
    }
   ],
@@ -102,6 +102,6 @@
   },
   "schemaVersion": 1
  },
- "sha256": "9d38551492ae287ff38da215cc6c89386f4abcacddf01a2e2c42b6244be3c1c4",
+ "sha256": "b4e6e555e8a83734bbdc8cca4c49e7e2414e4f53a154c9e086d2fa909dabf305",
  "units": "mm"
 }

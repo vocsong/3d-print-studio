@@ -22,6 +22,7 @@ def main():
         # OCCT writes the time and a running count.
         text = re.sub(r"'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[^']*'", "'2000-01-01T00:00:00'", text, count=1)
         text = re.sub(r"'Open CASCADE STEP translator [0-9. ]+'", "'Test model'", text)
+        text = re.sub(r" +$", "", text, flags=re.MULTILINE)
         path.write_text(text, encoding="ascii", newline="\n")
 
 
