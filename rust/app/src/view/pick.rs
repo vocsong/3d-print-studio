@@ -21,20 +21,22 @@ pub struct Hit {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Dab {
     pub hit: Hit,
-    /// Where it came from, if the surface goes on from there.
-    pub from: Option<[f64; 3]>,
+    /// What was at the pixel before, if that was the same object, and how wide a pixel is there.
+    pub before: Option<(Hit, f64)>,
 }
 
-/// From one pixel to the next the surface can go this much further away than sideways. If it's
-/// more, that's something else behind it.
-const STEEPEST: f64 = 12.0;
-
-impl Hit {
-    /// Whether the surface goes on to the next place under the pointer, which `ray` found.
-    pub fn goes_on_to(&self, next: &Self, ray: Ray) -> bool {
-        let way = DVec3::from(next.point) - DVec3::from(self.point);
-        let aside = way.cross(ray.direction).length();
-        self.object == next.object && way.length() <= STEEPEST * aside + 1e-9
+impl Dab {
+    /// `ray` is what found `hit`.
+    pub fn new(hit: Hit, before: Option<Hit>, ray: Ray) -> Self {
+        let aside = |before: &Hit| {
+            let way = DVec3::from(hit.point) - DVec3::from(before.point);
+            way.cross(ray.direction).length()
+        };
+        let before = before.filter(|before| before.object == hit.object);
+        Self {
+            hit,
+            before: before.map(|before| (before, aside(&before))),
+        }
     }
 }
 
