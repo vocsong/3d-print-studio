@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-definitions.3mf",
+ "refused": "DTD and entities are forbidden in 3MF XML",
+ "sha256": "bc802aa91d2030a9ced557f18e3b853ab16fc2ee97ea99098c248678006608d2",
+ "units": "mm"
+}

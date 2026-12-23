@@ -1,0 +1,123 @@
+{
+ "input": "rust/reference/inputs/cube-inches.3mf",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "assembly": {
+     "buildKey": "a0186446c9ca4509bf18-build-1",
+     "path": [],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Object 1",
+     "sourceObjectId": "1"
+    },
+    "bounds": [
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      254.0,
+      254.0,
+      254.0
+     ]
+    ],
+    "dimensions": [
+     254.0,
+     254.0,
+     254.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 16387064.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Object 1",
+    "objectId": "obj-a0186446c9ca4509bf18-0001",
+    "objectType": "model",
+    "partId": "part-obj-a0186446c9ca4509bf18-0001",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "5b93749877298eafc420fbc5b2410c146232a0e7f4762020f5dda69fc0671770"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-a0186446c9ca4509bf18-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "Standard model path used because package has no root relationship list.",
+     "feature": "packageRelationship",
+     "status": "transformed"
+    },
+    {
+     "detail": "Core build and component instances retained as an editable hierarchy in millimetres.",
+     "feature": "geometryComponentsAndTransforms",
+     "status": "transformed"
+    }
+   ],
+   "format": "3mf",
+   "originalFilename": "cube-inches.3mf",
+   "schemaVersion": 1,
+   "sourceUnits": "inch"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "a0186446c9ca4509bf18520de44253e3e3a40002d925020e311082b17dc54c5d",
+ "units": "mm"
+}

@@ -106,7 +106,7 @@ Each Rust area gets its own feature-map row, with formatting, `clippy` and tests
 | S4 | Reference-file generator and comparer | S1 | `rust/reference` | Python output is repeatable | L0 L1 |
 | S5 | Mesh crate: STL, 3MF, glTF, repair, booleans | S4 | `rust/crates/mesh` | A2 for the STL, 3MF and glTF fixtures | L0 L1 |
 | S6 | App shell, library, STEP file screening and import | S2, S3, S5 | `rust/app/library`, `rust/crates/import` | A2 in full; import, tag and reopen a project | L0 L1 L2 |
-| S7 | 3D workspace, edits, parametric parts, painting | S6 | `rust/app/workspace`, `rust/crates/edit` | A3, A11 | L0 L1 L2 |
+| S7 | 3D workspace, edits, parametric parts, painting, and exporting 3MF, STEP and STL | S6 | `rust/app/workspace`, `rust/crates/edit` | A3, A11 | L0 L1 L2 |
 | S8 | Measurement and printability checks | S7 | `rust/crates/inspect` | Matches reference files | L0 L1 L2 |
 | S9 | Slicing, sandbox, Prepare | S7 | `rust/crates/slicer`, `rust/app/prepare` | A5 | L0 L1 L2 |
 | S10 | Layer preview and history | S9 | `rust/app/preview`, `rust/app/history` | Changed preview bytes are refused | L0 L1 L2 |
@@ -119,7 +119,7 @@ Each Rust area gets its own feature-map row, with formatting, `clippy` and tests
 
 Ready first: S1. Then S2, S3 and S4 in any order.
 
-S5 lands as four PRs to keep each one reviewable: STL and mesh facts, then glTF, then 3MF, then repair and booleans.
+S5 lands as four PRs to keep each one reviewable: STL and mesh facts, then glTF, then 3MF, then repair and booleans. The data Studio adds to its own 3MF files is read back once S7 can write them.
 
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate

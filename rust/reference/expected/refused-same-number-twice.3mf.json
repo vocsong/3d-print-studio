@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-same-number-twice.3mf",
+ "refused": "Duplicate 3MF resource ID",
+ "sha256": "737d4071fba059ecb6f4e28972c5aaba202c9bbdb64256d339770d46096dc876",
+ "units": "mm"
+}

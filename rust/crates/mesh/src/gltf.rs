@@ -4,9 +4,9 @@
 //! refused; one that merely offers it is read, and a finding says what was left out.
 
 use crate::{
-    Colour, Finding, Image, MAX_COORDINATE, MAX_MODEL_TRIANGLES, MAX_OBJECTS, MAX_PAINTED,
-    MAX_TRIANGLES, Mesh, MeshError, Model, Object, Sampler, Status, Texture, Transform, json,
-    model::clean_name, transform::multiply,
+    Colour, CornerColours, Finding, Image, MAX_COORDINATE, MAX_MODEL_TRIANGLES, MAX_OBJECTS,
+    MAX_PAINTED, MAX_TRIANGLES, Mesh, MeshError, Model, Object, Plate, Sampler, Source, Status,
+    Texture, Transform, json, model::clean_name, transform::multiply,
 };
 use base64::{
     Engine as _,
@@ -671,7 +671,7 @@ fn to_srgb([r, g, b, a]: [f64; 4]) -> Colour {
 struct Part {
     mesh: Arc<Mesh>,
     colour: Option<Colour>,
-    corner_colours: Option<Arc<Vec<[Colour; 3]>>>,
+    corner_colours: Option<CornerColours>,
     texture: Option<Arc<Texture>>,
 }
 
@@ -817,7 +817,7 @@ impl Reader<'_> {
         attributes: &Json,
         faces: &[[u32; 3]],
         base: [f64; 4],
-    ) -> Result<Option<Arc<Vec<[Colour; 3]>>>> {
+    ) -> Result<Option<CornerColours>> {
         let Some(index) = attributes.get("COLOR_0") else {
             return Ok(None);
         };
@@ -844,9 +844,8 @@ impl Reader<'_> {
             }
             to_srgb(colour)
         };
-        Ok(Some(Arc::new(
-            faces.iter().map(|face| face.map(colour)).collect(),
-        )))
+        let faces = faces.iter().map(|face| face.map(colour));
+        Ok(Some(Arc::new((0..).zip(faces).collect())))
     }
 }
 
@@ -1075,17 +1074,17 @@ fn read(doc: &Value, data: Vec<u8>) -> Result<Model> {
                     reader.effects = true;
                 }
             }
+            let name = node.get("name").and_then(Value::as_str);
             objects.push(Object {
-                name: clean_name(
-                    node.get("name").and_then(Value::as_str),
-                    format!("Node {}", i + 1),
-                ),
-                transform,
-                mesh: part.mesh.clone(),
+                name: clean_name(name, &format!("Node {}", i + 1)),
                 colour: part.colour,
                 corner_colours,
                 texture: part.texture.clone(),
-                source: [i, j],
+                ..Object::new(
+                    part.mesh.clone(),
+                    transform,
+                    Source::Gltf { node: i, part: j },
+                )
             });
         }
         pending.extend(
@@ -1097,7 +1096,13 @@ fn read(doc: &Value, data: Vec<u8>) -> Result<Model> {
     }
     need(!objects.is_empty(), "it has nothing to print")?;
     let findings = findings(&reader, &objects, nodes.scenes);
-    Ok(Model { objects, findings })
+    Ok(Model {
+        plates: vec![Plate::only(objects.len())],
+        objects,
+        findings,
+        source_unit: "m".to_owned(),
+        ..Model::default()
+    })
 }
 
 fn findings(reader: &Reader<'_>, objects: &[Object], scenes: usize) -> Vec<Finding> {
@@ -1139,10 +1144,6 @@ fn findings(reader: &Reader<'_>, objects: &[Object], scenes: usize) -> Vec<Findi
     ]
     .into_iter()
     .filter(|(applies, ..)| *applies)
-    .map(|(_, feature, status, detail)| Finding {
-        feature,
-        status,
-        detail,
-    })
+    .map(|(_, feature, status, detail)| Finding::new(feature, status, detail))
     .collect()
 }
