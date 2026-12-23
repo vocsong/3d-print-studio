@@ -1,8 +1,9 @@
 use eframe::egui;
 use egui_kittest::{Harness, kittest::Queryable as _};
 use std::{
+    ops::{Deref, DerefMut},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -11,14 +12,38 @@ use studio_core::{Error, Store};
 use studio_import::{Limits, Worker};
 use studio_reference::repository;
 
-type Window = Harness<'static, StudioApp>;
+/// Windows' own software renderer crashes when several windows draw at once, so the tests take
+/// turns.
+static TURN: Mutex<()> = Mutex::new(());
+
+struct Window {
+    harness: Harness<'static, StudioApp>,
+    // Last, so the window is gone before the next one opens.
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl Deref for Window {
+    type Target = Harness<'static, StudioApp>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.harness
+    }
+}
+
+impl DerefMut for Window {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.harness
+    }
+}
+
 /// The file the user will pick next.
 type Picked = Arc<Mutex<Option<PathBuf>>>;
 
 fn open(folder: &Path) -> (Window, Picked) {
     let picked = Picked::default();
     let (choice, folder) = (picked.clone(), folder.to_owned());
-    let window = Harness::builder()
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let harness = Harness::builder()
         .with_size([1280.0, 800.0])
         .wgpu()
         .build_eframe(move |context| {
@@ -33,6 +58,10 @@ fn open(folder: &Path) -> (Window, Picked) {
             let choose = Box::new(move || choice.lock().unwrap().take());
             StudioApp::new(context, engine, choose)
         });
+    let window = Window {
+        harness,
+        _turn: turn,
+    };
     (window, picked)
 }
 

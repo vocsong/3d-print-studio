@@ -8,7 +8,7 @@ use std::{
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
-        mpsc::{Receiver, Sender, channel},
+        mpsc::{Receiver, Sender, TryRecvError, channel},
     },
     thread::{self, JoinHandle},
 };
@@ -43,6 +43,25 @@ struct Shared {
 
 /// Meshes by the number of the file that holds them.
 pub type Meshes = HashMap<i64, Arc<Mesh>>;
+
+/// Meshes that are being read. Dropping this stops the reading.
+pub struct Loading {
+    answer: Receiver<Result<Meshes, String>>,
+    _wanted: Arc<()>,
+}
+
+impl Loading {
+    /// `None` until everything has been read.
+    pub fn answer(&self) -> Option<Result<Meshes, String>> {
+        match self.answer.try_recv() {
+            Ok(answer) => Some(answer),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => {
+                Some(Err("Reading the shapes stopped unexpectedly.".to_owned()))
+            }
+        }
+    }
+}
 
 impl Shared {
     fn changed(&self) {
@@ -164,8 +183,10 @@ impl Engine {
     }
 
     /// Reads these mesh files in the background. The answer comes once, all together.
-    pub fn load_meshes(&self, files: BTreeSet<i64>) -> Receiver<Result<Meshes, String>> {
+    pub fn load_meshes(&self, files: BTreeSet<i64>) -> Loading {
         let (send, answer) = channel();
+        let wanted = Arc::new(());
+        let still_wanted = Arc::downgrade(&wanted);
         let (store, shared) = (self.store.clone(), self.shared.clone());
         let load = thread::spawn(move || {
             let read = |file: i64| -> Result<_, String> {
@@ -175,8 +196,10 @@ impl Engine {
                 let mesh = Mesh::from_stl(&bytes, Unit::Millimetre);
                 Ok((file, Arc::new(mesh.map_err(|error| error.to_string())?)))
             };
-            let open = |_: &i64| !shared.closing.load(Ordering::Acquire);
-            let meshes = files.into_iter().take_while(open).map(read).collect();
+            let go_on = |_: &i64| {
+                still_wanted.strong_count() > 0 && !shared.closing.load(Ordering::Acquire)
+            };
+            let meshes = files.into_iter().take_while(go_on).map(read).collect();
             // Nobody is waiting if the user has moved on.
             let _ = send.send(meshes);
             (shared.wake)();
@@ -184,7 +207,10 @@ impl Engine {
         let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
         threads.retain(|thread| !thread.is_finished());
         threads.push(load);
-        answer
+        Loading {
+            answer,
+            _wanted: wanted,
+        }
     }
 
     /// Problems since the last call that aren't recorded with a job.
@@ -205,5 +231,58 @@ impl Drop for Engine {
         for thread in threads.unwrap_or_else(PoisonError::into_inner).drain(..) {
             let _ = thread.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+    use studio_reference::repository;
+
+    #[test]
+    fn reading_stops_when_nobody_wants_the_shapes_any_more() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let cube = repository().join("rust/reference/inputs/cube-binary.stl");
+        let staged = store.stage(&mut File::open(cube).unwrap(), "cube.stl", "mesh");
+        let staged = staged.unwrap();
+        let add = |_| store.save(|changes| changes.add_asset(&staged)).unwrap().0;
+        let files: BTreeSet<i64> = (0..400).map(add).collect();
+        let engine = Engine::start(store, Worker::this_program().unwrap(), Arc::new(|| {}));
+        let engine = engine.unwrap();
+        let wait = |loading: &Loading| {
+            loop {
+                if let Some(answer) = loading.answer() {
+                    break answer;
+                }
+                thread::yield_now();
+            }
+        };
+
+        let started = Instant::now();
+        let meshes = wait(&engine.load_meshes(files.clone())).unwrap();
+        let whole = started.elapsed();
+        assert_eq!(meshes.len(), 400);
+        assert_eq!(meshes[files.first().unwrap()].triangles().len(), 12);
+
+        let started = Instant::now();
+        drop(engine.load_meshes(files));
+        // Only the two threads that run all the time are left.
+        while {
+            let threads = engine.threads.lock().unwrap();
+            threads
+                .iter()
+                .filter(|thread| !thread.is_finished())
+                .count()
+                > 2
+        } {
+            thread::yield_now();
+        }
+        let stopped = started.elapsed();
+        assert!(stopped < whole / 2, "{stopped:?} of {whole:?}");
+
+        let error = wait(&engine.load_meshes(BTreeSet::from([9999]))).unwrap_err();
+        assert!(error.contains("wasn't found"), "{error}");
     }
 }

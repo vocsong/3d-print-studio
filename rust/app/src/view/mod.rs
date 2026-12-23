@@ -72,6 +72,8 @@ pub struct View {
     painter: Painter,
     items: Vec<Item>,
     camera: Camera,
+    /// Look at everything the next time it's drawn, when the size is known.
+    fitting: bool,
 }
 
 impl View {
@@ -80,6 +82,7 @@ impl View {
             painter: Painter::new(state),
             items: Vec::new(),
             camera: Camera::bed(),
+            fitting: true,
         }
     }
 
@@ -87,16 +90,17 @@ impl View {
     pub fn show_items(&mut self, items: Vec<Item>) {
         self.painter.show(&items);
         self.items = items;
-        self.fit();
+        self.fitting = true;
     }
 
-    fn fit(&mut self) {
+    fn fit(&mut self, aspect: f64) {
+        self.fitting = false;
         let boxes = self.items.iter().map(|item| item.bounds);
         let all = boxes.reduce(|a, b| Bounds {
             min: std::array::from_fn(|axis| a.min[axis].min(b.min[axis])),
             max: std::array::from_fn(|axis| a.max[axis].max(b.max[axis])),
         });
-        self.camera = all.map_or_else(Camera::bed, |bounds| Camera::around(&bounds));
+        self.camera = all.map_or_else(Camera::bed, |bounds| Camera::around(&bounds, aspect));
     }
 
     /// The buttons that go above the view.
@@ -106,7 +110,7 @@ impl View {
             .on_hover_text("Show everything on this plate")
             .clicked()
         {
-            self.fit();
+            self.fitting = true;
         }
         if ui.button("From above").clicked() {
             self.camera = self.camera.looking_down();
@@ -119,6 +123,9 @@ impl View {
     /// Draws the view and handles the pointer. Returns what was clicked: a surface, or nothing.
     pub fn show(&mut self, ui: &mut Ui, size: Vec2, selected: Option<u32>) -> Option<Option<Hit>> {
         let size = size.max(Vec2::splat(40.0)).round();
+        if self.fitting {
+            self.fit(f64::from(size.x / size.y));
+        }
         let picture = self
             .painter
             .draw(self.camera, pixels(size, ui.pixels_per_point()), selected);
@@ -171,6 +178,10 @@ mod tests {
     use super::*;
     use eframe::egui_wgpu::{WgpuSetup, WgpuSetupCreateNew, wgpu};
     use egui_kittest::Harness;
+    use std::{
+        ops::{Deref, DerefMut},
+        sync::{Mutex, MutexGuard, PoisonError},
+    };
     use studio_mesh::Unit;
     use studio_reference::repository;
 
@@ -208,12 +219,37 @@ mod tests {
         }
     }
 
+    /// Windows' own software renderer crashes when several windows draw at once, so the tests take
+    /// turns.
+    static TURN: Mutex<()> = Mutex::new(());
+
+    struct Window {
+        harness: Harness<'static, App>,
+        // Last, so the window is gone before the next one opens.
+        _turn: MutexGuard<'static, ()>,
+    }
+
+    impl Deref for Window {
+        type Target = Harness<'static, App>;
+
+        fn deref(&self) -> &Self::Target {
+            &self.harness
+        }
+    }
+
+    impl DerefMut for Window {
+        fn deref_mut(&mut self) -> &mut Self::Target {
+            &mut self.harness
+        }
+    }
+
     /// A turned red cube, and a stretched and mirrored green ball partly behind it.
-    fn window() -> Harness<'static, App> {
+    fn window() -> Window {
         window_with(egui_kittest::wgpu::default_wgpu_setup())
     }
 
-    fn window_with(graphics: WgpuSetup) -> Harness<'static, App> {
+    fn window_with(graphics: WgpuSetup) -> Window {
+        let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         let items = vec![
             item(
                 7,
@@ -236,20 +272,25 @@ mod tests {
                 GREEN,
             ),
         ];
-        Harness::builder()
+        let harness = Harness::builder()
             .with_size([620.0, 420.0])
             .wgpu_setup(graphics)
             .build_eframe(|context| {
                 let state = context.wgpu_render_state.clone().unwrap();
                 let mut view = View::new(state.clone());
                 view.show_items(items);
+                view.fit(f64::from(SIZE.x / SIZE.y));
                 App {
                     view,
                     selected: None,
                     clicked: None,
                     state,
                 }
-            })
+            });
+        Window {
+            harness,
+            _turn: turn,
+        }
     }
 
     /// Reads the picture back from the graphics card.
@@ -328,6 +369,28 @@ mod tests {
         }
     }
 
+    /// Parts right in front of the eye aren't drawn, so a click must go through them.
+    #[test]
+    fn a_click_finds_nothing_that_is_too_close_to_be_drawn() {
+        let window = window();
+        let view = &window.state().view;
+        let aspect = f64::from(SIZE.x / SIZE.y);
+        let ray = view.camera.ray(DVec2::splat(0.5), aspect);
+        let wall = |id: u32, away: f64| {
+            let [x, y, z] = (view.camera.eye() + ray.direction * away).to_array();
+            let size = 0.2 * away;
+            let rows = [
+                [size, 0.0, 0.0, x - size / 2.0],
+                [0.0, size, 0.0, y - size / 2.0],
+                [0.0, 0.0, size, z - size / 2.0],
+            ];
+            item(id, "cube-binary.stl", rows, RED)
+        };
+        let front = (ray.from - view.camera.eye()).length();
+        let items = [wall(1, front * 0.4), wall(2, front * 5.0)];
+        assert_eq!(pick::pick(&items, ray).unwrap().object, 2);
+    }
+
     #[test]
     fn a_selected_object_stands_out_and_nothing_else_changes() {
         let mut window = window();
@@ -352,7 +415,7 @@ mod tests {
     fn the_pointer_selects_turns_slides_and_zooms() {
         let mut window = window();
         window.run_steps(2);
-        let find = |window: &Harness<'static, App>, object: Option<u32>| {
+        let find = |window: &Window, object: Option<u32>| {
             let mut spots =
                 (10..60).flat_map(|x| (4..40).map(move |y| Vec2::new(x as f32, y as f32) * 10.0));
             let hit = |spot: &Vec2| {
@@ -376,7 +439,7 @@ mod tests {
         }
 
         let start = window.state().view.camera;
-        let drag = |window: &mut Harness<'static, App>, modifiers| {
+        let drag = |window: &mut Window, modifiers| {
             let from = corner + Vec2::new(300.0, 200.0);
             window.event(eframe::egui::Event::PointerMoved(from));
             window.run_steps(1);
@@ -474,6 +537,7 @@ mod tests {
         println!("graphics: {}", app.state.adapter.get_info().name);
         let started = std::time::Instant::now();
         app.view.show_items(vec![ring()]);
+        app.view.fit(4.0 / 3.0);
         println!("prepared in {:.0?}", started.elapsed());
         let mut camera = app.view.camera;
         let mut times: Vec<f64> = (0..240)

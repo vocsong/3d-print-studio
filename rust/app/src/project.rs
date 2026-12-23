@@ -2,7 +2,7 @@
 
 use crate::{
     Go,
-    engine::{Engine, Meshes},
+    engine::{Engine, Loading, Meshes},
     text::count,
     theme::{self, chip},
     view::{Colours, Item, View},
@@ -11,7 +11,6 @@ use eframe::{
     egui::{Align, Grid, Layout, RichText, ScrollArea, TextStyle, Ui, vec2},
     egui_wgpu::RenderState,
 };
-use std::sync::mpsc::{Receiver, TryRecvError};
 use studio_core::{Error, Project, ProjectId};
 use studio_mesh::{Report, Status};
 use studio_scene::{Import, Object, Plate, Scene};
@@ -37,7 +36,7 @@ struct Loaded {
 }
 
 enum Shapes {
-    Waiting(Receiver<Result<Meshes, String>>),
+    Waiting(Loading),
     /// The view doesn't show them yet.
     Ready(Meshes),
     Shown(Meshes),
@@ -98,13 +97,16 @@ impl ProjectPage {
 
     /// Hands the meshes to the view once they're read.
     fn receive(&mut self) {
-        if let Shapes::Waiting(answer) = &self.shapes {
-            self.shapes = match answer.try_recv() {
-                Ok(Ok(meshes)) => Shapes::Ready(meshes),
-                Ok(Err(problem)) => Shapes::Failed(problem),
-                Err(TryRecvError::Empty) => return,
-                Err(TryRecvError::Disconnected) => {
-                    Shapes::Failed("Reading the shapes stopped unexpectedly.".to_owned())
+        if let Shapes::Waiting(loading) = &self.shapes {
+            self.shapes = match loading.answer() {
+                None => return,
+                Some(Ok(meshes)) => Shapes::Ready(meshes),
+                Some(Err(problem)) => {
+                    // Better nothing than shapes that are no longer in the project.
+                    if let Some(view) = &mut self.view {
+                        view.show_items(Vec::new());
+                    }
+                    Shapes::Failed(problem)
                 }
             };
         }
@@ -234,7 +236,9 @@ fn show_view(
     let hint = ui.text_style_height(&TextStyle::Small) + 10.0;
     let size = vec2(ui.available_width(), ui.available_height() - hint);
     if let Some(hit) = view.show(ui, size, *selected) {
-        *selected = hit.map(|hit| hit.object);
+        // While new shapes are being read, the view still shows the old ones.
+        let there = |id: &u32| plate.objects.contains(id);
+        *selected = hit.map(|hit| hit.object).filter(there);
     }
     ui.small(
         RichText::new("Drag to turn. Drag with the right button or Shift to slide. Scroll to zoom. The grid is 256 × 256 mm.")

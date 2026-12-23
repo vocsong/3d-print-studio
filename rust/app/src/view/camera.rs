@@ -22,7 +22,7 @@ pub struct Camera {
     tilt: f64,
 }
 
-/// A line through the scene from the camera.
+/// A line into the scene, starting where the picture starts.
 #[derive(Debug, Clone, Copy)]
 pub struct Ray {
     pub from: DVec3,
@@ -40,11 +40,14 @@ impl Camera {
         }
     }
 
-    /// Everything within these bounds, from the usual direction.
-    pub fn around(bounds: &Bounds) -> Self {
+    /// Everything within these bounds, from the usual direction. `aspect` is the view's width
+    /// divided by its height.
+    pub fn around(bounds: &Bounds, aspect: f64) -> Self {
         let size = DVec3::from(bounds.size()).length();
+        let up = FIELD_OF_VIEW / 2.0;
+        let across = (up.tan() * aspect).atan();
         // From here a ball around the box just fits, with a little room to spare.
-        let away = 0.52 / (FIELD_OF_VIEW / 2.0).sin();
+        let away = 0.52 / up.min(across).sin();
         Self {
             target: (DVec3::from(bounds.min) + DVec3::from(bounds.max)) / 2.0,
             distance: (size.max(12.0) * away).min(FURTHEST),
@@ -111,12 +114,16 @@ impl Camera {
 
     /// The line under a point on the screen. `at` runs from 0 to 1, from the top left.
     pub fn ray(&self, at: DVec2, aspect: f64) -> Ray {
-        let there = self.matrix(aspect).inverse()
-            * DVec4::new(2.0 * at.x - 1.0, 1.0 - 2.0 * at.y, 0.5, 1.0);
-        let from = self.eye();
+        let back = self.matrix(aspect).inverse();
+        let place = |depth: f64| {
+            let point = back * DVec4::new(2.0 * at.x - 1.0, 1.0 - 2.0 * at.y, depth, 1.0);
+            point.truncate() / point.w
+        };
+        // Starts at the front of what's drawn. Anything closer to the eye can't be seen.
+        let from = place(1.0);
         Ray {
             from,
-            direction: (there.truncate() / there.w - from).normalize(),
+            direction: (place(0.5) - from).normalize(),
         }
     }
 }
@@ -137,8 +144,8 @@ mod tests {
         };
         for camera in [
             Camera::bed(),
-            Camera::around(&bounds),
-            Camera::around(&bounds).looking_down(),
+            Camera::around(&bounds, 1.5),
+            Camera::around(&bounds, 1.5).looking_down(),
         ] {
             let middle = on_screen(&camera, camera.target);
             assert!(middle.truncate().length() < 1e-9 && (0.0..1.0).contains(&middle.z));
@@ -150,9 +157,22 @@ mod tests {
                 assert!((ray.from + ray.direction * along - point).length() < 1e-6);
             }
         }
-        // All of it fits.
-        let camera = Camera::around(&bounds);
-        for corner in 0..8 {
+    }
+
+    #[test]
+    fn everything_fits_however_wide_the_view_is() {
+        let bounds = Bounds {
+            min: [0.0; 3],
+            max: [200.0, 20.0, 20.0],
+        };
+        for (aspect, looking_down, corner) in [0.2, 0.65, 1.0, 1.5, 4.0]
+            .into_iter()
+            .flat_map(|aspect| (0..16).map(move |n| (aspect, n >= 8, n % 8)))
+        {
+            let mut camera = Camera::around(&bounds, aspect);
+            if looking_down {
+                camera = camera.looking_down();
+            }
             let point = DVec3::from_array(std::array::from_fn(|axis| {
                 if corner >> axis & 1 == 0 {
                     bounds.min[axis]
@@ -160,7 +180,11 @@ mod tests {
                     bounds.max[axis]
                 }
             }));
-            assert!(on_screen(&camera, point).truncate().abs().max_element() < 1.0);
+            let seen = camera.matrix(aspect).project_point3(point);
+            assert!(
+                seen.truncate().abs().max_element() < 1.0,
+                "{aspect}: {seen}"
+            );
         }
     }
 
