@@ -1,9 +1,19 @@
-//! Triangle meshes, in millimetres.
+//! Triangle meshes, in millimetres, and the files they come in.
 
+mod gltf;
+mod json;
+mod model;
 mod report;
 mod stl;
+mod transform;
 
+pub use gltf::MAX_GLTF_BYTES;
+pub use model::{
+    Colour, Finding, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS, MAX_PAINTED, Model, Object, Sampler,
+    Status, Texture,
+};
 pub use report::{Bounds, Report};
+pub use transform::Transform;
 
 use std::fmt;
 
@@ -22,17 +32,23 @@ pub enum MeshError {
     Flat,
     /// The file isn't an STL, or part of it is missing or malformed.
     BadStl,
+    /// An object is squashed flat, or stretched or moved too far.
+    BadTransform,
+    /// The glTF file can't be used. Completes the sentence "This glTF file can't be used: …".
+    Gltf(&'static str),
 }
 
 impl fmt::Display for MeshError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Gltf(reason) => return write!(f, "This glTF file can't be used: {reason}."),
             Self::NoTriangles => "The model has no triangles.",
             Self::TooManyTriangles => "The model has more than 250,000 triangles.",
             Self::BadCoordinate => "The model has a coordinate that isn't usable.",
             Self::MissingVertex => "The model refers to a corner that doesn't exist.",
             Self::Flat => "The model is completely flat.",
             Self::BadStl => "This isn't a complete STL file.",
+            Self::BadTransform => "An object is squashed flat, or placed too far away.",
         })
     }
 }

@@ -119,12 +119,12 @@ Each Rust area gets its own feature-map row, with formatting, `clippy` and tests
 
 Ready first: S1. Then S2, S3 and S4 in any order.
 
-S5 lands as three PRs to keep each one reviewable: STL and mesh facts, then 3MF and glTF, then repair and booleans.
+S5 lands as four PRs to keep each one reviewable: STL and mesh facts, then glTF, then 3MF, then repair and booleans.
 
-- [ ] S1 Workspace and CI
-- [ ] S2 CAD crate
-- [ ] S3 Storage and jobs
-- [ ] S4 Reference files
+- [x] S1 Workspace and CI
+- [x] S2 CAD crate
+- [x] S3 Storage and jobs
+- [x] S4 Reference files
 - [ ] S5 Mesh crate
 - [ ] S6 App shell and library
 - [ ] S7 3D workspace and edits
