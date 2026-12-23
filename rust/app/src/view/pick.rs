@@ -23,6 +23,8 @@ pub struct Dab {
     pub hit: Hit,
     /// What was at the pixel before, if that was the same object, and how wide a pixel is there.
     pub before: Option<(Hit, f64)>,
+    /// Which way the user is looking there.
+    pub looking: [f64; 3],
 }
 
 impl Dab {
@@ -36,6 +38,7 @@ impl Dab {
         Self {
             hit,
             before: before.map(|before| (before, aside(&before))),
+            looking: ray.direction.to_array(),
         }
     }
 }

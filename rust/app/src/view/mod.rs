@@ -420,7 +420,10 @@ impl View {
             .collect();
         let hits = pick::pick_row(self.targets.as_ref().unwrap_or(&self.items), &rays);
         let mut dabs = Vec::new();
-        for (hit, ray) in hits.into_iter().zip(rays) {
+        for ((hit, ray), at) in hits.into_iter().zip(rays).zip(places) {
+            // Beside the view there may be more of the part, but nobody can see that.
+            let in_view = at.cmpge(DVec2::ZERO).all() && at.cmple(DVec2::ONE).all();
+            let hit = hit.filter(|_| in_view);
             dabs.extend(hit.map(|hit| Dab::new(hit, before, ray)));
             before = hit;
         }
@@ -720,6 +723,19 @@ mod tests {
         assert!(hits > 500 && nothing > 100, "{hits} {nothing}");
         // Onto the other object, or back after a gap.
         assert!((1..40).contains(&jumps), "{jumps}");
+
+        // Close up, the cube goes on beside the view. A stroke doesn't.
+        view.camera = Camera::around(&view.items[0].bounds, 1.5);
+        view.camera.zoom(5.0);
+        let across = |from: f64, to: f64| -> Vec<DVec2> {
+            let step = |step: i32| from + (to - from) * f64::from(step) / 100.0;
+            (0..=100).map(|n| DVec2::new(step(n), 0.5)).collect()
+        };
+        let (inside, _) = view.stroke(&across(0.5, 1.0), SIZE, None);
+        assert_eq!(inside.len(), 101);
+        let (outside, end) = view.stroke(&across(1.01, 1.2), SIZE, None);
+        assert!(outside.is_empty() && end.is_none());
+        assert!(view.hit(DVec2::new(1.1, 0.5), SIZE).is_some());
     }
 
     #[test]
