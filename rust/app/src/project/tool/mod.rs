@@ -79,8 +79,21 @@ pub trait Form {
     /// The brush was lifted.
     fn lift(&mut self) {}
 
-    /// The brush is above this, or nothing.
-    fn hover(&mut self, _: Option<Hit>) {}
+    /// The brush is above this, or nothing. Returns true if that changes anything.
+    fn hover(&mut self, _: Option<Hit>) -> bool {
+        false
+    }
+
+    /// Escape was pressed. Returns true if that was about something in the form, so the tool
+    /// stays open.
+    fn escape(&mut self) -> bool {
+        false
+    }
+
+    /// What would be gone if the tool closed now, if that's more than a few clicks of work.
+    fn losing(&self) -> Option<String> {
+        None
+    }
 
     /// Which paint the view should show.
     fn layer(&self) -> Layer {
@@ -116,6 +129,8 @@ pub struct Tool {
     saving: Option<Working<Saved>>,
     /// Whether the keyboard was busy the last time this was drawn.
     typing: bool,
+    /// The user wants to close it, but was told first what that would lose.
+    leaving: bool,
 }
 
 impl Tool {
@@ -132,6 +147,7 @@ impl Tool {
             apply: false,
             saving: None,
             typing: false,
+            leaving: false,
         }
     }
 
@@ -171,14 +187,24 @@ impl Tool {
     }
 
     /// What the pointer does while the tool paints.
-    pub fn point(&mut self, pointed: Pointed, context: &Context<'_>) {
+    /// Returns true if something changed, so it has to be drawn again.
+    pub fn point(&mut self, pointed: Pointed, context: &Context<'_>) -> bool {
         match pointed {
+            Pointed::Over(hit) => return self.form.hover(hit),
             Pointed::Clicked { hit: Some(hit), .. } => self.click(&hit, context),
             Pointed::Painting(dabs) if self.saving.is_none() => self.form.brush(&dabs, context),
             Pointed::Painted => self.form.lift(),
-            Pointed::Over(hit) => self.form.hover(hit),
             _ => {}
         }
+        true
+    }
+
+    /// Whether it can close without losing work. If not, it asks the user about that.
+    pub fn may_leave(&mut self) -> bool {
+        // What's being saved is safe, whatever happens to the tool.
+        let safe = self.saving.is_some() || self.form.losing().is_none();
+        self.leaving = !safe;
+        safe
     }
 
     /// Picks up what got ready in the background. Gives back what was saved, once it is.
@@ -213,7 +239,9 @@ impl Tool {
         theme::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
             // However long the form gets, the buttons stay in sight.
-            let buttons = 3.0 * ui.spacing().interact_size.y + 2.0 * ui.spacing().item_spacing.y;
+            let rows = if self.leaving { 6.0 } else { 3.0 };
+            let space = ui.spacing();
+            let buttons = rows * space.interact_size.y + (rows - 1.0) * space.item_spacing.y;
             ScrollArea::vertical()
                 .max_height(ui.available_height() - buttons)
                 .auto_shrink([false, true])
@@ -237,6 +265,7 @@ impl Tool {
             // go of the keyboard by now.
             let pressed = |key| !self.typing && ui.input(|input| input.key_pressed(key));
             let (enter, escape) = (pressed(Key::Enter), pressed(Key::Escape));
+            let escape = escape && !self.form.escape();
             ui.horizontal(|ui| {
                 let same = |preview: &Arc<Preview>| preview.changed().is_empty();
                 let ready = self.saving.is_none()
@@ -248,11 +277,31 @@ impl Tool {
                     self.apply = true;
                     ui.ctx().request_repaint();
                 }
-                closed = ui.button("Cancel").clicked() || escape;
+                if ui.button("Cancel").clicked() || escape {
+                    closed = self.may_leave();
+                }
             });
+            closed |= self.show_question(ui);
         });
         self.typing = ui.ctx().egui_wants_keyboard_input();
         closed
+    }
+
+    /// Asks whether work may be lost, if the user wants to leave. Returns true if it may.
+    fn show_question(&mut self, ui: &mut Ui) -> bool {
+        let losing = self.form.losing().filter(|_| self.leaving);
+        let Some(losing) = losing else {
+            self.leaving = false;
+            return false;
+        };
+        ui.colored_label(theme::WARNING, losing);
+        ui.horizontal(|ui| {
+            if ui.button("Keep working").clicked() {
+                self.leaving = false;
+            }
+            ui.button("Throw it away").clicked()
+        })
+        .inner
     }
 
     /// Tries out what the form says now, or saves it if that was asked.

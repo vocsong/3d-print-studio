@@ -101,7 +101,7 @@ enum Files {
 
 enum Dialog {
     Versions,
-    Filaments(Vec<filaments::Row>),
+    Filaments(filaments::Rows),
     RenamePlate { name: String },
 }
 
@@ -136,6 +136,11 @@ impl ProjectPage {
             form: Form::default(),
             dialog: None,
         }
+    }
+
+    /// Whether this page can close without losing work. If not, it asks the user about that.
+    pub fn may_leave(&mut self) -> bool {
+        self.tool.as_mut().is_none_or(Tool::may_leave)
     }
 
     pub(crate) fn show(
@@ -680,8 +685,9 @@ impl ProjectPage {
         let hint = format!("{hint} Hold Shift to slide. Scroll to zoom.");
         ui.small(RichText::new(hint).weak());
         if let Some(open) = &mut tool {
-            if let Some(pointed) = pointed {
-                open.point(pointed, &self.context(engine, loaded));
+            if let Some(pointed) = pointed
+                && open.point(pointed, &self.context(engine, loaded))
+            {
                 ui.ctx().request_repaint();
             }
             self.tool = tool;
@@ -730,7 +736,9 @@ impl ProjectPage {
                 close = ui.button("Close").clicked() || act.is_some();
             }
             Dialog::Filaments(rows) => {
-                let (edit, done) = filaments::show_dialog(ui, rows);
+                // It doesn't change any shapes, so it doesn't need them.
+                let try_it = |edit: &Edit| studio_edit::apply(&loaded.scene, edit, &|_| None);
+                let (edit, done) = filaments::show_dialog(ui, rows, &try_it);
                 (act, close) = (edit.map(Act::Do), done);
             }
             Dialog::RenamePlate { name } => {
