@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 
 /// The smallest and largest side of anything made here, in millimetres.
 pub const DIMENSIONS: std::ops::RangeInclusive<f64> = 0.02..=10_000.0;
-/// Each pattern can have up to 16 holes.
-pub const MAX_HOLE_PATTERNS: usize = 15;
+/// Rounded or bevelled edges, and rows of holes.
+const MAX_FEATURES: usize = 16;
+/// In one row.
 const MAX_HOLES: u32 = 16;
 const SMALLEST: f64 = 0.02;
 const FURTHEST: f64 = 1_000_000.0;
@@ -390,6 +391,15 @@ impl Recipe {
         }
     }
 
+    fn features(&self) -> usize {
+        self.holes.len() + usize::from(self.edges.is_some())
+    }
+
+    /// Whether another row of holes can be added.
+    pub fn takes_more_holes(&self) -> bool {
+        self.features() < MAX_FEATURES && !matches!(self.base, Base::FitTest { .. })
+    }
+
     /// Whether the dimensions make sense together. Doesn't build anything.
     pub fn check(&self) -> Result<(), &'static str> {
         self.base.check()?;
@@ -403,8 +413,8 @@ impl Recipe {
             )?;
         }
         need(
-            self.holes.len() <= MAX_HOLE_PATTERNS,
-            "A part can have up to 15 rows of holes.",
+            self.features() <= MAX_FEATURES,
+            "A part can have up to 16 rows of holes, or 15 with rounded or bevelled edges.",
         )?;
         let fit_test = matches!(self.base, Base::FitTest { .. });
         need(

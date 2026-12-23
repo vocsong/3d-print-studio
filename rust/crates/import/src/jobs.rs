@@ -11,9 +11,9 @@ use std::{
     io::Read,
 };
 use studio_core::{AssetId, Changes, Error, Job, JobId, ProjectId, RunningJob, StagedAsset, Store};
-use studio_mesh::Unit;
-use studio_scene::Scene;
-use studio_worker::{Worker, library_kind};
+use studio_mesh::{Mesh, Unit};
+use studio_scene::{FileKind, Scene};
+use studio_worker::{Worker, library_kind, nonsense};
 
 /// The kind of job this is.
 pub const IMPORT: &str = "import";
@@ -118,16 +118,29 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
         import.file = None;
     }
     let mut files = BTreeMap::new();
-    let scene = scene.map_files(|name| {
+    let mut meshes = BTreeMap::new();
+    let scene = scene.map_files(|kind, name| {
         job.check()?;
+        if library_kind(&name) != Some(kind.name()) {
+            return Err(nonsense());
+        }
         if let Entry::Vacant(entry) = files.entry(name.clone()) {
-            // Opening it fails if it's some other kind.
-            let mut file = made.open(&name)?;
-            let kind = library_kind(&name).unwrap_or_default();
-            entry.insert(store.stage(&mut file, &name, kind)?);
+            let bytes = made.read(&name)?;
+            if kind == FileKind::Mesh {
+                let mesh = Mesh::from_stl(&bytes, Unit::Millimetre);
+                meshes.insert(name.clone(), mesh.map_err(|_| nonsense())?);
+            }
+            entry.insert(store.stage(&mut &bytes[..], &name, kind.name())?);
         }
         Ok::<_, Error>(name)
     })?;
+    // What it says about a shape has to be true too.
+    for object in &scene.objects {
+        job.check()?;
+        if !object.describes(&meshes[&object.mesh]) {
+            return Err(nonsense());
+        }
+    }
     Ok(Imported {
         original: original.id,
         title: title(&original.filename),
@@ -146,7 +159,7 @@ pub fn save_import(changes: &Changes<'_>, imported: Imported) -> Result<Value, E
     }
     let mut scene = imported
         .scene
-        .map_files(|name| ids.get(&name).copied().ok_or(Error::NotFound("file")))?;
+        .map_files(|_, name| ids.get(&name).copied().ok_or(Error::NotFound("file")))?;
     for import in &mut scene.imports {
         import.file = Some(imported.original.0);
     }

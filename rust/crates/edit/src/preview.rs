@@ -8,8 +8,11 @@ use std::{
 };
 use studio_core::{AssetId, Error, ProjectId, Store};
 use studio_mesh::{Mesh, Unit};
-use studio_scene::Scene;
-use studio_worker::{Worker, library_kind};
+use studio_scene::{FileKind, Scene};
+use studio_worker::{Worker, library_kind, nonsense};
+
+/// How many bytes say where a picture sits on one triangle.
+const PLACE_BYTES: usize = 24;
 
 /// What an edit would make. It's only in memory until it's saved, so trying things out leaves
 /// nothing behind.
@@ -62,23 +65,24 @@ impl Preview {
 
         let EditRequest { scene: old, edit } = request;
         let mut known = HashSet::new();
-        old.map_files(|file| {
-            known.insert(file);
+        old.map_files(|kind, file| {
+            known.insert((kind, file));
             Ok::<_, Error>(file)
         })?;
         let (mut files, mut meshes) = (BTreeMap::new(), HashMap::new());
-        let scene = scene.map_files(|file| {
+        let scene = scene.map_files(|kind, file| {
             check()?;
             match &file {
                 // The helper has no business with the rest of the library.
-                File::Saved(number) if !known.contains(number) => {
-                    return Err(Error::NotFound("file"));
-                }
+                File::Saved(number) if !known.contains(&(kind, *number)) => return Err(nonsense()),
                 File::Saved(_) => {}
+                File::New(name) if library_kind(name) != Some(kind.name()) => {
+                    return Err(nonsense());
+                }
                 File::New(name) => {
                     if let Entry::Vacant(entry) = files.entry(name.clone()) {
                         let bytes = made.read(name)?;
-                        if library_kind(name) == Some("mesh") {
+                        if kind == FileKind::Mesh {
                             let mesh = Mesh::from_stl(&bytes, Unit::Millimetre).map_err(failed)?;
                             meshes.insert(name.clone(), Arc::new(mesh));
                         }
@@ -88,6 +92,21 @@ impl Preview {
             }
             Ok(file)
         })?;
+        for object in &scene.objects {
+            check()?;
+            let mesh = match &object.mesh {
+                File::New(name) => &meshes[name],
+                File::Saved(_) => continue,
+            };
+            let places = object.texture.as_ref().map(|texture| &texture.corners);
+            let fits = match places {
+                Some(File::New(name)) => files[name].len() == mesh.triangles().len() * PLACE_BYTES,
+                _ => true,
+            };
+            if !fits || !object.describes(mesh) {
+                return Err(nonsense());
+            }
+        }
         Ok(Self {
             scene,
             notes,
@@ -117,7 +136,7 @@ impl Preview {
             for (name, staged) in &staged {
                 numbers.insert(name.as_str(), changes.add_asset(staged)?.0);
             }
-            let scene = self.scene.clone().map_files(|file| match file {
+            let scene = self.scene.clone().map_files(|_, file| match file {
                 File::Saved(number) => Ok(number),
                 File::New(name) => {
                     let number = numbers.get(name.as_str()).copied();

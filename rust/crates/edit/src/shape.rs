@@ -6,7 +6,7 @@ use crate::{
     letters::{Rows, blocks},
     need, number_within, usable_place,
 };
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 use studio_manifold::Solid;
 use studio_mesh::{Combine, Keep, MAX_OBJECTS, Mesh, Repair, Role, Transform, clean_name};
 use studio_scene::{Holes, LostPaint, Object, Recipe};
@@ -182,7 +182,7 @@ impl<F: Clone> Editor<'_, F> {
             match kept {
                 None => self.replace(position, mesh.into(), transform)?,
                 Some(kept) => {
-                    self.keep_paint(position, &kept)?;
+                    self.keep_paint(position, &kept, &mesh)?;
                     self.store(position, mesh.into(), transform)?;
                 }
             }
@@ -190,8 +190,9 @@ impl<F: Clone> Editor<'_, F> {
         Ok(())
     }
 
-    /// Moves the paint and picture along to the triangles that are left.
-    fn keep_paint(&mut self, position: usize, kept: &Kept) -> Result<()> {
+    /// Moves the paint and picture along to the triangles that are left. The ones in `mesh` after
+    /// those are new. They have no paint, and carry the picture on from the edge they start at.
+    fn keep_paint(&mut self, position: usize, kept: &Kept, mesh: &Mesh) -> Result<()> {
         let object = &mut self.scene.objects[position];
         let new = |old: &dyn Fn(u32) -> bool| -> Vec<(u32, u32, bool)> {
             let kept = kept.iter().enumerate();
@@ -217,7 +218,8 @@ impl<F: Clone> Editor<'_, F> {
         if let Some(texture) = object.texture.clone() {
             const CORNER: usize = 8;
             let old = self.workshop.bytes(&texture.corners)?;
-            let mut corners = Vec::with_capacity(kept.len() * 3 * CORNER);
+            let triangles = mesh.triangles();
+            let mut corners = Vec::with_capacity(triangles.len() * 3 * CORNER);
             for (from, turned) in kept {
                 let start = *from as usize * 3 * CORNER;
                 let triangle = old.get(start..start + 3 * CORNER);
@@ -227,6 +229,17 @@ impl<F: Clone> Editor<'_, F> {
                     places.reverse();
                 }
                 corners.extend(places.concat());
+            }
+            if triangles.len() > kept.len() {
+                let mut known: HashMap<u32, Vec<u8>> = HashMap::new();
+                let places = corners.chunks(CORNER);
+                for (corner, place) in triangles.iter().flatten().zip(places) {
+                    known.entry(*corner).or_insert_with(|| place.to_owned());
+                }
+                for corner in triangles[kept.len()..].iter().flatten() {
+                    let place = known.get(corner).map_or(&[0; CORNER][..], Vec::as_slice);
+                    corners.extend(place);
+                }
             }
             let corners = self.workshop.add_bytes(corners)?;
             if let Some(texture) = &mut self.scene.objects[position].texture {
@@ -335,8 +348,9 @@ impl<F: Clone> Editor<'_, F> {
         // Triangles keep their order.
         left.sort_unstable();
         let kept: Vec<_> = left.iter().map(|triangle| (*triangle, false)).collect();
-        self.keep_paint(position, &kept)?;
-        self.store(position, mesh.only(&left)?.into(), transform)
+        let mesh = mesh.only(&left)?;
+        self.keep_paint(position, &kept, &mesh)?;
+        self.store(position, mesh.into(), transform)
     }
 
     pub fn combine(&mut self, how: How, objects: &[u32], keep_tools: bool) -> Result<()> {
@@ -577,16 +591,8 @@ impl<F: Clone> Editor<'_, F> {
             "Triangles removed: {removed}. Added: {added}. Turned the right way: {turned}."
         ));
         let transform = self.scene.objects[position].transform;
-        // New triangles come last, and have no paint.
-        self.keep_paint_and_add(position, &repaired.kept, added)?;
+        self.keep_paint(position, &repaired.kept, &repaired.mesh)?;
         self.store(position, repaired.mesh.into(), transform)
-    }
-
-    fn keep_paint_and_add(&mut self, position: usize, kept: &Kept, added: usize) -> Result<()> {
-        if added > 0 && self.scene.objects[position].texture.take().is_some() {
-            self.notes.push("The picture on it was lost.".to_owned());
-        }
-        self.keep_paint(position, kept)
     }
 
     pub fn simplify(&mut self, object: u32, tolerance: f64) -> Result<()> {

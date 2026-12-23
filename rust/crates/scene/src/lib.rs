@@ -5,7 +5,7 @@
 
 mod recipe;
 
-pub use recipe::{Base, DIMENSIONS, EdgeKind, Edges, Holes, MAX_HOLE_PATTERNS, Recipe};
+pub use recipe::{Base, DIMENSIONS, EdgeKind, Edges, Holes, Recipe};
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -13,8 +13,8 @@ use std::{
     fmt,
 };
 use studio_mesh::{
-    Bounds, Colour, MAX_COORDINATE, MAX_OBJECTS, MAX_PAINTED, MAX_TRIANGLES, Report, Role, Sampler,
-    Source, Status, Transform,
+    Bounds, Colour, MAX_COORDINATE, MAX_OBJECTS, MAX_PAINTED, MAX_TRIANGLES, Mesh, Report, Role,
+    Sampler, Source, Status, Transform,
 };
 
 /// Goes up when the saved form changes, so an older Studio won't misread a newer scene.
@@ -93,6 +93,31 @@ pub struct Plate {
     pub objects: Vec<u32>,
 }
 
+/// What one of a scene's files is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FileKind {
+    Mesh,
+    Solid,
+    Picture,
+    /// Where a picture sits on a mesh.
+    PicturePlaces,
+    /// What something was imported from.
+    Original,
+}
+
+impl FileKind {
+    /// What the library calls it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mesh => "mesh",
+            Self::Solid => "solid",
+            Self::Picture => "texture",
+            Self::PicturePlaces => "texture corners",
+            Self::Original => "original",
+        }
+    }
+}
+
 /// How many triangles lost each kind of paint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -161,6 +186,12 @@ impl<F> Object<F> {
     /// How many triangles have paint, counting each layer of paint.
     pub fn painted(&self) -> usize {
         self.face_filaments.len() + self.corner_colours.len() + self.vendor_paint.len()
+    }
+
+    /// Whether what it says about its shape is true.
+    pub fn describes(&self, mesh: &Mesh) -> bool {
+        let bounds = mesh.placed_bounds(&self.transform);
+        self.report == mesh.report() && bounds.is_ok_and(|bounds| bounds == self.bounds)
     }
 }
 
@@ -357,15 +388,21 @@ impl<F> Scene<F> {
     }
 
     /// The same scene with each file named another way.
-    pub fn map_files<G, E>(self, mut rename: impl FnMut(F) -> Result<G, E>) -> Result<Scene<G>, E> {
+    pub fn map_files<G, E>(
+        self,
+        mut rename: impl FnMut(FileKind, F) -> Result<G, E>,
+    ) -> Result<Scene<G>, E> {
         let mut objects = Vec::with_capacity(self.objects.len());
         for object in self.objects {
             objects.push(Object {
                 id: object.id,
                 name: object.name,
                 transform: object.transform,
-                mesh: rename(object.mesh)?,
-                solid: object.solid.map(&mut rename).transpose()?,
+                mesh: rename(FileKind::Mesh, object.mesh)?,
+                solid: match object.solid {
+                    Some(solid) => Some(rename(FileKind::Solid, solid)?),
+                    None => None,
+                },
                 report: object.report,
                 bounds: object.bounds,
                 role: object.role,
@@ -380,8 +417,8 @@ impl<F> Scene<F> {
                 recipe: object.recipe,
                 texture: match object.texture {
                     Some(texture) => Some(Texture {
-                        image: rename(texture.image)?,
-                        corners: rename(texture.corners)?,
+                        image: rename(FileKind::Picture, texture.image)?,
+                        corners: rename(FileKind::PicturePlaces, texture.corners)?,
                         sampler: texture.sampler,
                     }),
                     None => None,
@@ -394,7 +431,10 @@ impl<F> Scene<F> {
         let mut imports = Vec::with_capacity(self.imports.len());
         for import in self.imports {
             imports.push(Import {
-                file: import.file.map(&mut rename).transpose()?,
+                file: match import.file {
+                    Some(file) => Some(rename(FileKind::Original, file)?),
+                    None => None,
+                },
                 file_name: import.file_name,
                 unit: import.unit,
                 settings: import.settings,

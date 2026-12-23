@@ -587,6 +587,88 @@ fn paint_stays_on_triangles_that_are_still_there() {
     );
 }
 
+/// A cube with one triangle missing, and a picture. The new triangle carries the picture on.
+#[test]
+fn filling_a_hole_keeps_the_picture() {
+    let mut project = Project::from_model("cube-open.stl");
+    let mut files = project.files.clone();
+    let object = &mut project.scene.objects[0];
+    let id = object.id;
+    let mesh = files.find(&object.mesh).unwrap();
+    // The picture lies flat on the cube, seen from a corner.
+    let place = |[x, y, z]: [f32; 3]| [x + 0.25 * z, y + 0.5 * z];
+    let places = |mesh: &Mesh| -> Vec<u8> {
+        let corners = mesh.corners().flatten().flat_map(place);
+        corners.flat_map(f32::to_le_bytes).collect()
+    };
+    use studio_edit::Workshop as _;
+    object.texture = Some(studio_scene::Texture {
+        image: "picture".to_owned(),
+        corners: files.add_bytes(places(&mesh)).unwrap(),
+        sampler: Default::default(),
+    });
+    project.files = files;
+    let repair = Edit::Repair {
+        object: id,
+        fix_normals: true,
+        fill_small_holes: true,
+        smallest_piece: 1,
+    };
+    let (repaired, notes) = project.change(&repair).unwrap();
+    assert_eq!(
+        notes,
+        ["Triangles removed: 0. Added: 1. Turned the right way: 0."]
+    );
+    let object = &repaired.scene.objects[0];
+    assert!(object.report.watertight);
+    let mut files = repaired.files.clone();
+    let mesh = files.mesh(&object.mesh).unwrap();
+    let texture = object.texture.as_ref().unwrap();
+    assert_eq!(files.bytes(&texture.corners).unwrap(), places(&mesh));
+}
+
+#[test]
+fn a_part_takes_sixteen_rows_of_holes_or_edges() {
+    let hole = |number: usize| Holes {
+        start: [2.0 + 2.2 * number as f64, 5.0, 10.0],
+        direction: [0.0, 0.0, -1.0],
+        diameter: 1.0,
+        depth: 10.0,
+        count: 1,
+        step: [0.0; 3],
+    };
+    let recipe = |holes: usize, edges: bool| Recipe {
+        base: Base::Block {
+            width: 40.0,
+            depth: 10.0,
+            height: 10.0,
+        },
+        edges: edges.then_some(Edges {
+            kind: EdgeKind::Bevel,
+            size: 1.0,
+        }),
+        holes: (0..holes).map(hole).collect(),
+    };
+    for (holes, edges, fits) in [
+        (16, false, true),
+        (17, false, false),
+        (15, true, true),
+        (16, true, false),
+    ] {
+        let recipe = recipe(holes, edges);
+        assert_eq!(recipe.check().is_ok(), fits, "{holes} {edges}");
+        assert!(!recipe.takes_more_holes());
+        let create = Edit::Create {
+            recipe,
+            name: None,
+            at: [0.0; 3],
+            plate: "1".to_owned(),
+        };
+        assert_eq!(Project::empty().change(&create).is_ok(), fits);
+    }
+    assert!(recipe(15, false).takes_more_holes() && recipe(14, true).takes_more_holes());
+}
+
 #[test]
 fn it_says_when_a_part_stops_being_exact() {
     let project = Project::from_model("solid-bounds-cylinder.step");
@@ -770,7 +852,11 @@ fn the_helper_does_the_same_from_files() {
     use studio_edit::Workshop as _;
     let mesh = files.mesh(&project.scene.objects[0].mesh).unwrap();
     let folder = tempfile::tempdir().unwrap();
-    let scene = project.scene.clone().map_files(|_| Ok::<_, ()>(7)).unwrap();
+    let scene = project
+        .scene
+        .clone()
+        .map_files(|_, _| Ok::<_, ()>(7))
+        .unwrap();
     let request = |edit: Edit| EditRequest {
         scene: scene.clone(),
         edit,

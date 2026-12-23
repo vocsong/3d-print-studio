@@ -73,7 +73,7 @@ pub fn work(
     let request: EditRequest = serde_json::from_value(request)?;
     let scene = request
         .scene
-        .map_files(|file| Ok::<_, Failure>(File::Saved(file)))?;
+        .map_files(|_, file| Ok::<_, Failure>(File::Saved(file)))?;
     let mut workshop = Folder {
         folder: folder.to_owned(),
         output,

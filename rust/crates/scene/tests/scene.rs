@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use studio_mesh::Mesh;
-use studio_scene::Scene;
+use studio_scene::{FileKind, Scene};
 
 /// Two objects on two plates, the second one made from dimensions. Numbers that need every digit
 /// catch careless saving.
@@ -69,18 +69,27 @@ fn a_blank_scene_is_sound() {
 fn every_file_is_renamed() {
     let scene = load(&sample()).unwrap();
     let mut seen = Vec::new();
-    let renamed = scene.map_files(|file| {
-        seen.push(file);
+    let renamed = scene.map_files(|kind, file| {
+        seen.push((kind, file));
         Ok::<_, ()>(file + 100)
     });
-    assert_eq!(seen, [7, 8, 9, 10, 7, 8, 9, 10, 11]);
+    let object = [
+        (FileKind::Mesh, 7),
+        (FileKind::Solid, 8),
+        (FileKind::Picture, 9),
+        (FileKind::PicturePlaces, 10),
+    ];
+    let original = [(FileKind::Original, 11)];
+    assert_eq!(seen, [&object[..], &object, &original].concat());
     let renamed = renamed.unwrap();
     assert_eq!(renamed.imports[0].file, Some(111));
     let object = &renamed.objects[1];
     let texture = object.texture.as_ref().unwrap();
     let files = (object.mesh, object.solid, texture.image, texture.corners);
     assert_eq!(files, (107, Some(108), 109, 110));
-    let failed = load(&sample()).unwrap().map_files(|_| Err::<(), _>("no"));
+    let failed = load(&sample())
+        .unwrap()
+        .map_files(|_, _| Err::<(), _>("no"));
     assert_eq!(failed.unwrap_err(), "no");
 }
 

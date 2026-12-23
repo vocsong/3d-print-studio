@@ -142,10 +142,16 @@ fn trying_leaves_nothing_behind_and_saving_keeps_it_all() {
 fn an_answer_that_makes_no_sense_is_refused() {
     let studio = Studio::new();
     let before = studio.files();
-    let other = studio.preview(block("points at another file"));
-    assert!(matches!(other, Err(Error::NotFound("file"))));
-    let empty = studio.preview(block("has no size")).err().unwrap();
-    assert!(empty.to_string().contains("size doesn't make sense"));
+    for (name, reason) in [
+        ("points at another file", "answer that doesn't make sense"),
+        ("is another kind of file", "answer that doesn't make sense"),
+        ("says it's larger", "answer that doesn't make sense"),
+        ("says it's lighter", "answer that doesn't make sense"),
+        ("has no size", "size doesn't make sense"),
+    ] {
+        let refused = studio.preview(block(name)).err().unwrap().to_string();
+        assert!(refused.contains(reason), "{name}: {refused}");
+    }
     assert_eq!((studio.files(), studio.scene().0), (before, 1));
 }
 

@@ -92,7 +92,8 @@ fn problem(message: &str) -> Error {
     Error::Job(message.to_owned())
 }
 
-pub(crate) fn nonsense() -> Error {
+/// For an answer that contradicts itself, or names files it shouldn't.
+pub fn nonsense() -> Error {
     problem("Studio's helper gave an answer that doesn't make sense.")
 }
 

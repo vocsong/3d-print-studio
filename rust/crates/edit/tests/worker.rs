@@ -16,6 +16,11 @@ fn main() -> ExitCode {
         match name.as_deref() {
             Some("points at another file") => object["mesh"] = json!(1),
             Some("has no size") => object["bounds"]["max"] = json!([-1.0, -1.0, -1.0]),
+            Some("says it's larger") => object["bounds"]["max"] = json!([30.0, 20.0, 20.0]),
+            Some("says it's lighter") => object["report"]["volume"] = json!(5.0),
+            Some("is another kind of file") => {
+                object["mesh"] = output.put(b"not a mesh", "uv")?.into()
+            }
             _ => {}
         }
         Ok(made)
