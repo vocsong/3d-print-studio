@@ -335,6 +335,21 @@ fn a_group_is_copied_and_dropped_as_one_thing() {
     let apart = change(&lifted, &drop(false)).unwrap();
     assert!(height(&apart, 0).abs() < 1e-9 && height(&apart, 1).abs() < 1e-9);
 
+    // Objects that don't belong together each land by themselves.
+    let mut mixed = lamp.clone();
+    mixed.extend(start.ids(&[6]));
+    let lift = Edit::Move {
+        objects: start.ids(&[6]),
+        by: [0.0, 0.0, 50.0],
+    };
+    let drop = Edit::DropToBed {
+        objects: mixed,
+        together: true,
+    };
+    let landed = change(&change(&lifted, &lift).unwrap(), &drop).unwrap();
+    assert!(height(&landed, 6).abs() < 1e-9);
+    assert!((height(&landed, 1) - height(&landed, 0) - gap).abs() < 1e-9);
+
     let ungrouped = change(
         &start,
         &Edit::Ungroup {

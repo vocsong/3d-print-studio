@@ -57,7 +57,8 @@ pub enum Edit {
     },
     DropToBed {
         objects: Vec<u32>,
-        /// Keeps them as they are to each other, so only the lowest one touches the bed.
+        /// Keeps the parts of a group as they are to each other, so only the lowest one touches
+        /// the bed.
         #[serde(default)]
         together: bool,
     },

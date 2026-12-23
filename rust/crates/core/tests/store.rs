@@ -548,3 +548,40 @@ fn undo_and_redo_walk_through_the_changes_and_survive_a_restart() {
     let late = store.save(|changes| changes.undo(id, now - 1));
     assert!(matches!(late, Err(Error::Stale { .. })));
 }
+
+/// Undoing used to look further back each time.
+#[test]
+fn undo_takes_no_longer_after_thousands_of_changes() {
+    let (_folder, store) = new_store();
+    let id = new_project(&store);
+    let cycle = |times: i64| {
+        store
+            .save(|changes| {
+                for _ in 0..times {
+                    let now = changes.project(id)?.current_revision;
+                    let edited = changes.revise(id, now, &json!(now), &json!({}))?;
+                    let undone = changes.undo(id, edited)?;
+                    let redone = changes.redo(id, undone)?;
+                    changes.undo(id, redone)?;
+                }
+                Ok(())
+            })
+            .unwrap();
+    };
+    let time = || {
+        let started = std::time::Instant::now();
+        for _ in 0..200 {
+            let steps = store.steps(id).unwrap();
+            assert!(steps.undo.is_none() && steps.redo.is_some());
+        }
+        started.elapsed()
+    };
+    cycle(10);
+    let few = time();
+    cycle(3000);
+    let many = time();
+    assert!(
+        many < few * 5 + std::time::Duration::from_millis(50),
+        "{few:?}, then {many:?}"
+    );
+}

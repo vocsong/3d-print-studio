@@ -137,6 +137,10 @@ impl ProjectPage {
             }
             None => {}
         }
+        // A draft is only for while something is held. However it ended, it isn't left behind.
+        if act.is_none() && self.draft.is_some() && !ui.input(|input| input.pointer.any_down()) {
+            act = Some(Act::DropDraft);
+        }
         if let Some(act) = act {
             self.perform(engine, act);
             ui.ctx().request_repaint();
@@ -237,6 +241,7 @@ impl ProjectPage {
         };
         let (id, now) = (self.id, loaded.project.current_revision);
         self.problem = None;
+        let jump = is_jump(loaded, &act);
         let result = match act {
             Act::Draft(edit) => {
                 self.draft = Some(edit);
@@ -263,6 +268,9 @@ impl ProjectPage {
             Act::Redo => engine.step(|changes| changes.redo(id, now)),
             Act::Restore(version) => engine.step(|changes| changes.restore(id, now, version)),
         };
+        if jump && result.is_ok() {
+            self.selected.clear();
+        }
         self.draft = None;
         if let Err(error) = result {
             self.problem = Some(error.to_string());
@@ -551,6 +559,32 @@ impl ProjectPage {
             return Some(Act::Do(Edit::Delete { objects }));
         }
         pressed(Modifiers::COMMAND, Key::D).then(|| Act::Do(form::copy(objects)))
+    }
+}
+
+/// Whether this goes to a version that isn't right next to the current one. Object numbers can
+/// mean something else there, so nothing should stay picked.
+fn is_jump(loaded: &Loaded, act: &Act) -> bool {
+    let operation = |number: i64| {
+        let version = loaded.versions.iter().find(|v| v.number == number);
+        version.map(|version| &version.operation)
+    };
+    let is_restore =
+        |number: i64| operation(number).is_none_or(|operation| operation["operation"] == "restore");
+    match act {
+        Act::Restore(_) => true,
+        Act::Undo => {
+            let now = loaded.project.current_revision;
+            // After an undo or a redo, the change that would be undone is an earlier one.
+            let repeated = operation(now).and_then(|operation| {
+                let kind = operation["operation"].as_str();
+                let repeats = matches!(kind, Some("undo" | "redo"));
+                operation["revision"].as_i64().filter(|_| repeats)
+            });
+            is_restore(repeated.unwrap_or(now))
+        }
+        Act::Redo => loaded.steps.redo.is_none_or(is_restore),
+        Act::Draft(_) | Act::DropDraft | Act::Do(_) => false,
     }
 }
 

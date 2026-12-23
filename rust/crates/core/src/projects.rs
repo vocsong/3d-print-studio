@@ -72,45 +72,44 @@ const UNDO: &str = "undo";
 const REDO: &str = "redo";
 const RESTORE: &str = "restore";
 
-/// Undoing and redoing each add a revision that repeats an earlier scene, and say which. This
-/// follows them back to the one that first had the scene.
-///
-/// Every step goes to a lower number, so it always ends.
+/// The revision that first had this one's scene, and what came before that. An undo or a redo
+/// repeats an earlier scene, and says which revision it came from.
 fn first_with_scene(
     db: &Connection,
     id: ProjectId,
-    mut number: i64,
+    number: i64,
 ) -> Result<(i64, Option<i64>), Error> {
-    loop {
-        let (parent, operation) = find_operation(db, id, number)?;
-        let kind = operation["operation"].as_str();
-        match operation["revision"].as_i64() {
-            Some(earlier) if matches!(kind, Some(UNDO | REDO)) && earlier < number => {
-                number = earlier;
-            }
-            _ => return Ok((number, parent)),
-        }
+    let (parent, operation) = find_operation(db, id, number)?;
+    let repeats = matches!(operation["operation"].as_str(), Some(UNDO | REDO));
+    match operation["revision"].as_i64() {
+        Some(first) if repeats => Ok((first, find_operation(db, id, first)?.0)),
+        _ => Ok((number, parent)),
     }
+}
+
+/// The undo that redo would cancel. After an undo, that's the undo itself. A redo says which one
+/// is next, so finding it never takes a walk through the history.
+fn next_to_cancel(db: &Connection, id: ProjectId, number: i64) -> Result<Option<i64>, Error> {
+    let (_, operation) = find_operation(db, id, number)?;
+    Ok(match operation["operation"].as_str() {
+        Some(UNDO) => Some(number),
+        Some(REDO) => operation["next"].as_i64(),
+        _ => None,
+    })
+}
+
+/// The revision that this undo went back from.
+fn undone_by(db: &Connection, id: ProjectId, undo: i64) -> Result<i64, Error> {
+    let (_, operation) = find_operation(db, id, undo)?;
+    operation["undid"]
+        .as_i64()
+        .ok_or(Error::NotFound("revision"))
 }
 
 fn find_steps(db: &Connection, id: ProjectId, current: i64) -> Result<Steps, Error> {
     let (_, undo) = first_with_scene(db, id, current)?;
-    // Redo goes back to what the last undo left. After a redo, that's the undo before it.
-    let (mut number, mut redo) = (current, None);
-    loop {
-        let (_, operation) = find_operation(db, id, number)?;
-        match (operation["operation"].as_str(), operation["undid"].as_i64()) {
-            (Some(UNDO), Some(undid)) => {
-                redo = Some(undid);
-                break;
-            }
-            (Some(REDO), Some(undid)) if undid < number => match find_operation(db, id, undid)? {
-                (Some(before), _) if before < number => number = before,
-                _ => break,
-            },
-            _ => break,
-        }
-    }
+    let redo = next_to_cancel(db, id, current)?;
+    let redo = redo.map(|undo| undone_by(db, id, undo)).transpose()?;
     Ok(Steps { undo, redo })
 }
 
@@ -251,38 +250,26 @@ impl Changes<'_> {
 
     /// Goes back one change. Nothing is lost: it can be redone, even after a restart.
     pub fn undo(&self, id: ProjectId, expected: i64) -> Result<i64, Error> {
-        let to = find_steps(&self.tx, id, expected)?.undo;
-        let to = to.ok_or(Error::Invalid("There's nothing to undo."))?;
-        let scene = find_revision(&self.tx, id, to)?.scene;
-        // What's undone is the change itself, not an earlier undo or redo of it.
-        let (undid, _) = first_with_scene(&self.tx, id, expected)?;
-        let operation = json!({ "operation": UNDO, "revision": to, "undid": undid });
+        let (undid, before) = first_with_scene(&self.tx, id, expected)?;
+        let before = before.ok_or(Error::Invalid("There's nothing to undo."))?;
+        let (first, _) = first_with_scene(&self.tx, id, before)?;
+        let scene = find_revision(&self.tx, id, first)?.scene;
+        let operation = json!({ "operation": UNDO, "revision": first, "undid": undid });
         self.revise(id, expected, &scene, &operation)
     }
 
     pub fn redo(&self, id: ProjectId, expected: i64) -> Result<i64, Error> {
-        let to = find_steps(&self.tx, id, expected)?.redo;
-        let to = to.ok_or(Error::Invalid("There's nothing to redo."))?;
+        let undo = next_to_cancel(&self.tx, id, expected)?;
+        let undo = undo.ok_or(Error::Invalid("There's nothing to redo."))?;
+        let to = undone_by(&self.tx, id, undo)?;
         let scene = find_revision(&self.tx, id, to)?.scene;
-        // The undo that this one cancels out.
-        let undid = self.last_undo(id, expected)?;
-        let operation = json!({ "operation": REDO, "revision": to, "undid": undid });
+        // Cancelling this undo leaves whatever could be redone before it.
+        let next = match find_operation(&self.tx, id, undo)? {
+            (Some(before), _) => next_to_cancel(&self.tx, id, before)?,
+            (None, _) => None,
+        };
+        let operation = json!({ "operation": REDO, "revision": to, "next": next });
         self.revise(id, expected, &scene, &operation)
-    }
-
-    /// The undo that redo would cancel out next.
-    fn last_undo(&self, id: ProjectId, mut number: i64) -> Result<i64, Error> {
-        loop {
-            let (_, operation) = find_operation(&self.tx, id, number)?;
-            let undid = operation["undid"].as_i64();
-            match (operation["operation"].as_str(), undid) {
-                (Some(REDO), Some(undo)) if undo < number => {
-                    let (before, _) = find_operation(&self.tx, id, undo)?;
-                    number = before.ok_or(Error::NotFound("revision"))?;
-                }
-                _ => return Ok(number),
-            }
-        }
     }
 
     fn insert_revision(

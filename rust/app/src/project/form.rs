@@ -3,8 +3,9 @@
 use super::{Act, BED, plate_name, short};
 use crate::theme;
 use eframe::egui::{Checkbox, DragValue, Grid, Ui};
-use studio_edit::{Axis, Edit};
-use studio_mesh::Bounds;
+use std::ops::RangeInclusive;
+use studio_edit::{Axis, Edit, MAX_TURN};
+use studio_mesh::{Bounds, MAX_COORDINATE};
 use studio_scene::Scene;
 
 pub struct Form {
@@ -34,6 +35,12 @@ impl Default for Form {
 }
 
 const AXES: [(Axis, &str); 3] = [(Axis::X, "X"), (Axis::Y, "Y"), (Axis::Z, "Z")];
+const FAR: RangeInclusive<f64> = -MAX_COORDINATE..=MAX_COORDINATE;
+/// Nothing smaller could be seen, let alone printed.
+const SIZES: RangeInclusive<f64> = 0.001..=MAX_COORDINATE;
+const TURNS: RangeInclusive<f64> = -MAX_TURN..=MAX_TURN;
+/// The boxes show thousandths, so a smaller difference is only rounding.
+const UNCHANGED: f64 = 0.0005;
 /// How far copies are from what they were copied from.
 const BESIDE: [f64; 3] = [10.0, 10.0, 0.0];
 
@@ -100,23 +107,21 @@ impl Form {
                 ui.strong(format!("{} objects picked", objects.len()));
             }
 
-            let speeds = [0.5, 0.2, 1.0];
-            let moved = numbers(ui, "Position", "mm", speeds[0], &mut self.position);
+            let moved = numbers(ui, "Position", "mm", FAR, 0.5, &mut self.position);
             act = act.take().or(moved.map(|change| {
                 let from = corner(&bounds);
                 let by = std::array::from_fn(|axis| self.position[axis] - from[axis]);
-                step(
-                    change,
-                    Edit::Move {
-                        objects: objects.clone(),
-                        by,
-                    },
-                )
+                let same = by.iter().all(|by: &f64| by.abs() < UNCHANGED);
+                let edit = Edit::Move {
+                    objects: objects.clone(),
+                    by,
+                };
+                step(change, same, edit)
             }));
 
-            let sized = numbers(ui, "Size", "mm", speeds[1], &mut self.size);
-            act = act.take().or(sized.and_then(|change| {
-                self.resize(&bounds, change)?;
+            let sized = numbers(ui, "Size", "mm", SIZES, 0.2, &mut self.size);
+            act = act.take().or(sized.map(|change| {
+                self.resize(&bounds, change);
                 let old = bounds.size();
                 let factors = std::array::from_fn(|axis| {
                     if old[axis] > 1e-9 {
@@ -132,17 +137,22 @@ impl Form {
                     factors,
                     around,
                 };
-                Some(step(change, scale))
+                let sides = self.size.iter().zip(old);
+                let same = sides
+                    .into_iter()
+                    .all(|(new, old)| (new - old).abs() < UNCHANGED);
+                step(change, same, scale)
             }));
             ui.add(Checkbox::new(
                 &mut self.proportional,
                 "Keep the proportions",
             ));
 
-            let turned = numbers(ui, "Turn", "degrees", speeds[2], &mut self.turn);
-            act = act
-                .take()
-                .or(turned.map(|change| step(change, self.turned(&objects, &bounds, self.turn))));
+            let turned = numbers(ui, "Turn", "degrees", TURNS, 1.0, &mut self.turn);
+            act = act.take().or(turned.map(|change| {
+                let same = self.turn.iter().all(|turn| turn.abs() < UNCHANGED);
+                step(change, same, self.turned(&objects, &bounds, self.turn))
+            }));
             let quarter = buttons(ui, "Turn 90°", |name| format!("Turn 90° around {name}"));
             act = act.take().or(quarter.map(|(axis, _)| {
                 let mut degrees = [0.0; 3];
@@ -165,8 +175,8 @@ impl Form {
         act
     }
 
-    /// Fills in the other two sides. `None` if the new size can't be used.
-    fn resize(&mut self, bounds: &Bounds, change: Change) -> Option<()> {
+    /// Fills in the other two sides.
+    fn resize(&mut self, bounds: &Bounds, change: Change) {
         let (Change::Still(axis) | Change::Done(axis)) = change;
         let old = bounds.size();
         if self.proportional && old[axis] > 1e-9 {
@@ -175,7 +185,6 @@ impl Form {
                 *side = old * factor;
             }
         }
-        self.size.iter().all(|side| *side > 0.0).then_some(())
     }
 
     fn turned(&self, objects: &[u32], bounds: &Bounds, degrees: [f64; 3]) -> Edit {
@@ -262,8 +271,10 @@ fn middle_if_many(objects: &[u32], bounds: &Bounds) -> Option<[f64; 3]> {
     (objects.len() > 1).then(|| std::array::from_fn(middle))
 }
 
-fn step(change: Change, edit: Edit) -> Act {
+/// `same` is true if the numbers ended up where they were.
+fn step(change: Change, same: bool, edit: Edit) -> Act {
     match change {
+        _ if same => Act::DropDraft,
         Change::Still(_) => Act::Draft(edit),
         Change::Done(_) => Act::Do(edit),
     }
@@ -274,6 +285,7 @@ fn numbers(
     ui: &mut Ui,
     title: &str,
     unit: &str,
+    range: RangeInclusive<f64>,
     speed: f64,
     values: &mut [f64; 3],
 ) -> Option<Change> {
@@ -285,6 +297,9 @@ fn numbers(
         for (axis, (value, (_, name))) in values.iter_mut().zip(AXES).enumerate() {
             let number = DragValue::new(value)
                 .speed(speed)
+                .range(range.clone())
+                // Otherwise it would change numbers that nobody touched.
+                .clamp_existing_to_range(false)
                 .max_decimals(3)
                 .prefix(format!("{name} "))
                 .update_while_editing(false);

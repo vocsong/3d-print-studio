@@ -507,3 +507,79 @@ fn a_part_can_be_dragged_and_plates_keep_things_apart() {
     assert_eq!(scene.plates[1].name.as_deref(), Some("Spares"));
     assert_eq!(scene.plates[1].objects.len(), 1);
 }
+
+fn hold(window: &mut Window, at: egui::Pos2, pressed: bool) {
+    window.event(egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    });
+    window.run_steps(2);
+}
+
+#[test]
+fn a_number_dragged_too_far_leaves_nothing_half_done() {
+    let (folder, mut window, _) = with_model("cube-binary.stl");
+    press(&mut window, "cube-binary");
+    let size = window.get_by_role_and_label(Role::SpinButton, "Size X");
+    let at = size.rect().center();
+    window.event(egui::Event::PointerMoved(at));
+    window.run_steps(1);
+    hold(&mut window, at, true);
+    for away in [30.0, 60.0, -4000.0] {
+        window.event(egui::Event::PointerMoved(at + egui::vec2(away, 0.0)));
+        window.run_steps(2);
+        assert_eq!(
+            saved(folder.path()).0,
+            1,
+            "nothing is saved while it's held"
+        );
+    }
+    hold(&mut window, at - egui::vec2(4000.0, 0.0), false);
+    // As small as it goes, and saved.
+    let (version, scene) = saved(folder.path());
+    assert_eq!(version, 2);
+    assert!((scene.objects[0].bounds.size()[0] - 0.001).abs() < 1e-9);
+    // Typing the number that's already there isn't a change.
+    set_number(&mut window, "Position Y", "0.5");
+    assert_eq!(saved(folder.path()).0, 2);
+    // The keyboard works again right away.
+    window.event(egui::Event::PointerMoved(egui::pos2(600.0, 90.0)));
+    window.run_steps(2);
+    window.key_press(egui::Key::Delete);
+    window.run_steps(4);
+    window.get_by_label("No objects");
+}
+
+#[test]
+fn going_back_never_leaves_another_part_picked() {
+    let (_folder, mut window, _) = with_model("cube-binary.stl");
+    // A copy, deleted and made again, gets the same number as the first one.
+    press(&mut window, "cube-binary");
+    click(&mut window, "Copy");
+    window.get_by_label("Name");
+    click(&mut window, "Undo");
+    assert!(window.query_by_label("Name").is_none(), "the copy is gone");
+    press(&mut window, "cube-binary");
+    click(&mut window, "Copy");
+    window.get_by_label("Name");
+    // Undoing a move is a step right next door, so the part stays picked.
+    set_number(&mut window, "Position X", "50");
+    click(&mut window, "Undo");
+    window.get_by_label("Name");
+    click(&mut window, "Versions");
+    click(&mut window, "Go back to version 2");
+    window.get_by_label("2 objects");
+    assert!(window.query_by_label("Name").is_none(), "nothing is picked");
+    // So this deletes nothing.
+    window.key_press(egui::Key::Delete);
+    window.run_steps(4);
+    window.get_by_label("2 objects");
+    press(&mut window, "cube-binary copy");
+    click(&mut window, "Undo");
+    assert!(
+        window.query_by_label("Name").is_none(),
+        "undoing that is a jump too"
+    );
+}

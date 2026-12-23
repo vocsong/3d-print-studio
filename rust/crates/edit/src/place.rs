@@ -4,6 +4,7 @@ use crate::{
     Axis, Editor, LARGEST_SCALE, MAX_GAP, MAX_TURN, Result, SMALLEST_SCALE, need, number_within,
     usable_place,
 };
+use std::collections::BTreeMap;
 use studio_mesh::{Bounds, Transform};
 
 type Rows = [[f64; 4]; 3];
@@ -130,11 +131,19 @@ impl<F: Clone> Editor<'_, F> {
 
     pub fn drop_to_bed(&mut self, objects: &[u32], together: bool) -> Result<()> {
         let positions = self.find(objects)?;
-        let lowest = |position: &usize| self.scene.objects[*position].bounds.min[2];
-        let all = positions.iter().map(lowest).fold(f64::INFINITY, f64::min);
+        // The lowest point of each group.
+        let mut groups: BTreeMap<u32, f64> = BTreeMap::new();
+        for position in &positions {
+            let object = &self.scene.objects[*position];
+            if let Some(group) = object.group.filter(|_| together) {
+                let lowest = groups.entry(group).or_insert(f64::INFINITY);
+                *lowest = lowest.min(object.bounds.min[2]);
+            }
+        }
         for position in positions {
             let object = &self.scene.objects[position];
-            let down = if together { all } else { object.bounds.min[2] };
+            let group = object.group.and_then(|group| groups.get(&group));
+            let down = *group.unwrap_or(&object.bounds.min[2]);
             let transform = moved(&object.transform, [0.0, 0.0, -down])?;
             self.put(position, transform)?;
         }
