@@ -22,6 +22,8 @@ pub struct Exports(Vec<One>);
 struct One {
     path: PathBuf,
     state: State,
+    /// Something else that went wrong. The file is fine.
+    problem: Option<String>,
 }
 
 enum State {
@@ -54,9 +56,7 @@ impl Exports {
         } else {
             State::Failed(format!("Its name has to end with .{ending}."))
         };
-        // The one before it is out of date. If it's still being written, that stops.
-        self.0.retain(|one| one.path != path);
-        self.0.push(One { path, state });
+        self.add(path, state);
     }
 
     /// The same for a file from the library that's for printing.
@@ -81,8 +81,17 @@ impl Exports {
         } else {
             State::Failed(format!("Its name has to end with .{ENDING}."))
         };
+        self.add(path, state);
+    }
+
+    fn add(&mut self, path: PathBuf, state: State) {
+        // The one before it is out of date. If it's still being written, that stops.
         self.0.retain(|one| one.path != path);
-        self.0.push(One { path, state });
+        self.0.push(One {
+            path,
+            state,
+            problem: None,
+        });
     }
 
     /// Goes in the sidebar, like imports.
@@ -125,16 +134,15 @@ impl One {
                 for note in notes {
                     ui.weak(note);
                 }
-                let (mut keep, mut problem) = (true, None);
+                let mut keep = true;
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("Show in folder").clicked() {
-                        problem = reveal(&self.path).err();
+                        self.problem = reveal(&self.path).err().map(|error| error.to_string());
                     }
                     keep = !ui.button("Dismiss").clicked();
                 });
-                if let Some(problem) = problem {
-                    let text = format!("The folder didn't open: {problem}");
-                    self.state = State::Failed(text);
+                if let Some(problem) = &self.problem {
+                    ui.colored_label(theme::ERROR, format!("The folder didn't open. {problem}"));
                 }
                 keep
             }

@@ -145,10 +145,11 @@ pub fn work(request: Value, folder: &Path, output: &mut Output) -> Result<Value,
         meshes: HashMap::new(),
         pictures: HashMap::new(),
     };
-    let objects = export.objects(&scene);
+    let mut objects = export.objects(&scene);
     if objects.is_empty() {
         return Err(Failure::refused("There's nothing to export."));
     }
+    let left_out = leave_out(&export, &mut objects);
     let bytes = match &export {
         Export::ThreeMf { plate } => {
             threemf::write(&scene, plate.as_deref(), &mut |file| files.mesh(*file))?
@@ -187,15 +188,35 @@ pub fn work(request: Value, folder: &Path, output: &mut Output) -> Result<Value,
     };
     let reply = Reply {
         file: output.put(&bytes, export.ending())?,
-        notes: notes(&export, &objects),
+        notes: notes(&export, &objects, &left_out),
     };
     Ok(serde_json::to_value(reply)?)
 }
 
+/// Except for a 3MF, nothing in a file says that a part doesn't print. Cut-outs and parts that are
+/// switched off would come out as solid pieces, so they stay out, unless there's nothing else.
+/// Returns their names.
+fn leave_out<F>(export: &Export, objects: &mut Vec<&Object<F>>) -> Vec<String> {
+    let says_so = matches!(export, Export::ThreeMf { .. });
+    if says_so || !objects.iter().any(|object| object.printable) {
+        return Vec::new();
+    }
+    let out = objects.extract_if(.., |object| !object.printable);
+    out.map(|object| object.name.clone()).collect()
+}
+
 /// What the user should know about what isn't in the file.
-fn notes<F>(export: &Export, objects: &[&Object<F>]) -> Vec<String> {
+fn notes<F>(export: &Export, objects: &[&Object<F>], left_out: &[String]) -> Vec<String> {
     let any = |has: fn(&Object<F>) -> bool| objects.iter().any(|object| has(object));
     let mut notes = Vec::new();
+    match left_out {
+        [] => {}
+        [one] => notes.push(format!("{one} doesn't print, so it isn't in the file.")),
+        [one, others @ ..] => notes.push(format!(
+            "{one} and {} more parts don't print, so they aren't in the file.",
+            others.len()
+        )),
+    }
     let mut note = |applies: bool, text: &str| notes.extend(applies.then(|| text.to_owned()));
     match export {
         Export::ThreeMf { .. } => {
@@ -208,16 +229,33 @@ fn notes<F>(export: &Export, objects: &[&Object<F>]) -> Vec<String> {
                 "Pictures on parts aren't in it. Export GLB to keep those.",
             );
             note(
-                any(|object| {
-                    !object.support_paint.is_empty()
-                        || !object.seam_paint.is_empty()
-                        || !object.vendor_paint.is_empty()
-                }),
+                any(|object| !object.support_paint.is_empty() || !object.seam_paint.is_empty()),
                 "Only Studio can read the support and seam paint in it.",
+            );
+            note(
+                any(|object| !object.vendor_paint.is_empty()),
+                "The paint from another slicer is still in it, but only Studio finds it there.",
+            );
+            note(
+                any(|object| !object.printable),
+                "Parts that don't print are switched off in it. Cut-outs don't cut there.",
+            );
+            note(
+                threemf::has_many_colours(objects),
+                "It has more colours than a 3MF file can hold. Other programs see nearly the same \
+                 ones instead.",
             );
             note(
                 any(|object| object.role != Role::Model && object.printable),
                 "Supports and surfaces are ordinary parts in it, because Bambu Studio refuses anything else.",
+            );
+        }
+        Export::Stl { .. } | Export::Step { .. } | Export::Glb { .. }
+            if !any(|object| object.printable) =>
+        {
+            note(
+                true,
+                "It doesn't print in the project, but in this file it's an ordinary solid part.",
             );
         }
         Export::Stl { .. } | Export::Step { .. } => note(

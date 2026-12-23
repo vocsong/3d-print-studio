@@ -292,7 +292,9 @@ impl Engine {
 
     /// Saves a file from the library for other programs.
     pub fn export_file(&self, file: AssetId, path: PathBuf) -> Working<Exported> {
-        self.work(false, move |store, _| export_file(store, file, &path))
+        self.work(false, move |store, check| {
+            export_file(store, file, &path, check)
+        })
     }
 
     pub fn cancel(&self, job: JobId) {
