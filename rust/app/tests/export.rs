@@ -30,7 +30,8 @@ fn a_project_is_exported_and_opened_again() {
     let before = saved(folder.path()).1;
     export(&mut window, &picked, "All plates as 3MF", place.path());
     wait_for(&mut window, "bambu-project.3mf is saved.");
-    window.get_by_label_contains("Only Studio can read");
+    window.get_by_label_contains("The paint from another slicer is still in it");
+    window.get_by_label_contains("Parts that don't print are switched off in it.");
     shot(&mut window, "exported");
     export(&mut window, &picked, "This plate as 3MF", place.path());
     wait_until(&mut window, |window| {

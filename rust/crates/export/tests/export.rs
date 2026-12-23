@@ -1029,8 +1029,7 @@ fn a_file_only_appears_once_it_is_complete() {
         [
             "Only Studio can read the support and seam paint in it.",
             "The paint from another slicer is still in it, but only Studio finds it there.",
-            "Parts that don't print are switched off in it. A cut-out is only a switched-off part \
-             there, so it doesn't cut anything.",
+            "Parts that don't print are switched off in it. Cut-outs don't cut there.",
             "Supports and surfaces are ordinary parts in it, because Bambu Studio refuses anything else.",
         ]
     );

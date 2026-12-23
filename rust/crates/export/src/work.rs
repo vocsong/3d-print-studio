@@ -238,8 +238,7 @@ fn notes<F>(export: &Export, objects: &[&Object<F>], left_out: &[String]) -> Vec
             );
             note(
                 any(|object| !object.printable),
-                "Parts that don't print are switched off in it. A cut-out is only a switched-off \
-                 part there, so it doesn't cut anything.",
+                "Parts that don't print are switched off in it. Cut-outs don't cut there.",
             );
             note(
                 threemf::has_many_colours(objects),
