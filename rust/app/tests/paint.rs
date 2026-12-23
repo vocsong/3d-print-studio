@@ -150,14 +150,6 @@ fn a_part_is_painted_with_a_brush() {
     ready(&mut window);
     shot(&mut window, "paint-brush");
     assert_eq!(saved(folder.path()).0, start, "nothing is saved yet");
-    let painted = |window: &Window| -> usize {
-        let texts = window.query_all_by_label_contains(" triangles");
-        let mut numbers = texts.filter_map(|text| {
-            let text = text.value()?;
-            text.strip_suffix(" triangles")?.parse().ok()
-        });
-        numbers.next().expect("it says how many are painted")
-    };
     let stripe = painted(&window);
     assert!(stripe > 6 && stripe < 80, "{stripe}");
 
@@ -306,6 +298,183 @@ fn a_quick_stroke_leaves_no_gaps_on_a_steep_slope() {
         .filter(|strip| !strips.contains(strip))
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// How many triangles the tool says are painted.
+fn painted(window: &Window) -> usize {
+    let texts = window.query_all_by_label_contains(" triangles");
+    let mut numbers = texts.filter_map(|text| {
+        let text = text.value()?;
+        text.strip_suffix(" triangles")?.parse().ok()
+    });
+    numbers.next().expect("it says how many are painted")
+}
+
+/// The other part has many more triangles, and their numbers mean something else.
+#[test]
+fn a_stroke_over_another_part_only_paints_the_chosen_one() {
+    let (folder, mut window, _) = with_model("overlapping-parts.3mf");
+    // Two parts are called that. The first is a cube that reaches out from under a ball.
+    let cube = window
+        .get_all_by_role_and_label(Role::Button, "Object 1")
+        .next();
+    cube.unwrap().click();
+    window.run_steps(4);
+    click(&mut window, "From above");
+    shot(&mut window, "paint-two-parts");
+    start_painting(&mut window);
+    set_number(&mut window, "Brush size", "2");
+    // The cube shows on both sides of the ball.
+    let place = |window: &Window, x: f32, y: f32| middle(window) + egui::vec2(x, y);
+    let [left, ball, right] = [(-242.0, -16.0), (-194.0, 5.0), (-140.0, -5.0)];
+    for steps in [1, 3, 40] {
+        for (from, to) in [(left, right), (right, left), (ball, left), (left, ball)] {
+            let from = place(&window, from.0, from.1);
+            let to = place(&window, to.0, to.1);
+            drag_in(&mut window, steps, from, to);
+        }
+    }
+    ready(&mut window);
+    assert!((1..=12).contains(&painted(&window)));
+    apply(&mut window);
+    let (_, scene) = saved(folder.path());
+    let paint: Vec<_> = scene
+        .objects
+        .iter()
+        .map(|o| o.face_filaments.len())
+        .collect();
+    assert!(paint[0] > 0 && paint[1..] == [0, 0], "{paint:?}");
+}
+
+#[test]
+fn the_paint_tool_rests_when_nothing_happens() {
+    let (_folder, mut window, _) = with_model("ball-damaged.stl");
+    press(&mut window, "ball-damaged");
+    start_painting(&mut window);
+    let at = middle(&window) - egui::vec2(80.0, 0.0);
+    for place in [at, at - egui::vec2(300.0, 200.0)] {
+        window.event(egui::Event::PointerMoved(place));
+        window.run_steps(5);
+        assert!(
+            window.harness.try_run().is_ok(),
+            "it keeps drawing at {place}"
+        );
+    }
+}
+
+#[test]
+fn strokes_can_be_taken_back_done_again_and_dropped() {
+    let (folder, mut window, _) = with_model("ball-damaged.stl");
+    press(&mut window, "ball-damaged");
+    click(&mut window, "From above");
+    start_painting(&mut window);
+    set_number(&mut window, "Brush size", "3");
+    let at = middle(&window) - egui::vec2(85.0, 0.0);
+    let stroke = |window: &mut Window, down: f32| {
+        let at = at + egui::vec2(0.0, down);
+        drag(
+            window,
+            at - egui::vec2(60.0, 0.0),
+            at + egui::vec2(60.0, 0.0),
+        );
+        painted(window)
+    };
+    let one = stroke(&mut window, -40.0);
+    let two = stroke(&mut window, 50.0);
+    assert!(two > one && one > 0);
+    let command = egui::Modifiers::COMMAND;
+    let keys = |window: &mut Window, modifiers, key| {
+        window.key_combination_modifiers(modifiers, &[key]);
+        window.run_steps(3);
+        painted(window)
+    };
+    assert_eq!(keys(&mut window, command, egui::Key::Z), one);
+    assert_eq!(keys(&mut window, command, egui::Key::Y), two);
+    assert_eq!(keys(&mut window, command, egui::Key::Z), one);
+    let shifted = command | egui::Modifiers::SHIFT;
+    assert_eq!(keys(&mut window, shifted, egui::Key::Z), two);
+    click(&mut window, "Undo stroke");
+    click(&mut window, "Redo stroke");
+    assert_eq!(painted(&window), two);
+
+    // In a box, the same keys are about what's typed there.
+    window
+        .get_by_role_and_label(Role::SpinButton, "Brush size")
+        .focus();
+    window.run_steps(2);
+    assert_eq!(keys(&mut window, command, egui::Key::Z), two);
+    window.key_press(egui::Key::Escape);
+    window.run_steps(3);
+
+    // Escape while painting only lets go of that stroke.
+    window.event(egui::Event::PointerMoved(at));
+    window.run_steps(1);
+    hold(&mut window, at, true);
+    window.event(egui::Event::PointerMoved(at + egui::vec2(30.0, 90.0)));
+    window.run_steps(2);
+    assert!(painted(&window) > two);
+    window.key_press(egui::Key::Escape);
+    window.run_steps(2);
+    assert_eq!(painted(&window), two);
+    window.event(egui::Event::PointerMoved(at + egui::vec2(-30.0, 90.0)));
+    window.run_steps(2);
+    hold(&mut window, at + egui::vec2(-30.0, 90.0), false);
+    assert_eq!(
+        painted(&window),
+        two,
+        "it stays dropped until the button is up"
+    );
+
+    // Leaving asks first, whichever way.
+    let gone = "isn't saved yet";
+    window.key_press(egui::Key::Escape);
+    window.run_steps(3);
+    window.get_by_label_contains(gone);
+    shot(&mut window, "paint-leaving");
+    click(&mut window, "Keep working");
+    assert!(window.query_by_label_contains(gone).is_none());
+    for way in ["Cancel", "Back to library", "Library"] {
+        window.get_by_label(way).click();
+        window.run_steps(4);
+        window.get_by_label_contains(gone);
+        assert_eq!(painted(&window), two);
+        click(&mut window, "Keep working");
+    }
+    click(&mut window, "Cancel");
+    click(&mut window, "Throw it away");
+    assert!(window.query_by_label("Apply").is_none());
+    assert_eq!(saved(folder.path()).0, 1);
+    // Without paint there's nothing to ask.
+    start_painting(&mut window);
+    click(&mut window, "Cancel");
+    assert!(window.query_by_label("Apply").is_none());
+}
+
+#[test]
+fn a_mistake_in_the_filaments_keeps_what_was_typed() {
+    let (folder, mut window, _) = with_model("cube-binary.stl");
+    press(&mut window, "cube-binary");
+    add_filaments(&mut window, &[("PETG", "Sky"), ("x", "No material")]);
+    window
+        .get_by_role_and_label(Role::TextInput, "Material 3")
+        .focus();
+    window.run_steps(2);
+    window.key_press(egui::Key::End);
+    window.key_press(egui::Key::Backspace);
+    window.run_steps(2);
+    click(&mut window, "Save");
+    window.get_by_label_contains("The material needs");
+    shot(&mut window, "filaments-mistake");
+    assert_eq!(saved(folder.path()).0, 1);
+    write(&mut window, "Material 3", "TPU");
+    click(&mut window, "Save");
+    let (version, scene) = saved(folder.path());
+    let materials: Vec<_> = scene
+        .filaments
+        .iter()
+        .map(|f| f.material.as_str())
+        .collect();
+    assert_eq!((version, materials), (2, vec!["PLA", "PETG", "TPU"]));
 }
 
 #[test]

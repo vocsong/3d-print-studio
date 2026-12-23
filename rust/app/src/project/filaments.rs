@@ -6,7 +6,7 @@ use eframe::egui::{
     Color32, CornerRadius, Response, Role, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui,
     WidgetInfo, vec2,
 };
-use studio_edit::Edit;
+use studio_edit::{Edit, EditError};
 use studio_scene::{Filament, Object, Scene};
 
 const MATERIALS: [&str; 12] = [
@@ -97,7 +97,7 @@ pub enum Wish {
     Do(Edit),
     Open(Start),
     /// Shows the dialog.
-    Change(Vec<Row>),
+    Change(Rows),
 }
 
 /// The card in the side panel. Picking a filament gives it to the picked objects.
@@ -114,7 +114,10 @@ pub fn show_card(ui: &mut Ui, scene: &Scene<i64>, selected: &[u32]) -> Option<Wi
         ui.horizontal(|ui| {
             ui.strong("Filament");
             if ui.button("Change filaments").clicked() {
-                wish = Some(Wish::Change(rows(scene)));
+                wish = Some(Wish::Change(Rows {
+                    rows: rows(scene),
+                    problem: None,
+                }));
             }
         });
         // Several parts can have different ones. Then none of them is marked.
@@ -168,8 +171,15 @@ pub fn show_card(ui: &mut Ui, scene: &Scene<i64>, selected: &[u32]) -> Option<Wi
     wish
 }
 
+/// What's in the dialog.
+pub struct Rows {
+    rows: Vec<Row>,
+    /// Why it couldn't be saved.
+    problem: Option<String>,
+}
+
 /// A filament in the dialog.
-pub struct Row {
+struct Row {
     /// `None` for a new one.
     old: Option<Filament>,
     colour: [u8; 3],
@@ -260,8 +270,13 @@ fn changes(rows: &[Row]) -> Option<Edit> {
     }
 }
 
-/// Returns the edit to do, and whether to close the dialog.
-pub fn show_dialog(ui: &mut Ui, rows: &mut Vec<Row>) -> (Option<Edit>, bool) {
+/// Returns the edit to do, and whether to close the dialog. `try_it` says what's wrong with an
+/// edit. Then the dialog stays open, so nothing has to be typed again.
+pub fn show_dialog(
+    ui: &mut Ui,
+    Rows { rows, problem }: &mut Rows,
+    try_it: &dyn Fn(&Edit) -> Result<Scene<i64>, EditError>,
+) -> (Option<Edit>, bool) {
     ui.set_width(560.0);
     ui.strong("Filaments");
     ui.weak("What this project is printed with. Changing one changes it everywhere it's used.");
@@ -312,10 +327,18 @@ pub fn show_dialog(ui: &mut Ui, rows: &mut Vec<Row>) -> (Option<Edit>, bool) {
         });
     }
     ui.separator();
+    if let Some(problem) = problem {
+        ui.colored_label(theme::ERROR, problem.as_str());
+    }
     let mut result = (None, false);
     ui.horizontal(|ui| {
         if main_button(ui, "Save").clicked() {
-            result = (changes(rows), true);
+            let edit = changes(rows);
+            let tried = edit.as_ref().map_or(Ok(()), |edit| try_it(edit).map(drop));
+            *problem = tried.err().map(|error| error.to_string());
+            if problem.is_none() {
+                result = (edit, true);
+            }
         }
         result.1 |= ui.button("Close").clicked();
     });
