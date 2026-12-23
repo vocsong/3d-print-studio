@@ -62,12 +62,13 @@ pub(crate) struct Cell {
 }
 
 impl Cell {
-    /// Whether this plate is the closest one to a place.
-    pub(crate) fn has(&self, place: [f64; 2]) -> bool {
-        (0..2).all(|axis| {
-            let middle = self.away[axis] + self.bed[axis] / 2.0;
-            (place[axis] - middle).abs() <= self.bed[axis] * 0.6
-        })
+    /// Whether a place is closer to this plate than to the first one.
+    pub(crate) fn is_nearer(&self, place: [f64; 2]) -> bool {
+        let far = |away: [f64; 2]| {
+            let middle = [0, 1].map(|axis| away[axis] + self.bed[axis] / 2.0);
+            (place[0] - middle[0]).hypot(place[1] - middle[1])
+        };
+        far(self.away) < far([0.0; 2])
     }
 }
 
@@ -87,9 +88,16 @@ impl Layout {
         let bed = self.bed.filter(|_| plate < self.laid_out)?;
         let columns = (1..).find(|columns| columns * columns >= self.laid_out)?;
         let step = bed.map(|side| side * 1.2);
+        // They're laid out by their numbers, whatever order the file has them in.
+        let numbers = self.plates.iter().take(self.laid_out);
+        let numbers = numbers.map(|plate| plate.id.parse().ok());
+        let numbers: Option<Vec<usize>> = numbers
+            .map(|number| number.filter(|number| (1..=self.laid_out).contains(number)))
+            .collect();
+        let place = numbers.map_or(plate, |numbers| numbers[plate] - 1);
         let away = [
-            (plate % columns) as f64 * step[0],
-            (plate / columns) as f64 * -step[1],
+            (place % columns) as f64 * step[0],
+            (place / columns) as f64 * -step[1],
         ];
         Some(Cell { away, bed })
     }
