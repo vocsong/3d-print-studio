@@ -7,9 +7,12 @@
 
 mod device;
 pub mod link;
+mod mqtt;
 mod obstacle;
+pub mod p2s;
 mod printers;
 pub mod records;
+mod report;
 pub mod simulator;
 
 pub use device::{Basis, FRESH, ORDER_WITHIN, START_WITHIN};
