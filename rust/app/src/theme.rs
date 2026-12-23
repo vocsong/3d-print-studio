@@ -3,6 +3,8 @@
 use eframe::egui::{
     self, Color32, CornerRadius, Frame, Margin, Response, RichText, Stroke, Ui, Visuals,
 };
+use egui_system_font_provider::SystemFontProvider;
+use std::sync::Arc;
 
 pub const BASE: Color32 = Color32::from_rgb(0x12, 0x18, 0x19);
 pub const SIDEBAR: Color32 = Color32::from_rgb(0x15, 0x1C, 0x1D);
@@ -41,6 +43,8 @@ pub fn apply(context: &egui::Context) {
     ] {
         widget.corner_radius = CornerRadius::same(7);
     }
+    // Names can be in any language. egui's own fonts only have Latin, Greek and Cyrillic letters.
+    context.add_font_provider(Arc::new(SystemFontProvider::new()));
     context.set_theme(egui::Theme::Dark);
     context.set_visuals_of(egui::Theme::Dark, visuals);
     context.all_styles_mut(|style| {

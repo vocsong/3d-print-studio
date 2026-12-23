@@ -259,6 +259,28 @@ fn a_new_project_needs_a_name() {
     window.get_by_label("Garden hook");
 }
 
+/// The test window panics if it can't draw a letter. The app would show an empty box.
+#[test]
+fn names_can_be_in_any_language() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut window, _) = open(folder.path());
+    window.run_steps(3);
+    // Some Windows servers come without East Asian fonts.
+    let eastern = !cfg!(windows) || Path::new(r"C:\Windows\Fonts\msyh.ttc").exists();
+    let names = ["Łódź für Ελλάδα и мир", "مزهرية", "אגרטל", "Vase 🏺"];
+    let eastern = ["花瓶支架", "花びん", "꽃병"]
+        .into_iter()
+        .filter(|_| eastern);
+    for name in names.into_iter().chain(eastern) {
+        click(&mut window, "New project");
+        type_into(&mut window, "Project name", name);
+        click(&mut window, "Create");
+        click(&mut window, "Library");
+        window.get_by_label(name);
+    }
+    shot(&mut window, "languages");
+}
+
 #[test]
 fn a_second_window_says_the_library_is_in_use() {
     let folder = tempfile::tempdir().unwrap();
