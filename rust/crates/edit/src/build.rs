@@ -30,8 +30,8 @@ impl From<studio_cad::CadError> for EditError {
 /// part is described once, so both are the same part.
 pub trait Shape: Sized {
     fn block(corner: [f64; 3], size: [f64; 3]) -> Result<Self>;
-    /// Around the origin.
-    fn ball(radius: f64) -> Result<Self>;
+    /// A ball around `middle` that's going to have these holes.
+    fn ball(radius: f64, middle: [f64; 3], holes: &[Holes]) -> Result<Self>;
     /// A round rod from `start` along `direction`. `sides` stand in for the circle, if it needs
     /// them.
     fn rod(
@@ -59,8 +59,8 @@ impl Shape for Solid {
         Ok(solid.translate(corner)?)
     }
 
-    fn ball(radius: f64) -> Result<Self> {
-        Ok(Self::sphere(radius, BALL)?)
+    fn ball(radius: f64, middle: [f64; 3], _: &[Holes]) -> Result<Self> {
+        Self::sphere(radius, BALL)?.moved(middle)
     }
 
     fn rod(
@@ -116,8 +116,11 @@ impl Shape for Exact {
         Self(vec![studio_cad::Solid::cuboid(size)?]).moved(corner)
     }
 
-    fn ball(radius: f64) -> Result<Self> {
-        Ok(Self(vec![studio_cad::Solid::sphere(radius)?]))
+    fn ball(radius: f64, middle: [f64; 3], holes: &[Holes]) -> Result<Self> {
+        let ball = studio_cad::Solid::sphere(radius)?;
+        let [x, y, z] = seam_turn(radius, middle, holes);
+        let rows = [0, 1, 2].map(|row| [x[row], y[row], z[row], middle[row]]);
+        Ok(Self(vec![ball.placed(&rows)?]))
     }
 
     fn rod(
@@ -228,7 +231,63 @@ pub fn block(corner: [f64; 3], size: [f64; 3]) -> Result<Solid> {
     Ok(Solid::cuboid(size)?.translate(corner)?)
 }
 
-fn base<S: Shape>(base: &Base) -> Result<S> {
+/// How to turn an exact ball before drilling these holes. Its surface is closed along a line from
+/// pole to pole, and a file with a hole through that line can't be read back. A ball looks the same
+/// however it's turned, so the line goes where it's furthest from any hole. Returns where its X, Y
+/// and Z go.
+fn seam_turn(radius: f64, middle: [f64; 3], holes: &[Holes]) -> [[f64; 3]; 3] {
+    const TRIES: u32 = 400;
+    let mut drills = Vec::new();
+    for row in holes {
+        let along = unit(row.direction);
+        for number in 0..row.count {
+            let start: [f64; 3] = std::array::from_fn(|axis| {
+                row.start[axis] + row.step[axis] * f64::from(number) - middle[axis]
+            });
+            drills.push((start, along, row.diameter / 2.0));
+        }
+    }
+    // How far the line stays from the nearest hole.
+    let room = |[x, _, z]: &[[f64; 3]; 3]| {
+        let places = (0..=16).map(|step| {
+            let (up, out) = (std::f64::consts::PI * (f64::from(step) / 16.0 - 0.5)).sin_cos();
+            [0, 1, 2].map(|axis| radius * (x[axis] * out + z[axis] * up))
+        });
+        let mut least = f64::INFINITY;
+        for place in places {
+            for (start, along, wide) in &drills {
+                let away = [0, 1, 2].map(|axis| place[axis] - start[axis]);
+                least = least.min(length(cross(away, *along)) - wide);
+            }
+        }
+        least
+    };
+    let plain = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let (mut best, mut most) = (plain, room(&plain));
+    for number in 0..TRIES {
+        // Spread evenly over all directions, and never the same angle twice.
+        if most > radius * 0.2 {
+            break;
+        }
+        let number = f64::from(number);
+        let up = 1.0 - 2.0 * (number + 0.5) / f64::from(TRIES);
+        let (sin, cos) = (number * 2.399_963).sin_cos();
+        let out = (1.0 - up * up).sqrt();
+        let z = [out * cos, out * sin, up];
+        let aside = if up.abs() < 0.9 { UP } else { [1.0, 0.0, 0.0] };
+        let (first, second) = (unit(cross(aside, z)), cross(z, unit(cross(aside, z))));
+        let (sin, cos) = (number * std::f64::consts::GOLDEN_RATIO).sin_cos();
+        let x = [0, 1, 2].map(|axis| first[axis] * cos + second[axis] * sin);
+        let turn = [x, cross(z, x), z];
+        let found = room(&turn);
+        if found > most {
+            (best, most) = (turn, found);
+        }
+    }
+    best
+}
+
+fn base<S: Shape>(base: &Base, holes: &[Holes]) -> Result<S> {
     match *base {
         Base::Block {
             width,
@@ -238,7 +297,7 @@ fn base<S: Shape>(base: &Base) -> Result<S> {
         Base::Cylinder { diameter, height } => upright(0.0, 0.0, 0.0, diameter, height, ROUND),
         Base::Sphere { diameter } => {
             let radius = diameter / 2.0;
-            S::ball(radius)?.moved([0.0, 0.0, radius])
+            S::ball(radius, [0.0, 0.0, radius], holes)
         }
         Base::OpenBox {
             width,
@@ -400,7 +459,7 @@ fn whole<S: Shape>(recipe: &Recipe) -> Result<S> {
             },
             Some(edges),
         ) => S::with_edges(*width, *depth, *height, edges)?,
-        (shape, _) => base(shape)?,
+        (shape, _) => base(shape, &recipe.holes)?,
     };
     for holes in &recipe.holes {
         solid = drill(solid, holes)?;

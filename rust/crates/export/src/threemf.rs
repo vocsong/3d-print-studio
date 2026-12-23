@@ -2,14 +2,14 @@
 
 use crate::zip;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fmt::{Display, LowerExp, Write as _},
     sync::Arc,
 };
 use studio_mesh::{
     Colour, MAX_NOTES, MAX_PART, Mesh, Model, STUDIO_NOTES, Transform, clean_name, fingerprint,
 };
-use studio_scene::{Filament, FileNotes, Object, Plate, Scene};
+use studio_scene::{Filament, FileNotes, Object, Plate, Scene, moved_to_plate, plate_place};
 use studio_worker::Failure;
 
 const MODEL: &str = "3D/3dmodel.model";
@@ -28,9 +28,8 @@ const FILAMENTS: usize = 1;
 const COLOURS: usize = 2;
 /// What a part without a colour looks like here.
 const PLAIN: Colour = [0xC9, 0xCD, 0xD6, 0xFF];
-/// From one plate to the next. Other programs would show all plates on top of each other, so
-/// they're laid out next to each other, the way Bambu Studio does it.
-const PLATE_STEP: f64 = 256.0 * 1.2;
+/// Readers, Studio too, don't take more in one list.
+const MAX_COLOURS: usize = 30_000;
 
 /// Finds the shape in a file.
 pub type FindMesh<'a, F> = &'a mut dyn FnMut(&F) -> Result<Arc<Mesh>, Failure>;
@@ -47,7 +46,12 @@ pub fn write<F: Clone>(
         return Err(Failure::refused("There's nothing on it to export."));
     }
     let filaments = filaments(scene, plate.is_some(), &items);
-    let mut model = ModelText::new(&filaments);
+    let objects: Vec<_> = items
+        .iter()
+        .flat_map(|item| &item.objects)
+        .copied()
+        .collect();
+    let mut model = ModelText::new(&filaments, has_many_colours(&objects));
     for item in &items {
         model.add(item, mesh)?;
     }
@@ -98,19 +102,14 @@ struct Item<'a, F> {
 impl<F> Item<'_, F> {
     /// Where everything on its plate goes.
     fn place(&self) -> Result<Transform, Failure> {
-        let [x, y] = self.away;
-        let rows = [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.0]];
-        Transform::new(rows).map_err(Failure::refused)
+        Transform::new(moved_to_plate(self.away)).map_err(Failure::refused)
     }
 }
 
 fn items<'a, F>(scene: &'a Scene<F>, plates: &[&Plate]) -> Vec<Item<'a, F>> {
-    let columns = (1..).find(|columns| columns * columns >= plates.len());
-    let columns = columns.unwrap_or(1);
     let mut items: Vec<Item<'a, F>> = Vec::new();
     for (number, plate) in plates.iter().enumerate() {
-        let (column, row) = (number % columns, number / columns);
-        let away = [column as f64 * PLATE_STEP, row as f64 * -PLATE_STEP];
+        let away = plate_place(number, plates.len());
         let start = items.len();
         for id in &plate.objects {
             let Some(object) = scene.objects.iter().find(|object| object.id == *id) else {
@@ -226,8 +225,21 @@ fn name<F>(object: &Object<F>) -> String {
     quoted(&clean_name(Some(&object.name), "Part"))
 }
 
+/// Whether these have more different colours than there can be in one file.
+pub(crate) fn has_many_colours<F>(objects: &[&Object<F>]) -> bool {
+    // Colours only count where there's no filament.
+    let shown = objects.iter().filter(|object| object.filament.is_none());
+    let colours = shown.flat_map(|object| {
+        let corners = object.corner_colours.values().flatten().copied();
+        corners.chain(object.colour).chain([PLAIN])
+    });
+    colours.collect::<HashSet<_>>().len() > MAX_COLOURS
+}
+
 /// The model file while it's being written.
 struct ModelText<'a, F> {
+    /// There are too many colours, so the ones that are nearly the same become one.
+    coarse: bool,
     filaments: String,
     /// Where each filament is in the list.
     places: HashMap<u32, usize>,
@@ -241,7 +253,7 @@ struct ModelText<'a, F> {
 }
 
 impl<'a, F> ModelText<'a, F> {
-    fn new(filaments: &[&Filament]) -> Self {
+    fn new(filaments: &[&Filament], coarse: bool) -> Self {
         let mut list = String::new();
         for filament in filaments {
             let name = match &filament.name {
@@ -255,6 +267,7 @@ impl<'a, F> ModelText<'a, F> {
             let _ = write!(list, r#"<base name="{name}" displaycolor="{colour}"/>"#);
         }
         Self {
+            coarse,
             filaments: list,
             places: filaments.iter().zip(0..).map(|(f, n)| (f.id, n)).collect(),
             colours: String::new(),
@@ -267,6 +280,18 @@ impl<'a, F> ModelText<'a, F> {
     }
 
     fn colour(&mut self, colour: Colour) -> usize {
+        let colour = if self.coarse {
+            // Eyes tell the least difference in blue. This leaves 16,384 colours at most.
+            let [red, green, blue, _] = colour;
+            [
+                red & 0xF8 | red >> 5,
+                green & 0xF8 | green >> 5,
+                blue & 0xF0 | blue >> 4,
+                0xFF,
+            ]
+        } else {
+            colour
+        };
         let next = self.colour_places.len();
         *self.colour_places.entry(colour).or_insert_with(|| {
             let _ = write!(self.colours, r#"<m:color color="{}"/>"#, hex(colour));
