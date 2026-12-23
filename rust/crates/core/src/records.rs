@@ -70,6 +70,15 @@ impl Changes<'_> {
         one(&self.tx, kind, id)
     }
 
+    /// See [`Store::records`].
+    pub fn records<T: DeserializeOwned>(
+        &self,
+        kind: &str,
+        owner: Option<RecordId>,
+    ) -> Result<Vec<Record<T>>, Error> {
+        all(&self.tx, kind, owner)
+    }
+
     pub fn add_record<T: Serialize>(
         &self,
         kind: &str,
