@@ -2,6 +2,7 @@
 //! so they can be reused without a window.
 
 mod engine;
+mod imports;
 mod library;
 mod project;
 mod text;
@@ -31,6 +32,7 @@ pub struct StudioApp {
     engine: Result<Engine, String>,
     choose_file: ChooseFile,
     library: library::LibraryPage,
+    imports: imports::Imports,
     project: Option<project::ProjectPage>,
     problems: Vec<String>,
     /// For drawing in 3D. Some computers can't.
@@ -48,6 +50,7 @@ impl StudioApp {
             engine: engine.map_err(|error| error.to_string()),
             choose_file,
             library: library::LibraryPage::default(),
+            imports: imports::Imports::default(),
             project: None,
             problems: Vec::new(),
             graphics: context.wgpu_render_state.clone(),
@@ -76,7 +79,7 @@ impl eframe::App for StudioApp {
             .inner_margin(Margin::symmetric(14, 20));
         Panel::left("sections")
             .resizable(false)
-            .exact_size(200.0)
+            .exact_size(168.0)
             .frame(side)
             .show(ui, |ui| {
                 ui.label(RichText::new(TITLE).strong().size(17.0));
@@ -96,7 +99,7 @@ impl eframe::App for StudioApp {
             });
         let page = Frame::new()
             .fill(theme::BASE)
-            .inner_margin(Margin::symmetric(28, 22));
+            .inner_margin(Margin::symmetric(20, 18));
         CentralPanel::default().frame(page).show(ui, |ui| {
             self.problems.retain(|problem| {
                 let mut keep = true;
@@ -108,13 +111,14 @@ impl eframe::App for StudioApp {
                 });
                 keep
             });
+            let (imports, choose) = (&mut self.imports, &mut self.choose_file);
             let next = match &mut self.project {
                 // Turning the wheel over the 3D view zooms, so this page doesn't scroll.
-                Some(project) => project.show(ui, engine),
+                Some(project) => project.show(ui, engine, imports, choose),
                 None => {
                     let library = &mut self.library;
                     let page = ScrollArea::vertical().auto_shrink(false);
-                    page.show(ui, |ui| library.show(ui, engine, &mut self.choose_file))
+                    page.show(ui, |ui| library.show(ui, engine, imports, choose))
                         .inner
                 }
             };

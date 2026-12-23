@@ -2,8 +2,11 @@
 //!
 //! Every [`Solid`] has passed the same checks: OCCT calls it valid, it has a positive
 //! volume and it stays within the face limit. Nothing here returns an unchecked shape.
+//!
+//! Everything can be called from any thread. Calls that use OCCT wait for each other.
 
 mod step;
+mod turn;
 
 pub use step::check_step;
 
@@ -85,8 +88,14 @@ pub struct Mesh {
     pub triangles: Vec<[usize; 3]>,
 }
 
-#[derive(Clone)]
 pub struct Solid(cadrum::Solid);
+
+impl Clone for Solid {
+    fn clone(&self) -> Self {
+        let _turn = turn::take();
+        Self(self.0.clone())
+    }
+}
 
 impl Solid {
     fn checked(inner: cadrum::Solid) -> Result<Self, CadError> {
@@ -117,10 +126,12 @@ impl Solid {
     /// [`check_step`].
     pub fn from_step(bytes: &[u8]) -> Result<Vec<Self>, CadError> {
         check_step(bytes)?;
+        let _turn = turn::take();
         Self::checked_all(cadrum::Solid::read_step(&mut &*bytes, Step::default()).map_err(kernel)?)
     }
 
     pub fn to_step(&self) -> Result<Vec<u8>, CadError> {
+        let _turn = turn::take();
         let mut out = Vec::new();
         cadrum::Solid::write_step([&self.0], &mut out, Step::default()).map_err(kernel)?;
         Ok(out)
@@ -128,6 +139,7 @@ impl Solid {
 
     /// Reads OCCT's binary B-rep format. No repair happens here, so a damaged solid is refused.
     pub fn from_brep(bytes: &[u8]) -> Result<Vec<Self>, CadError> {
+        let _turn = turn::take();
         if bytes.len() > MAX_FILE_BYTES {
             return Err(CadError::TooLarge);
         }
@@ -135,6 +147,7 @@ impl Solid {
     }
 
     pub fn to_brep(&self) -> Result<Vec<u8>, CadError> {
+        let _turn = turn::take();
         let mut out = Vec::new();
         cadrum::Solid::write_brep([&self.0], &mut out).map_err(kernel)?;
         Ok(out)
@@ -142,6 +155,7 @@ impl Solid {
 
     /// A box with one corner at the origin.
     pub fn cuboid(size: [f64; 3]) -> Result<Self, CadError> {
+        let _turn = turn::take();
         if !size.into_iter().all(usable_length) {
             return Err(CadError::Invalid);
         }
@@ -150,6 +164,7 @@ impl Solid {
 
     /// A cylinder from `start` along `axis`, whose length is the height.
     pub fn cylinder(start: [f64; 3], axis: [f64; 3], radius: f64) -> Result<Self, CadError> {
+        let _turn = turn::take();
         let (start, axis) = (DVec3::from_array(start), DVec3::from_array(axis));
         if !usable_point(start) || !usable_length(axis.length()) || !usable_length(radius) {
             return Err(CadError::Invalid);
@@ -159,6 +174,7 @@ impl Solid {
 
     /// Removes `tool`. Fails if that leaves nothing or splits the solid.
     pub fn cut(&self, tool: &Self) -> Result<Self, CadError> {
+        let _turn = turn::take();
         let left = (&self.0 - &tool.0).build_vec().map_err(kernel)?;
         match <[_; 1]>::try_from(left) {
             Ok([solid]) => Self::checked(solid),
@@ -168,6 +184,7 @@ impl Solid {
 
     /// Turns the solid about an axis through the origin, by the right-hand rule.
     pub fn rotated(&self, axis: [f64; 3], radians: f64) -> Result<Self, CadError> {
+        let _turn = turn::take();
         let axis = DVec3::from_array(axis);
         if !axis.is_finite() || axis.length() < 1e-8 || !radians.is_finite() {
             return Err(CadError::Invalid);
@@ -184,6 +201,7 @@ impl Solid {
 
     /// Rounds the edges that run straight up.
     pub fn fillet_upright_edges(&self, radius: f64) -> Result<Self, CadError> {
+        let _turn = turn::take();
         if !usable_length(radius) {
             return Err(CadError::Invalid);
         }
@@ -196,6 +214,7 @@ impl Solid {
 
     /// Bevels the edges that run straight up.
     pub fn chamfer_upright_edges(&self, distance: f64) -> Result<Self, CadError> {
+        let _turn = turn::take();
         if !usable_length(distance) {
             return Err(CadError::Invalid);
         }
@@ -207,11 +226,13 @@ impl Solid {
     }
 
     pub fn volume(&self) -> f64 {
+        let _turn = turn::take();
         self.0.volume()
     }
 
     /// The exact extent of the surfaces, without the padding OCCT normally adds.
     pub fn bounds(&self) -> Result<Bounds, CadError> {
+        let _turn = turn::take();
         let [x0, y0, z0, x1, y1, z1] = self.0.exact_bounds().map_err(kernel)?;
         Ok(Bounds {
             min: [x0, y0, z0],
@@ -220,6 +241,7 @@ impl Solid {
     }
 
     pub fn faces(&self) -> Vec<Face> {
+        let _turn = turn::take();
         self.0
             .iter_face()
             .map(|face| Face {
@@ -236,6 +258,7 @@ impl Solid {
     /// Triangles with the detail the Python version uses: 5% of each edge's size and 0.15 rad.
     /// Neighbouring faces don't share vertices.
     pub fn mesh(&self) -> Result<Mesh, CadError> {
+        let _turn = turn::take();
         let detail = Tessellation {
             deflection_linear: 0.05,
             deflection_angular: 0.15,

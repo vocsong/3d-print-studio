@@ -8,10 +8,11 @@ use std::{
 };
 use studio_cad::Solid;
 use studio_core::{AssetId, Error, Job, JobState, ProjectId, Store};
-use studio_import::{Limits, WORKER_FLAG, Worker, import, queue_import, save_import};
+use studio_import::{Place, import, queue_import, save_import};
 use studio_mesh::{Mesh, Role, Source, Status, Transform, Unit};
-use studio_reference::{Answer, cases, differences};
+use studio_reference::{Answer, cases, differences, repository};
 use studio_scene::{Object, Scene};
+use studio_worker::{Limits, WORKER_FLAG, Worker};
 
 fn worker() -> Worker {
     Worker {
@@ -27,7 +28,7 @@ fn run(store: &Store, worker: &Worker) -> Job {
 }
 
 fn import_bytes(store: &Store, bytes: &[u8], name: &str, unit: Unit) -> Job {
-    queue_import(store, &mut &*bytes, name, unit).unwrap();
+    queue_import(store, &mut &*bytes, name, unit, None).unwrap();
     run(store, &worker())
 }
 
@@ -249,7 +250,7 @@ fn every_recorded_model_imports_as_in_python() {
         let before = store.projects().unwrap().len();
         // An empty file is refused before there's a job.
         if bytes.is_empty() {
-            let queued = queue_import(&store, &mut &*bytes, &case.name, unit);
+            let queued = queue_import(&store, &mut &*bytes, &case.name, unit, None);
             assert!(matches!(queued, Err(Error::EmptyFile)));
             refused += 1;
             continue;
@@ -299,7 +300,14 @@ fn a_worker_that_fails_saves_nothing_and_the_next_import_still_works() {
         ("eat memory", worker(), "too much memory"),
         ("anything", missing, "couldn't be used"),
     ] {
-        queue_import(&store, &mut input.as_bytes(), "a.stl", Unit::Millimetre).unwrap();
+        queue_import(
+            &store,
+            &mut input.as_bytes(),
+            "a.stl",
+            Unit::Millimetre,
+            None,
+        )
+        .unwrap();
         let started = Instant::now();
         let job = run(&store, &worker);
         assert_eq!(job.state, JobState::Failed, "{input}");
@@ -332,7 +340,7 @@ fn a_worker_that_fails_saves_nothing_and_the_next_import_still_works() {
 fn cancelling_stops_the_worker_at_once() {
     let folder = tempfile::tempdir().unwrap();
     let store = Store::open(folder.path()).unwrap();
-    let id = queue_import(&store, &mut &b"hang"[..], "a.stl", Unit::Millimetre).unwrap();
+    let id = queue_import(&store, &mut &b"hang"[..], "a.stl", Unit::Millimetre, None).unwrap();
     let work = folder.path().join("work").join(id.0.to_string());
     thread::scope(|scope| {
         let running = scope.spawn(|| run(&store, &worker()));
@@ -436,12 +444,89 @@ fn only_known_kinds_and_sizes_are_queued() {
     let folder = tempfile::tempdir().unwrap();
     let store = Store::open(folder.path()).unwrap();
     for name in ["a.gcode", "a", ".stl", "a.stl.exe", ""] {
-        let queued = queue_import(&store, &mut &b"x"[..], name, Unit::Millimetre);
+        let queued = queue_import(&store, &mut &b"x"[..], name, Unit::Millimetre, None);
         assert!(matches!(queued, Err(Error::Job(_))), "{name}");
     }
     let limit = studio_cad::MAX_FILE_BYTES;
     let bytes = vec![b' '; limit + 1];
-    let queue = |size: usize| queue_import(&store, &mut &bytes[..size], "a.STEP", Unit::Millimetre);
+    let queue = |size: usize| {
+        queue_import(
+            &store,
+            &mut &bytes[..size],
+            "a.STEP",
+            Unit::Millimetre,
+            None,
+        )
+    };
     assert!(queue(limit).is_ok());
     assert!(matches!(queue(limit + 1), Err(Error::Job(_))));
+}
+
+#[test]
+fn a_file_can_be_added_to_a_project() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = Store::open(folder.path()).unwrap();
+    let model =
+        |name: &str| fs::read(repository().join("rust/reference/inputs").join(name)).unwrap();
+    let mm = Unit::Millimetre;
+    let lamp = import_bytes(&store, &model("bambu-project.3mf"), "lamp.3mf", mm);
+    let project = lamp.result.unwrap()["project"].as_i64().unwrap();
+    let add = |name: &str, plate: &str| {
+        let place = Place {
+            project,
+            plate: plate.to_owned(),
+        };
+        queue_import(&store, &mut &*model(name), name, mm, Some(place)).unwrap();
+        run(&store, &worker())
+    };
+    let latest = || {
+        let revision = store.project(ProjectId(project)).unwrap().current_revision;
+        let scene = store.revision(ProjectId(project), revision).unwrap().scene;
+        let scene: Scene<i64> = serde_json::from_value(scene).unwrap();
+        scene.check().unwrap();
+        (revision, scene)
+    };
+    let (_, before) = latest();
+
+    let job = add("cube-binary.stl", "4");
+    assert_eq!(
+        job.result.unwrap(),
+        json!({"project": project, "added": true})
+    );
+    let (revision, scene) = latest();
+    assert_eq!((revision, scene.objects.len()), (2, 8));
+    let cube = &scene.objects[7];
+    assert_eq!((cube.name.as_str(), cube.import), ("cube-binary", Some(1)));
+    assert_eq!(scene.plates[1].objects.last(), Some(&cube.id));
+    assert_eq!(scene.objects[..7], before.objects[..]);
+
+    // The same project again: its plates come after, and its filaments are the same ones.
+    add("bambu-project.3mf", "1");
+    let (_, scene) = latest();
+    assert_eq!((scene.objects.len(), scene.plates.len()), (15, 6));
+    assert_eq!(scene.filaments, before.filaments);
+    let ids: Vec<_> = scene.plates.iter().map(|plate| plate.id.as_str()).collect();
+    assert_eq!(ids, ["1", "4", "unassigned", "2", "3", "5"]);
+    assert_eq!(scene.objects[8].filament, before.objects[0].filament);
+    assert_eq!(
+        scene.objects[8].face_filaments,
+        before.objects[0].face_filaments
+    );
+    assert_ne!(scene.objects[8].group, scene.objects[0].group);
+    assert_eq!(scene.objects[8].group, scene.objects[9].group);
+
+    // If the plate is gone, the first one takes it.
+    add("cube-binary.stl", "gone");
+    assert_eq!(latest().1.plates[0].objects.len(), 4);
+    // Too much for one project: nothing changes.
+    let full = loop {
+        let before = latest();
+        let job = add("bambu-project.3mf", "1");
+        if job.state == JobState::Failed {
+            assert_eq!(latest(), before);
+            break job.error.unwrap();
+        }
+        assert!(latest().1.objects.len() <= 128);
+    };
+    assert!(full.contains("128 objects"), "{full}");
 }

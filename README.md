@@ -19,7 +19,7 @@ On Windows PowerShell, set ` $env:STUDIO_SIMULATOR = '1' ` before the `serve` co
 
 ## Rust desktop app (in progress)
 
-A Rust desktop app for Windows and macOS is being built in `rust/` to replace this version. So far it imports models, files them in a searchable library and shows them in 3D. With [rustup](https://rustup.rs) and a C++ compiler installed, run `cargo run` from `rust/`. It keeps its library in `%LOCALAPPDATA%\Vocs 3D Studio` on Windows or `~/Library/Application Support/Vocs 3D Studio` on a Mac. Set `STUDIO_DATA_FOLDER` to use another folder. See the [spec](docs/specs/2026-12-23-rust-desktop-app.md).
+A Rust desktop app for Windows and macOS is being built in `rust/` to replace this version. So far it imports models, files them in a searchable library, shows them in 3D, and lets you move, turn, resize, copy and arrange them, with undo. With [rustup](https://rustup.rs) and a C++ compiler installed, run `cargo run` from `rust/`. It keeps its library in `%LOCALAPPDATA%\Vocs 3D Studio` on Windows or `~/Library/Application Support/Vocs 3D Studio` on a Mac. Set `STUDIO_DATA_FOLDER` to use another folder. See the [spec](docs/specs/2026-12-23-rust-desktop-app.md).
 
 ## Supported workflows and boundaries
 

@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 autotests = false
 
-# The app does this job itself when started with `--import-worker`. This one is for the tests.
+# The app does this job itself when started with `--worker`. This one is for the tests.
 [[bin]]
 name = "import-worker-for-tests"
 path = "tests/worker.rs"
@@ -16,14 +16,14 @@ test = false
 name = "import"
 
 [dependencies]
-memory-stats = "1.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-sha2 = "0.11"
 studio-cad = { path = "../cad" }
 studio-core = { path = "../core" }
+studio-edit = { path = "../edit" }
 studio-mesh = { path = "../mesh" }
 studio-scene = { path = "../scene" }
+studio-worker = { path = "../worker" }
 
 [dev-dependencies]
 studio-reference = { path = "../../reference" }

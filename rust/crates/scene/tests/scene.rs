@@ -15,7 +15,7 @@ fn sample() -> Value {
             "face_filaments": {"0": 2}, "corner_colours": {"0": [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2]]},
             "vendor_paint": {"0": {"paint_color": "4"}}, "vendor_role": null,
             "texture": {"image": 9, "corners": 10, "sampler": {"magnify": 9729, "minify": null, "wrap_s": null, "wrap_t": null}},
-            "import": 0, "source": {"Gltf": {"node": 1, "part": 0}},
+            "group": 4, "import": 0, "source": {"Gltf": {"node": 1, "part": 0}},
         })
     };
     json!({

@@ -44,7 +44,7 @@ pub fn apply(context: &egui::Context) {
     context.set_theme(egui::Theme::Dark);
     context.set_visuals_of(egui::Theme::Dark, visuals);
     context.all_styles_mut(|style| {
-        style.spacing.button_padding = egui::vec2(12.0, 7.0);
+        style.spacing.button_padding = egui::vec2(10.0, 7.0);
         style.spacing.item_spacing = egui::vec2(8.0, 8.0);
         style.spacing.interact_size.y = 32.0;
         for (kind, size) in [
@@ -66,6 +66,18 @@ pub fn panel() -> Frame {
         .stroke(Stroke::new(1.0, BORDER))
         .corner_radius(CornerRadius::same(10))
         .inner_margin(Margin::same(14))
+}
+
+pub fn dialog() -> Frame {
+    panel().inner_margin(Margin::same(20))
+}
+
+/// A button whose name says more than its text, for screen readers.
+pub fn named_button(ui: &mut Ui, text: &str, name: &str) -> bool {
+    let button = ui.button(text);
+    let enabled = ui.is_enabled();
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
+    button.clicked()
 }
 
 /// The one thing on a screen the user most likely wants.

@@ -1,0 +1,2340 @@
+{
+ "model": "bambu-project.3mf",
+ "steps": [
+  {
+   "objects": [
+    0,
+    3,
+    6
+   ],
+   "operation": "move",
+   "parameters": {
+    "offset": [
+     1,
+     2,
+     3
+    ]
+   },
+   "scene": {
+    "filaments": [
+     {
+      "color": "#D32F2F",
+      "material": "PLA",
+      "name": "Red PLA Basic"
+     },
+     {
+      "color": "#FFFFFF",
+      "material": "PETG",
+      "name": "Clear PETG"
+     },
+     {
+      "color": "#00AE42",
+      "material": "PLA"
+     },
+     {
+      "color": "#F5F5F5",
+      "material": "PETG"
+     }
+    ],
+    "objects": [
+     {
+      "bounds": [
+       [
+        51.0,
+        62.0,
+        3.0
+       ],
+       [
+        61.0,
+        72.0,
+        13.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       51.0,
+       0.0,
+       1.0,
+       0.0,
+       62.0,
+       0.0,
+       0.0,
+       1.0,
+       3.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        51.0,
+        65.0,
+        5.0
+       ],
+       [
+        55.0,
+        69.0,
+        9.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       -1.0,
+       0.0,
+       55.0,
+       1.0,
+       0.0,
+       0.0,
+       65.0,
+       0.0,
+       0.0,
+       1.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Cable hole",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        90.0,
+        60.0,
+        0.0
+       ],
+       [
+        100.0,
+        70.0,
+        10.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       90.0,
+       0.0,
+       1.0,
+       0.0,
+       60.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        92.0,
+        67.0,
+        8.0
+       ],
+       [
+        96.0,
+        71.0,
+        12.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       -1.0,
+       0.0,
+       96.0,
+       1.0,
+       0.0,
+       0.0,
+       67.0,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Cable hole",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        10.0,
+        20.0,
+        0.0
+       ],
+       [
+        20.0,
+        30.0,
+        20.0
+       ]
+      ],
+      "filament": 0,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       -1.0,
+       0.0,
+       0.0,
+       20.0,
+       0.0,
+       1.0,
+       0.0,
+       20.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Body",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        15.0,
+        25.0,
+        10.0
+       ],
+       [
+        19.0,
+        29.0,
+        18.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       1.0,
+       0.0,
+       15.0,
+       1.0,
+       0.0,
+       0.0,
+       25.0,
+       0.0,
+       0.0,
+       2.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 4",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        1.0,
+        2.0,
+        3.0
+       ],
+       [
+        7.0,
+        8.0,
+        9.0
+       ]
+      ],
+      "displayColor": "#0000FF80",
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 216.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       1.0,
+       3.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Logo",
+      "paint": {
+       "displayColors": {
+        "f:5": [
+         "#FF0000FF",
+         "#00FF00FF",
+         "#0000FF80"
+        ]
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "c0815f2cf06e8788b3e3414eee595658952f90b8d78d17e42989264aa79efb88"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       6
+      ]
+     },
+     {
+      "id": "4",
+      "objects": [
+       2,
+       3
+      ]
+     },
+     {
+      "id": "unassigned",
+      "objects": [
+       4,
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "operation": "center",
+   "parameters": {
+    "point": [
+     100,
+     50
+    ]
+   },
+   "scene": {
+    "filaments": [
+     {
+      "color": "#D32F2F",
+      "material": "PLA",
+      "name": "Red PLA Basic"
+     },
+     {
+      "color": "#FFFFFF",
+      "material": "PETG",
+      "name": "Clear PETG"
+     },
+     {
+      "color": "#00AE42",
+      "material": "PLA"
+     },
+     {
+      "color": "#F5F5F5",
+      "material": "PETG"
+     }
+    ],
+    "objects": [
+     {
+      "bounds": [
+       [
+        95.0,
+        45.0,
+        3.0
+       ],
+       [
+        105.0,
+        55.0,
+        13.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       95.0,
+       0.0,
+       1.0,
+       0.0,
+       45.0,
+       0.0,
+       0.0,
+       1.0,
+       3.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        95.0,
+        48.0,
+        5.0
+       ],
+       [
+        99.0,
+        52.0,
+        9.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       -1.0,
+       0.0,
+       99.0,
+       1.0,
+       0.0,
+       0.0,
+       48.0,
+       0.0,
+       0.0,
+       1.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Cable hole",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        95.0,
+        44.5,
+        0.0
+       ],
+       [
+        105.0,
+        54.5,
+        10.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       95.0,
+       0.0,
+       1.0,
+       0.0,
+       44.5,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        97.0,
+        51.5,
+        8.0
+       ],
+       [
+        101.0,
+        55.5,
+        12.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       -1.0,
+       0.0,
+       101.0,
+       1.0,
+       0.0,
+       0.0,
+       51.5,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Cable hole",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        10.0,
+        20.0,
+        0.0
+       ],
+       [
+        20.0,
+        30.0,
+        20.0
+       ]
+      ],
+      "filament": 0,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       -1.0,
+       0.0,
+       0.0,
+       20.0,
+       0.0,
+       1.0,
+       0.0,
+       20.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Body",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        15.0,
+        25.0,
+        10.0
+       ],
+       [
+        19.0,
+        29.0,
+        18.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       1.0,
+       0.0,
+       15.0,
+       1.0,
+       0.0,
+       0.0,
+       25.0,
+       0.0,
+       0.0,
+       2.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 4",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        1.0,
+        2.0,
+        3.0
+       ],
+       [
+        7.0,
+        8.0,
+        9.0
+       ]
+      ],
+      "displayColor": "#0000FF80",
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 216.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       1.0,
+       3.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Logo",
+      "paint": {
+       "displayColors": {
+        "f:5": [
+         "#FF0000FF",
+         "#00FF00FF",
+         "#0000FF80"
+        ]
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "c0815f2cf06e8788b3e3414eee595658952f90b8d78d17e42989264aa79efb88"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       6
+      ]
+     },
+     {
+      "id": "4",
+      "objects": [
+       2,
+       3
+      ]
+     },
+     {
+      "id": "unassigned",
+      "objects": [
+       4,
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    2,
+    3
+   ],
+   "operation": "arrange",
+   "parameters": {
+    "bedSize": [
+     256,
+     256
+    ]
+   },
+   "scene": {
+    "filaments": [
+     {
+      "color": "#D32F2F",
+      "material": "PLA",
+      "name": "Red PLA Basic"
+     },
+     {
+      "color": "#FFFFFF",
+      "material": "PETG",
+      "name": "Clear PETG"
+     },
+     {
+      "color": "#00AE42",
+      "material": "PLA"
+     },
+     {
+      "color": "#F5F5F5",
+      "material": "PETG"
+     }
+    ],
+    "objects": [
+     {
+      "bounds": [
+       [
+        95.0,
+        45.0,
+        3.0
+       ],
+       [
+        105.0,
+        55.0,
+        13.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       95.0,
+       0.0,
+       1.0,
+       0.0,
+       45.0,
+       0.0,
+       0.0,
+       1.0,
+       3.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        95.0,
+        48.0,
+        5.0
+       ],
+       [
+        99.0,
+        52.0,
+        9.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       -1.0,
+       0.0,
+       99.0,
+       1.0,
+       0.0,
+       0.0,
+       48.0,
+       0.0,
+       0.0,
+       1.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Cable hole",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        2.0,
+        2.0,
+        0.0
+       ],
+       [
+        12.0,
+        12.0,
+        10.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       1.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        14.0,
+        2.0,
+        0.0
+       ],
+       [
+        18.0,
+        6.0,
+        4.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       -1.0,
+       0.0,
+       18.0,
+       1.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Cable hole",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        10.0,
+        20.0,
+        0.0
+       ],
+       [
+        20.0,
+        30.0,
+        20.0
+       ]
+      ],
+      "filament": 0,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       -1.0,
+       0.0,
+       0.0,
+       20.0,
+       0.0,
+       1.0,
+       0.0,
+       20.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Body",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        15.0,
+        25.0,
+        10.0
+       ],
+       [
+        19.0,
+        29.0,
+        18.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       1.0,
+       0.0,
+       15.0,
+       1.0,
+       0.0,
+       0.0,
+       25.0,
+       0.0,
+       0.0,
+       2.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 4",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        1.0,
+        2.0,
+        3.0
+       ],
+       [
+        7.0,
+        8.0,
+        9.0
+       ]
+      ],
+      "displayColor": "#0000FF80",
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 216.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       1.0,
+       3.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Logo",
+      "paint": {
+       "displayColors": {
+        "f:5": [
+         "#FF0000FF",
+         "#00FF00FF",
+         "#0000FF80"
+        ]
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "c0815f2cf06e8788b3e3414eee595658952f90b8d78d17e42989264aa79efb88"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       6
+      ]
+     },
+     {
+      "id": "4",
+      "objects": [
+       2,
+       3
+      ]
+     },
+     {
+      "id": "unassigned",
+      "objects": [
+       4,
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0,
+    2
+   ],
+   "operation": "arrange",
+   "parameters": {
+    "bedSize": [
+     256,
+     256
+    ]
+   },
+   "refused": "Arrange needs all objects from one plate"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "duplicate",
+   "parameters": {
+    "plateId": "4"
+   },
+   "scene": {
+    "filaments": [
+     {
+      "color": "#D32F2F",
+      "material": "PLA",
+      "name": "Red PLA Basic"
+     },
+     {
+      "color": "#FFFFFF",
+      "material": "PETG",
+      "name": "Clear PETG"
+     },
+     {
+      "color": "#00AE42",
+      "material": "PLA"
+     },
+     {
+      "color": "#F5F5F5",
+      "material": "PETG"
+     }
+    ],
+    "objects": [
+     {
+      "bounds": [
+       [
+        95.0,
+        45.0,
+        3.0
+       ],
+       [
+        105.0,
+        55.0,
+        13.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       95.0,
+       0.0,
+       1.0,
+       0.0,
+       45.0,
+       0.0,
+       0.0,
+       1.0,
+       3.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        95.0,
+        48.0,
+        5.0
+       ],
+       [
+        99.0,
+        52.0,
+        9.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       -1.0,
+       0.0,
+       99.0,
+       1.0,
+       0.0,
+       0.0,
+       48.0,
+       0.0,
+       0.0,
+       1.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Cable hole",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        2.0,
+        2.0,
+        0.0
+       ],
+       [
+        12.0,
+        12.0,
+        10.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       1.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        14.0,
+        2.0,
+        0.0
+       ],
+       [
+        18.0,
+        6.0,
+        4.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       -1.0,
+       0.0,
+       18.0,
+       1.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Cable hole",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        10.0,
+        20.0,
+        0.0
+       ],
+       [
+        20.0,
+        30.0,
+        20.0
+       ]
+      ],
+      "filament": 0,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       -1.0,
+       0.0,
+       0.0,
+       20.0,
+       0.0,
+       1.0,
+       0.0,
+       20.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Body",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        15.0,
+        25.0,
+        10.0
+       ],
+       [
+        19.0,
+        29.0,
+        18.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       1.0,
+       0.0,
+       15.0,
+       1.0,
+       0.0,
+       0.0,
+       25.0,
+       0.0,
+       0.0,
+       2.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 4",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        1.0,
+        2.0,
+        3.0
+       ],
+       [
+        7.0,
+        8.0,
+        9.0
+       ]
+      ],
+      "displayColor": "#0000FF80",
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 216.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       1.0,
+       3.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Logo",
+      "paint": {
+       "displayColors": {
+        "f:5": [
+         "#FF0000FF",
+         "#00FF00FF",
+         "#0000FF80"
+        ]
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "c0815f2cf06e8788b3e3414eee595658952f90b8d78d17e42989264aa79efb88"
+     },
+     {
+      "bounds": [
+       [
+        105.0,
+        55.0,
+        3.0
+       ],
+       [
+        115.0,
+        65.0,
+        13.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       105.0,
+       0.0,
+       1.0,
+       0.0,
+       55.0,
+       0.0,
+       0.0,
+       1.0,
+       3.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade copy",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       6
+      ]
+     },
+     {
+      "id": "4",
+      "objects": [
+       2,
+       3,
+       7
+      ]
+     },
+     {
+      "id": "unassigned",
+      "objects": [
+       4,
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "duplicate",
+   "parameters": {
+    "plateId": "9"
+   },
+   "refused": "Unknown destination plate"
+  },
+  {
+   "objects": [
+    0,
+    1,
+    6
+   ],
+   "operation": "delete",
+   "parameters": {},
+   "scene": {
+    "filaments": [
+     {
+      "color": "#D32F2F",
+      "material": "PLA",
+      "name": "Red PLA Basic"
+     },
+     {
+      "color": "#FFFFFF",
+      "material": "PETG",
+      "name": "Clear PETG"
+     },
+     {
+      "color": "#00AE42",
+      "material": "PLA"
+     },
+     {
+      "color": "#F5F5F5",
+      "material": "PETG"
+     }
+    ],
+    "objects": [
+     {
+      "bounds": [
+       [
+        2.0,
+        2.0,
+        0.0
+       ],
+       [
+        12.0,
+        12.0,
+        10.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       1.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        14.0,
+        2.0,
+        0.0
+       ],
+       [
+        18.0,
+        6.0,
+        4.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       -1.0,
+       0.0,
+       18.0,
+       1.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Cable hole",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        10.0,
+        20.0,
+        0.0
+       ],
+       [
+        20.0,
+        30.0,
+        20.0
+       ]
+      ],
+      "filament": 0,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       -1.0,
+       0.0,
+       0.0,
+       20.0,
+       0.0,
+       1.0,
+       0.0,
+       20.0,
+       0.0,
+       0.0,
+       2.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Body",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     },
+     {
+      "bounds": [
+       [
+        15.0,
+        25.0,
+        10.0
+       ],
+       [
+        19.0,
+        29.0,
+        18.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 64.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.0,
+       1.0,
+       0.0,
+       15.0,
+       1.0,
+       0.0,
+       0.0,
+       25.0,
+       0.0,
+       0.0,
+       2.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 4",
+      "texture": false,
+      "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+     },
+     {
+      "bounds": [
+       [
+        105.0,
+        55.0,
+        3.0
+       ],
+       [
+        115.0,
+        65.0,
+        13.0
+       ]
+      ],
+      "filament": 3,
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 1000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       105.0,
+       0.0,
+       1.0,
+       0.0,
+       55.0,
+       0.0,
+       0.0,
+       1.0,
+       3.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Shade copy",
+      "paint": {
+       "faceFilaments": {
+        "f:0": 1
+       },
+       "vendor": {
+        "f:1": {
+         "paint_color": "1C0"
+        },
+        "f:2": {
+         "mmu_segmentation": "4"
+        }
+       }
+      },
+      "texture": false,
+      "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": []
+     },
+     {
+      "id": "4",
+      "objects": [
+       0,
+       1,
+       4
+      ]
+     },
+     {
+      "id": "unassigned",
+      "objects": [
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "operation": "delete",
+   "parameters": {},
+   "scene": {
+    "filaments": [
+     {
+      "color": "#D32F2F",
+      "material": "PLA",
+      "name": "Red PLA Basic"
+     },
+     {
+      "color": "#FFFFFF",
+      "material": "PETG",
+      "name": "Clear PETG"
+     },
+     {
+      "color": "#00AE42",
+      "material": "PLA"
+     },
+     {
+      "color": "#F5F5F5",
+      "material": "PETG"
+     }
+    ],
+    "objects": [],
+    "plates": [
+     {
+      "id": "1",
+      "objects": []
+     },
+     {
+      "id": "4",
+      "objects": []
+     },
+     {
+      "id": "unassigned",
+      "objects": []
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -2,7 +2,7 @@
 
 use crate::{Changes, Error, ProjectId, Store, library::clean_title, read_json};
 use rusqlite::{Connection, OptionalExtension as _, Row};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
@@ -51,6 +51,82 @@ pub(crate) fn find_project(db: &Connection, id: ProjectId) -> Result<Project, Er
     .ok_or(Error::NotFound("project"))
 }
 
+/// A revision without its scene, for a list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Version {
+    pub number: i64,
+    /// What made it.
+    pub operation: Value,
+    /// Such as `2026-12-23T08:15:30.123Z`.
+    pub created_at: String,
+}
+
+/// Which revisions undo and redo would go to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Steps {
+    pub undo: Option<i64>,
+    pub redo: Option<i64>,
+}
+
+const UNDO: &str = "undo";
+const REDO: &str = "redo";
+const RESTORE: &str = "restore";
+
+/// The revision that first had this one's scene, and what came before that. An undo or a redo
+/// repeats an earlier scene, and says which revision it came from.
+fn first_with_scene(
+    db: &Connection,
+    id: ProjectId,
+    number: i64,
+) -> Result<(i64, Option<i64>), Error> {
+    let (parent, operation) = find_operation(db, id, number)?;
+    let repeats = matches!(operation["operation"].as_str(), Some(UNDO | REDO));
+    match operation["revision"].as_i64() {
+        Some(first) if repeats => Ok((first, find_operation(db, id, first)?.0)),
+        _ => Ok((number, parent)),
+    }
+}
+
+/// The undo that redo would cancel. After an undo, that's the undo itself. A redo says which one
+/// is next, so finding it never takes a walk through the history.
+fn next_to_cancel(db: &Connection, id: ProjectId, number: i64) -> Result<Option<i64>, Error> {
+    let (_, operation) = find_operation(db, id, number)?;
+    Ok(match operation["operation"].as_str() {
+        Some(UNDO) => Some(number),
+        Some(REDO) => operation["next"].as_i64(),
+        _ => None,
+    })
+}
+
+/// The revision that this undo went back from.
+fn undone_by(db: &Connection, id: ProjectId, undo: i64) -> Result<i64, Error> {
+    let (_, operation) = find_operation(db, id, undo)?;
+    operation["undid"]
+        .as_i64()
+        .ok_or(Error::NotFound("revision"))
+}
+
+fn find_steps(db: &Connection, id: ProjectId, current: i64) -> Result<Steps, Error> {
+    let (_, undo) = first_with_scene(db, id, current)?;
+    let redo = next_to_cancel(db, id, current)?;
+    let redo = redo.map(|undo| undone_by(db, id, undo)).transpose()?;
+    Ok(Steps { undo, redo })
+}
+
+fn find_operation(
+    db: &Connection,
+    id: ProjectId,
+    number: i64,
+) -> Result<(Option<i64>, Value), Error> {
+    db.query_row(
+        "SELECT parent, operation FROM revisions WHERE project_id = ?1 AND number = ?2",
+        (id.0, number),
+        |row| Ok((row.get(0)?, read_json(1, &row.get::<_, String>(1)?)?)),
+    )
+    .optional()?
+    .ok_or(Error::NotFound("revision"))
+}
+
 fn find_revision(db: &Connection, id: ProjectId, number: i64) -> Result<Revision, Error> {
     let (parent, scene, operation) = db
         .query_row(
@@ -93,6 +169,29 @@ impl Store {
 
     pub fn revision(&self, id: ProjectId, number: i64) -> Result<Revision, Error> {
         find_revision(&*self.db()?, id, number)
+    }
+
+    /// The latest `limit` versions, newest first.
+    pub fn versions(&self, id: ProjectId, limit: u32) -> Result<Vec<Version>, Error> {
+        let db = self.db()?;
+        let mut query = db.prepare(
+            "SELECT number, operation, created_at FROM revisions WHERE project_id = ?1
+             ORDER BY number DESC LIMIT ?2",
+        )?;
+        let versions = query.query_map((id.0, limit), |row| {
+            Ok(Version {
+                number: row.get(0)?,
+                operation: read_json(1, &row.get::<_, String>(1)?)?,
+                created_at: row.get(2)?,
+            })
+        })?;
+        Ok(versions.collect::<Result<_, _>>()?)
+    }
+
+    pub fn steps(&self, id: ProjectId) -> Result<Steps, Error> {
+        let db = self.db()?;
+        let current = find_project(&db, id)?.current_revision;
+        find_steps(&db, id, current)
     }
 }
 
@@ -145,7 +244,31 @@ impl Changes<'_> {
     /// Goes back to an earlier revision by adding a new one with the same scene.
     pub fn restore(&self, id: ProjectId, expected: i64, earlier: i64) -> Result<i64, Error> {
         let scene = find_revision(&self.tx, id, earlier)?.scene;
-        let operation = serde_json::json!({ "operation": "restore", "revision": earlier });
+        let operation = json!({ "operation": RESTORE, "revision": earlier });
+        self.revise(id, expected, &scene, &operation)
+    }
+
+    /// Goes back one change. Nothing is lost: it can be redone, even after a restart.
+    pub fn undo(&self, id: ProjectId, expected: i64) -> Result<i64, Error> {
+        let (undid, before) = first_with_scene(&self.tx, id, expected)?;
+        let before = before.ok_or(Error::Invalid("There's nothing to undo."))?;
+        let (first, _) = first_with_scene(&self.tx, id, before)?;
+        let scene = find_revision(&self.tx, id, first)?.scene;
+        let operation = json!({ "operation": UNDO, "revision": first, "undid": undid });
+        self.revise(id, expected, &scene, &operation)
+    }
+
+    pub fn redo(&self, id: ProjectId, expected: i64) -> Result<i64, Error> {
+        let undo = next_to_cancel(&self.tx, id, expected)?;
+        let undo = undo.ok_or(Error::Invalid("There's nothing to redo."))?;
+        let to = undone_by(&self.tx, id, undo)?;
+        let scene = find_revision(&self.tx, id, to)?.scene;
+        // Cancelling this undo leaves whatever could be redone before it.
+        let next = match find_operation(&self.tx, id, undo)? {
+            (Some(before), _) => next_to_cancel(&self.tx, id, before)?,
+            (None, _) => None,
+        };
+        let operation = json!({ "operation": REDO, "revision": to, "next": next });
         self.revise(id, expected, &scene, &operation)
     }
 

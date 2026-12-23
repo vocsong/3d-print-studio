@@ -40,6 +40,26 @@ pub struct Edit {
     pub answer: Value,
 }
 
+/// A project changed step by step.
+#[derive(Debug, Clone)]
+pub struct Chain {
+    pub name: String,
+    /// The name of the [`Case`] it starts from, or `None` for an empty project.
+    pub model: Option<String>,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Step {
+    pub operation: String,
+    pub parameters: Value,
+    /// The objects it was given, by position, in order.
+    pub objects: Vec<usize>,
+    /// The triangles it was given, for operations that take some.
+    pub faces: Vec<u32>,
+    pub answer: Answer,
+}
+
 /// The top folder of the repository.
 pub fn repository() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -80,6 +100,40 @@ pub fn edits() -> io::Result<Vec<Edit>> {
         Ok(edit)
     };
     records("expected/edits")?.into_iter().map(read).collect()
+}
+
+/// Every recorded chain of edits, in name order.
+pub fn chains() -> io::Result<Vec<Chain>> {
+    let mut chains = Vec::new();
+    for (path, mut record) in records("expected/chains")? {
+        let bad = || io::Error::other(format!("{}: isn't a recorded chain", path.display()));
+        let mut steps = Vec::new();
+        let recorded = record.remove("steps").ok_or_else(bad)?;
+        for mut step in serde_json::from_value::<Vec<Map<String, Value>>>(recorded)? {
+            let answer = match (step.remove("scene"), step.remove("refused")) {
+                (Some(scene), None) => Answer::Scene(scene),
+                (None, Some(Value::String(reason))) => Answer::Refused(reason),
+                _ => return Err(bad()),
+            };
+            let faces = step
+                .remove("faces")
+                .unwrap_or_else(|| Value::Array(Vec::new()));
+            let mut take = |key: &str| step.remove(key).ok_or_else(bad);
+            steps.push(Step {
+                operation: serde_json::from_value(take("operation")?)?,
+                parameters: take("parameters")?,
+                objects: serde_json::from_value(take("objects")?)?,
+                faces: serde_json::from_value(faces)?,
+                answer,
+            });
+        }
+        chains.push(Chain {
+            name: path.file_stem().unwrap_or_default().display().to_string(),
+            model: serde_json::from_value(record.remove("model").ok_or_else(bad)?)?,
+            steps,
+        });
+    }
+    Ok(chains)
 }
 
 /// Every recorded model, in name order.

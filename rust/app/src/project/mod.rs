@@ -1,0 +1,648 @@
+//! One project: its plates in 3D, and everything that can be done to what's on them.
+
+mod facts;
+mod form;
+mod versions;
+
+use crate::{
+    ChooseFile, Go,
+    engine::{Engine, Loading, Meshes},
+    imports::Imports,
+    theme::{self, chip, field, main_button},
+    view::{Colours, Item, Pointed, View},
+};
+use eframe::{
+    egui::{
+        Align, Id, Key, KeyboardShortcut, Layout, Modal, Modifiers, RichText, ScrollArea,
+        TextStyle, Ui, vec2,
+    },
+    egui_wgpu::RenderState,
+};
+use form::Form;
+use std::collections::BTreeSet;
+use studio_core::{Error, Project, ProjectId, Steps, Version};
+use studio_edit::Edit;
+use studio_import::Place;
+use studio_scene::{Object, Plate, Scene};
+
+const SIDE: f32 = 292.0;
+/// How many versions the list shows.
+const VERSIONS: u32 = 300;
+/// The usual space around arranged objects, in millimetres.
+const GAP: f64 = 6.0;
+const MARGIN: f64 = 8.0;
+pub const BED: f64 = 256.0;
+
+pub struct ProjectPage {
+    id: ProjectId,
+    changes: u64,
+    loaded: Option<Result<Loaded, String>>,
+    /// The id of the plate that's shown.
+    plate: String,
+    /// Object ids, in the order they were picked.
+    selected: Vec<u32>,
+    /// `None` if this computer can't draw in 3D.
+    view: Option<View>,
+    /// Every mesh that was read so far.
+    meshes: Meshes,
+    loading: Option<Loading>,
+    shown: Option<Shown>,
+    /// Shown in the view, but not saved.
+    draft: Option<Edit>,
+    problem: Option<String>,
+    form: Form,
+    dialog: Option<Dialog>,
+}
+
+struct Loaded {
+    project: Project,
+    scene: Scene<i64>,
+    steps: Steps,
+    versions: Vec<Version>,
+}
+
+/// What the view shows, so it only changes when this does.
+#[derive(PartialEq)]
+struct Shown {
+    revision: i64,
+    plate: String,
+    draft: Option<Edit>,
+}
+
+enum Dialog {
+    Versions,
+    RenamePlate { name: String },
+}
+
+/// What the user wants done.
+#[derive(Debug, Clone, PartialEq)]
+enum Act {
+    /// Show it, but don't save it yet.
+    Draft(Edit),
+    DropDraft,
+    Do(Edit),
+    Undo,
+    Redo,
+    Restore(i64),
+}
+
+impl ProjectPage {
+    pub fn new(id: ProjectId, graphics: Option<RenderState>) -> Self {
+        Self {
+            id,
+            changes: 0,
+            loaded: None,
+            plate: String::new(),
+            selected: Vec::new(),
+            view: graphics.map(View::new),
+            meshes: Meshes::new(),
+            loading: None,
+            shown: None,
+            draft: None,
+            problem: None,
+            form: Form::default(),
+            dialog: None,
+        }
+    }
+
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        engine: &Engine,
+        imports: &mut Imports,
+        choose_file: &mut ChooseFile,
+    ) -> Option<Go> {
+        self.load(engine);
+        self.receive();
+        self.update_view();
+        let mut go = None;
+        let mut act = None;
+        match self.loaded.take() {
+            Some(Ok(loaded)) => {
+                act = self.show_header(ui, engine, &loaded, imports, choose_file, &mut go);
+                go = imports.show(ui, engine, Some(self.id)).or(go);
+                self.show_problem(ui);
+                act = self.show_plates(ui, &loaded.scene).or(act);
+                act = self.show_body(ui, &loaded).or(act);
+                act = self.show_dialog(ui, &loaded).or(act);
+                if act.is_none() {
+                    act = self.shortcuts(ui, &loaded.scene);
+                }
+                self.loaded = Some(Ok(loaded));
+            }
+            Some(Err(problem)) => {
+                if ui.button("Back to library").clicked() {
+                    go = Some(Go::Library);
+                }
+                ui.colored_label(theme::ERROR, &problem);
+                self.loaded = Some(Err(problem));
+            }
+            None => {}
+        }
+        // A draft is only for while something is held. However it ended, it isn't left behind.
+        if act.is_none() && self.draft.is_some() && !ui.input(|input| input.pointer.any_down()) {
+            act = Some(Act::DropDraft);
+        }
+        if let Some(act) = act {
+            self.perform(engine, act);
+            ui.ctx().request_repaint();
+        }
+        go
+    }
+
+    /// Reads the project again if anything was saved.
+    fn load(&mut self, engine: &Engine) {
+        let changes = engine.changes();
+        if self.loaded.is_some() && self.changes == changes {
+            return;
+        }
+        self.changes = changes;
+        let new = load(engine, self.id).map_err(|error| error.to_string());
+        if let Ok(Loaded { scene, .. }) = &new {
+            if scene.plates.iter().all(|plate| plate.id != self.plate) {
+                self.plate.clone_from(&scene.plates[0].id);
+            }
+            let files = scene.objects.iter().map(|object| object.mesh);
+            let missing: BTreeSet<i64> = files
+                .filter(|file| !self.meshes.contains_key(file))
+                .collect();
+            self.loading = (!missing.is_empty()).then(|| engine.load_meshes(missing));
+        }
+        self.loaded = Some(new);
+        self.keep_selection();
+    }
+
+    /// Lets go of objects that aren't on this plate any more.
+    fn keep_selection(&mut self) {
+        if let Some(Ok(Loaded { scene, .. })) = &self.loaded {
+            let plate = find_plate(scene, &self.plate);
+            self.selected.retain(|id| plate.objects.contains(id));
+        }
+    }
+
+    fn receive(&mut self) {
+        match self.loading.as_ref().and_then(Loading::answer) {
+            None => {}
+            Some(Ok(meshes)) => {
+                self.meshes.extend(meshes);
+                self.loading = None;
+            }
+            Some(Err(problem)) => {
+                self.problem = Some(problem);
+                self.loading = None;
+            }
+        }
+    }
+
+    /// Shows the plate, with the draft if there is one.
+    fn update_view(&mut self) {
+        let (Some(Ok(loaded)), Some(view), None) = (&self.loaded, &mut self.view, &self.loading)
+        else {
+            return;
+        };
+        let wanted = Shown {
+            revision: loaded.project.current_revision,
+            plate: self.plate.clone(),
+            draft: self.draft.clone(),
+        };
+        if self.shown.as_ref() == Some(&wanted) {
+            return;
+        }
+        let mesh = |file: &i64| self.meshes.get(file).cloned();
+        let changed = match &self.draft {
+            None => None,
+            Some(edit) => match studio_edit::apply(&loaded.scene, edit, &mesh) {
+                Ok(scene) => {
+                    self.problem = None;
+                    Some(scene)
+                }
+                Err(error) => {
+                    self.problem = Some(error.to_string());
+                    None
+                }
+            },
+        };
+        let scene = changed.as_ref().unwrap_or(&loaded.scene);
+        let items = on_plate(scene, find_plate(scene, &self.plate)).filter_map(|object| {
+            Some(Item {
+                id: object.id,
+                mesh: mesh(&object.mesh)?,
+                transform: object.transform,
+                bounds: object.bounds,
+                colours: Colours::new(object, scene),
+            })
+        });
+        let same_plate = self.shown.as_ref().map(|shown| &shown.plate) == Some(&self.plate);
+        view.show_items(items.collect(), !same_plate);
+        self.shown = Some(wanted);
+    }
+
+    fn perform(&mut self, engine: &Engine, act: Act) {
+        let Some(Ok(loaded)) = &self.loaded else {
+            return;
+        };
+        let (id, now) = (self.id, loaded.project.current_revision);
+        self.problem = None;
+        let jump = is_jump(loaded, &act);
+        let result = match act {
+            Act::Draft(edit) => {
+                self.draft = Some(edit);
+                return;
+            }
+            Act::DropDraft => {
+                self.draft = None;
+                return;
+            }
+            Act::Do(edit) => {
+                let mesh = |file: &i64| self.meshes.get(file).cloned();
+                match studio_edit::apply(&loaded.scene, &edit, &mesh) {
+                    Ok(scene) => {
+                        let saved = engine.save_edit(id, now, &edit, &scene);
+                        if saved.is_ok() {
+                            self.follow(&edit, &scene);
+                        }
+                        saved
+                    }
+                    Err(error) => Err(Error::Job(error.to_string())),
+                }
+            }
+            Act::Undo => engine.step(|changes| changes.undo(id, now)),
+            Act::Redo => engine.step(|changes| changes.redo(id, now)),
+            Act::Restore(version) => engine.step(|changes| changes.restore(id, now, version)),
+        };
+        if jump && result.is_ok() {
+            self.selected.clear();
+        }
+        self.draft = None;
+        if let Err(error) = result {
+            self.problem = Some(error.to_string());
+        }
+        // Whatever was typed is either saved now or didn't work.
+        self.form.forget();
+    }
+
+    /// Looks at what an edit made.
+    fn follow(&mut self, edit: &Edit, scene: &Scene<i64>) {
+        let Some(Ok(loaded)) = &self.loaded else {
+            return;
+        };
+        match edit {
+            Edit::Duplicate { .. } => {
+                let old: BTreeSet<_> = loaded.scene.objects.iter().map(|o| o.id).collect();
+                let ids = scene.objects.iter().map(|object| object.id);
+                self.selected = ids.filter(|id| !old.contains(id)).collect();
+            }
+            Edit::AddPlate => {
+                if let Some(plate) = scene.plates.last() {
+                    self.plate.clone_from(&plate.id);
+                }
+                self.selected.clear();
+            }
+            _ => {}
+        }
+    }
+
+    fn show_header(
+        &mut self,
+        ui: &mut Ui,
+        engine: &Engine,
+        loaded: &Loaded,
+        imports: &mut Imports,
+        choose_file: &mut ChooseFile,
+        go: &mut Option<Go>,
+    ) -> Option<Act> {
+        let mut act = None;
+        ui.horizontal(|ui| {
+            if ui.button("Back to library").clicked() {
+                *go = Some(Go::Library);
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if main_button(ui, "Import here").clicked() {
+                    let place = Place {
+                        project: self.id.0,
+                        plate: self.plate.clone(),
+                    };
+                    imports.choose(engine, choose_file, Some(place));
+                }
+                if ui.button("Versions").clicked() {
+                    self.dialog = Some(Dialog::Versions);
+                }
+                let step = |ui: &mut Ui, name: &str, to: Option<i64>| {
+                    ui.add_enabled(to.is_some(), eframe::egui::Button::new(name))
+                        .clicked()
+                };
+                if step(ui, "Redo", loaded.steps.redo) {
+                    act = Some(Act::Redo);
+                }
+                if step(ui, "Undo", loaded.steps.undo) {
+                    act = Some(Act::Undo);
+                }
+            });
+        });
+        let project = &loaded.project;
+        ui.horizontal_wrapped(|ui| {
+            ui.heading(&project.title);
+            ui.weak(format!("Version {}", project.current_revision));
+            if let Some(collection) = &project.collection {
+                ui.weak(collection);
+            }
+            for tag in &project.tags {
+                chip(ui, tag);
+            }
+        });
+        act
+    }
+
+    fn show_problem(&mut self, ui: &mut Ui) {
+        let Some(problem) = &self.problem else {
+            return;
+        };
+        let mut done = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(theme::ERROR, problem);
+            done = ui.button("Dismiss").clicked();
+        });
+        if done {
+            self.problem = None;
+        }
+    }
+
+    fn show_plates(&mut self, ui: &mut Ui, scene: &Scene<i64>) -> Option<Act> {
+        let mut act = None;
+        let before = self.plate.clone();
+        ui.horizontal_wrapped(|ui| {
+            for (position, plate) in scene.plates.iter().enumerate() {
+                let name = plate_name(plate, position);
+                ui.selectable_value(&mut self.plate, plate.id.clone(), name);
+            }
+            let plate = find_plate(scene, &self.plate);
+            if ui.button("Add plate").clicked() {
+                act = Some(Act::Do(Edit::AddPlate));
+            }
+            if ui.button("Rename plate").clicked() {
+                self.dialog = Some(Dialog::RenamePlate {
+                    name: plate.name.clone().unwrap_or_default(),
+                });
+            }
+            let spare = plate.objects.is_empty() && scene.plates.len() > 1;
+            if spare && ui.button("Remove plate").clicked() {
+                act = Some(Act::Do(Edit::RemovePlate {
+                    plate: plate.id.clone(),
+                }));
+            }
+            if !plate.objects.is_empty() && ui.button("Arrange").clicked() {
+                act = Some(Act::Do(Edit::Arrange {
+                    plate: plate.id.clone(),
+                    bed: [BED; 2],
+                    gap: GAP,
+                    margin: MARGIN,
+                }));
+            }
+        });
+        if self.plate != before {
+            self.selected.clear();
+            self.draft = None;
+            ui.ctx().request_repaint();
+        }
+        act
+    }
+
+    fn show_body(&mut self, ui: &mut Ui, loaded: &Loaded) -> Option<Act> {
+        let scene = &loaded.scene;
+        let plate = find_plate(scene, &self.plate);
+        let height = ui.available_height();
+        let gap = ui.spacing().item_spacing.x;
+        let mut act = None;
+        ui.horizontal_top(|ui| {
+            let middle = (ui.available_width() - SIDE - gap).max(200.0);
+            let downward = Layout::top_down(Align::Min);
+            ui.allocate_ui_with_layout(vec2(middle, height), downward, |ui| {
+                act = self.show_view(ui, scene, plate);
+            });
+            ui.allocate_ui_with_layout(vec2(SIDE, height), downward, |ui| {
+                let side = ScrollArea::vertical().auto_shrink(false);
+                side.show(ui, |ui| {
+                    facts::show_list(ui, scene, plate, &mut self.selected);
+                    if !self.selected.is_empty() {
+                        let revision = loaded.project.current_revision;
+                        let changed = self.form.show(ui, scene, revision, &self.selected);
+                        act = changed.or(act.take());
+                    }
+                    if let [id] = self.selected[..] {
+                        facts::show_object(ui, scene, id);
+                    }
+                    scene.imports.iter().for_each(|i| facts::show_import(ui, i));
+                });
+            });
+        });
+        act
+    }
+
+    fn show_view(&mut self, ui: &mut Ui, scene: &Scene<i64>, plate: &Plate) -> Option<Act> {
+        let Some(view) = &mut self.view else {
+            theme::panel().show(ui, |ui| {
+                ui.label(
+                    "This computer can't show models in 3D. You can still pick objects from the \
+                     list.",
+                );
+            });
+            return None;
+        };
+        let mut act = None;
+        ui.horizontal_wrapped(|ui| {
+            view.show_tools(ui);
+            ui.separator();
+            act = form::show_actions(ui, scene, &self.selected);
+            if self.loading.is_some() {
+                ui.spinner();
+                ui.label("Reading the shapes…");
+            } else if plate.objects.is_empty() {
+                ui.label("Nothing on this plate yet");
+            }
+        });
+        let hint = ui.text_style_height(&TextStyle::Small) + 10.0;
+        let size = vec2(ui.available_width(), ui.available_height() - hint);
+        let movable = self.loading.is_none();
+        let pointed = view.show(ui, size, &self.selected, movable);
+        let hint = "Click a part to pick it, then drag it to move it. Drag anywhere else to turn. \
+                    Hold Shift to slide. Scroll to zoom.";
+        ui.small(RichText::new(hint).weak());
+
+        let slide = |[x, y]: [f64; 2]| Edit::Move {
+            objects: self.selected.clone(),
+            by: [x, y, 0.0],
+        };
+        match pointed {
+            None => act,
+            Some(Pointed::Dragging(by)) => Some(Act::Draft(slide(by))),
+            Some(Pointed::Dropped(by)) => Some(Act::Do(slide(by))),
+            Some(Pointed::LetGo) => Some(Act::DropDraft),
+            Some(Pointed::Clicked { hit, add }) => {
+                // While new shapes are being read, the view still shows the old ones.
+                let hit = hit.map(|hit| hit.object);
+                let hit = hit.filter(|id| plate.objects.contains(id));
+                let picked = hit.map_or_else(Vec::new, |id| together(scene, plate, id));
+                if !add {
+                    self.selected = picked;
+                } else if picked.iter().all(|id| self.selected.contains(id)) {
+                    self.selected.retain(|id| !picked.contains(id));
+                } else {
+                    let new = picked.into_iter().filter(|id| !self.selected.contains(id));
+                    let new: Vec<_> = new.collect();
+                    self.selected.extend(new);
+                }
+                None
+            }
+        }
+    }
+
+    fn show_dialog(&mut self, ui: &mut Ui, loaded: &Loaded) -> Option<Act> {
+        let mut dialog = self.dialog.take()?;
+        let (mut act, mut close) = (None, false);
+        let modal = Modal::new(Id::unique("project dialog")).frame(theme::dialog());
+        let shown = modal.show(ui.ctx(), |ui| match &mut dialog {
+            Dialog::Versions => {
+                ui.set_width(520.0);
+                let now = loaded.project.current_revision;
+                if let Some(version) = versions::show(ui, &loaded.versions, now) {
+                    act = Some(Act::Restore(version));
+                }
+                close = ui.button("Close").clicked() || act.is_some();
+            }
+            Dialog::RenamePlate { name } => {
+                ui.set_width(400.0);
+                field(ui, "Plate name", name, 100);
+                ui.horizontal(|ui| {
+                    if main_button(ui, "Rename").clicked() {
+                        act = Some(Act::Do(Edit::RenamePlate {
+                            plate: self.plate.clone(),
+                            name: name.clone(),
+                        }));
+                    }
+                    close = ui.button("Close").clicked() || act.is_some();
+                });
+            }
+        });
+        if !close && !shown.should_close() {
+            self.dialog = Some(dialog);
+        }
+        act
+    }
+
+    fn shortcuts(&mut self, ui: &Ui, scene: &Scene<i64>) -> Option<Act> {
+        // While something is held, such as a part that's being dragged, only that can change it.
+        let held = ui.input(|input| input.pointer.any_down());
+        if held || ui.ctx().egui_wants_keyboard_input() || self.dialog.is_some() {
+            return None;
+        }
+        let pressed = |modifiers, key| {
+            let shortcut = KeyboardShortcut::new(modifiers, key);
+            ui.input_mut(|input| input.consume_shortcut(&shortcut))
+        };
+        // The longer one first, or the shorter one would use it up.
+        if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
+            || pressed(Modifiers::COMMAND, Key::Y)
+        {
+            return Some(Act::Redo);
+        }
+        if pressed(Modifiers::COMMAND, Key::Z) {
+            return Some(Act::Undo);
+        }
+        if pressed(Modifiers::COMMAND, Key::A) {
+            self.selected
+                .clone_from(&find_plate(scene, &self.plate).objects);
+        }
+        if pressed(Modifiers::NONE, Key::Escape) {
+            self.selected.clear();
+        }
+        if self.selected.is_empty() {
+            return None;
+        }
+        let objects = self.selected.clone();
+        if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace) {
+            return Some(Act::Do(Edit::Delete { objects }));
+        }
+        pressed(Modifiers::COMMAND, Key::D).then(|| Act::Do(form::copy(objects)))
+    }
+}
+
+/// Whether this goes to a version that isn't right next to the current one. Object numbers can
+/// mean something else there, so nothing should stay picked.
+fn is_jump(loaded: &Loaded, act: &Act) -> bool {
+    let operation = |number: i64| {
+        let version = loaded.versions.iter().find(|v| v.number == number);
+        version.map(|version| &version.operation)
+    };
+    let is_restore =
+        |number: i64| operation(number).is_none_or(|operation| operation["operation"] == "restore");
+    match act {
+        Act::Restore(_) => true,
+        Act::Undo => {
+            let now = loaded.project.current_revision;
+            // After an undo or a redo, the change that would be undone is an earlier one.
+            let repeated = operation(now).and_then(|operation| {
+                let kind = operation["operation"].as_str();
+                let repeats = matches!(kind, Some("undo" | "redo"));
+                operation["revision"].as_i64().filter(|_| repeats)
+            });
+            is_restore(repeated.unwrap_or(now))
+        }
+        Act::Redo => loaded.steps.redo.is_none_or(is_restore),
+        Act::Draft(_) | Act::DropDraft | Act::Do(_) => false,
+    }
+}
+
+fn load(engine: &Engine, id: ProjectId) -> Result<Loaded, Error> {
+    let project = engine.store.project(id)?;
+    let scene = engine.store.revision(id, project.current_revision)?.scene;
+    let scene: Scene<i64> = serde_json::from_value(scene)?;
+    // Only its own fixed wording, so it's safe to show and save.
+    scene
+        .check()
+        .map_err(|error| Error::Job(error.to_string()))?;
+    Ok(Loaded {
+        steps: engine.store.steps(id)?,
+        versions: engine.store.versions(id, VERSIONS)?,
+        project,
+        scene,
+    })
+}
+
+fn find_plate<'a, F>(scene: &'a Scene<F>, id: &str) -> &'a Plate {
+    let mut plates = scene.plates.iter();
+    plates
+        .find(|plate| plate.id == id)
+        .unwrap_or(&scene.plates[0])
+}
+
+fn on_plate<'a, F>(scene: &'a Scene<F>, plate: &'a Plate) -> impl Iterator<Item = &'a Object<F>> {
+    let ids = plate.objects.iter();
+    ids.filter_map(|id| scene.objects.iter().find(|object| object.id == *id))
+}
+
+/// The object and the rest of its group on this plate.
+fn together<F>(scene: &Scene<F>, plate: &Plate, id: u32) -> Vec<u32> {
+    let group = on_plate(scene, plate).find(|object| object.id == id);
+    match group.and_then(|object| object.group) {
+        None => vec![id],
+        Some(group) => on_plate(scene, plate)
+            .filter(|object| object.group == Some(group))
+            .map(|object| object.id)
+            .collect(),
+    }
+}
+
+fn plate_name(plate: &Plate, position: usize) -> String {
+    match &plate.name {
+        Some(name) => name.clone(),
+        None => format!("Plate {}", position + 1),
+    }
+}
+
+fn short(name: &str, limit: usize) -> String {
+    let mut text: String = name.chars().take(limit).collect();
+    if text.len() < name.len() {
+        text.push('…');
+    }
+    text
+}

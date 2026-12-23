@@ -56,6 +56,9 @@ pub struct Object<F> {
     /// Another slicer's use for this part. Such parts never print.
     pub vendor_role: Option<String>,
     pub texture: Option<Texture<F>>,
+    /// Objects with the same number belong together, such as the parts of one lamp.
+    #[serde(default)]
+    pub group: Option<u32>,
     /// A position in [`Scene::imports`].
     pub import: Option<usize>,
     pub source: Option<Source>,
@@ -113,6 +116,13 @@ pub struct Finding {
     pub feature: String,
     pub status: Status,
     pub detail: String,
+}
+
+impl<F> Object<F> {
+    /// How many triangles have paint, counting each layer of paint.
+    pub fn painted(&self) -> usize {
+        self.face_filaments.len() + self.corner_colours.len() + self.vendor_paint.len()
+    }
 }
 
 /// The scene contradicts itself or was saved by a newer version.
@@ -213,11 +223,8 @@ impl<F> Scene<F> {
                     .all(|face| (*face as usize) < object.report.triangles),
                 "a painted triangle is missing",
             )?;
-            let painted = object.face_filaments.len()
-                + object.corner_colours.len()
-                + object.vendor_paint.len();
             need(
-                painted <= MAX_PAINTED,
+                object.painted() <= MAX_PAINTED,
                 "an object has too many painted triangles",
             )?;
             let mut used = object.filament.iter().chain(object.face_filaments.values());
@@ -233,6 +240,74 @@ impl<F> Scene<F> {
             )?;
         }
         Ok(())
+    }
+
+    /// Puts another scene's contents in this one too, under new numbers.
+    ///
+    /// If it has a single plate, its objects go onto `plate`. Otherwise its plates come after
+    /// the ones here.
+    pub fn take_in(&mut self, other: Self, plate: usize) {
+        let first = |ids: &mut dyn Iterator<Item = u32>| ids.max().unwrap_or(0) + 1;
+        let next_object = first(&mut self.objects.iter().map(|object| object.id));
+        let next_group = first(&mut self.objects.iter().filter_map(|object| object.group));
+        let imports = self.imports.len();
+
+        // The same filament in both stays one filament.
+        let mut filaments = BTreeMap::new();
+        for filament in other.filaments {
+            let same = self.filaments.iter().find(|known| {
+                known.material == filament.material
+                    && known.colour == filament.colour
+                    && known.name == filament.name
+            });
+            let id = same.map_or_else(
+                || first(&mut self.filaments.iter().map(|known| known.id)),
+                |known| known.id,
+            );
+            filaments.insert(filament.id, id);
+            if self.filaments.iter().all(|known| known.id != id) {
+                self.filaments.push(Filament { id, ..filament });
+            }
+        }
+
+        let mut objects = BTreeMap::new();
+        for (position, mut object) in other.objects.into_iter().enumerate() {
+            let id = next_object + position as u32;
+            objects.insert(object.id, id);
+            object.id = id;
+            object.group = object.group.map(|group| next_group + group);
+            object.import = object.import.map(|import| imports + import);
+            object.filament = object.filament.map(|filament| filaments[&filament]);
+            for filament in object.face_filaments.values_mut() {
+                *filament = filaments[filament];
+            }
+            self.objects.push(object);
+        }
+        self.imports.extend(other.imports);
+
+        let one_plate = other.plates.len() == 1;
+        for new in other.plates {
+            let ids = new.objects.iter().map(|id| objects[id]);
+            if one_plate {
+                self.plates[plate].objects.extend(ids);
+                continue;
+            }
+            let objects = ids.collect();
+            let taken = |id: &str| self.plates.iter().any(|plate| plate.id == id);
+            let id = if taken(&new.id) {
+                let mut numbers = (1..).map(|number: usize| number.to_string());
+                numbers
+                    .find(|id| !taken(id))
+                    .expect("numbers never run out")
+            } else {
+                new.id
+            };
+            self.plates.push(Plate {
+                id,
+                name: new.name,
+                objects,
+            });
+        }
     }
 
     /// The same scene with each file named another way.
@@ -263,6 +338,7 @@ impl<F> Scene<F> {
                     }),
                     None => None,
                 },
+                group: object.group,
                 import: object.import,
                 source: object.source,
             });

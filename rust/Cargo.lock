@@ -3394,10 +3394,12 @@ dependencies = [
  "rfd",
  "serde_json",
  "studio-core",
+ "studio-edit",
  "studio-import",
  "studio-mesh",
  "studio-reference",
  "studio-scene",
+ "studio-worker",
  "tempfile",
 ]
 
@@ -3422,18 +3424,33 @@ dependencies = [
 ]
 
 [[package]]
-name = "studio-import"
+name = "studio-edit"
 version = "0.1.0"
 dependencies = [
- "memory-stats",
  "serde",
  "serde_json",
  "sha2",
- "studio-cad",
- "studio-core",
+ "studio-import",
  "studio-mesh",
  "studio-reference",
  "studio-scene",
+ "studio-worker",
+ "tempfile",
+]
+
+[[package]]
+name = "studio-import"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "studio-cad",
+ "studio-core",
+ "studio-edit",
+ "studio-mesh",
+ "studio-reference",
+ "studio-scene",
+ "studio-worker",
  "tempfile",
 ]
 
@@ -3476,6 +3493,17 @@ dependencies = [
  "serde",
  "serde_json",
  "studio-mesh",
+]
+
+[[package]]
+name = "studio-worker"
+version = "0.1.0"
+dependencies = [
+ "memory-stats",
+ "serde",
+ "serde_json",
+ "sha2",
+ "studio-core",
 ]
 
 [[package]]

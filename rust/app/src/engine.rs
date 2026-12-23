@@ -1,5 +1,6 @@
 //! Slow work, kept off the window's thread: copying files in, and running jobs.
 
+use serde_json::json;
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs::File,
@@ -12,9 +13,12 @@ use std::{
     },
     thread::{self, JoinHandle},
 };
-use studio_core::{AssetId, Error, JobId, JobState, Store};
-use studio_import::{IMPORT, Worker, import, queue_import, save_import};
+use studio_core::{AssetId, Changes, Error, JobId, JobState, ProjectId, Store};
+use studio_edit::Edit;
+use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_mesh::{Mesh, Unit};
+use studio_scene::Scene;
+use studio_worker::Worker;
 
 /// Enough to notice every import that's waiting or has just ended.
 pub const RECENT_JOBS: u32 = 100;
@@ -26,7 +30,7 @@ pub struct Engine {
     pub store: Arc<Store>,
     shared: Arc<Shared>,
     /// `None` once it's closing.
-    files: Option<Sender<(PathBuf, Unit)>>,
+    files: Option<Sender<(PathBuf, Unit, Option<Place>)>>,
     jobs: Option<Sender<()>>,
     threads: Mutex<Vec<JoinHandle<()>>>,
     /// The newest job from before the window opened, and the ones that hadn't ended yet.
@@ -94,7 +98,7 @@ impl Engine {
             problems: Mutex::default(),
             closing: AtomicBool::new(false),
         });
-        let (files, new_files) = channel::<(PathBuf, Unit)>();
+        let (files, new_files) = channel::<(PathBuf, Unit, Option<Place>)>();
         let (jobs, new_jobs) = channel::<()>();
         // Jobs may be waiting from last time.
         let _ = jobs.send(());
@@ -102,11 +106,11 @@ impl Engine {
         let copy = {
             let (store, shared, jobs) = (store.clone(), shared.clone(), jobs.clone());
             thread::spawn(move || {
-                for (path, unit) in new_files {
+                for (path, unit, into) in new_files {
                     let name = path.file_name().unwrap_or_default().to_string_lossy();
                     let queued = File::open(&path)
                         .map_err(Error::from)
-                        .and_then(|mut file| queue_import(&store, &mut file, &name, unit));
+                        .and_then(|mut file| queue_import(&store, &mut file, &name, unit, into));
                     match queued {
                         Ok(_) => {
                             shared.changed();
@@ -167,12 +171,36 @@ impl Engine {
         self.shared.changed();
     }
 
-    /// Copies a file into the library and reads it in the background.
-    pub fn import(&self, path: PathBuf, unit: Unit) {
+    /// Copies a file into the library and reads it in the background. It becomes a new project
+    /// unless it's meant for one.
+    pub fn import(&self, path: PathBuf, unit: Unit, into: Option<Place>) {
         if let Some(files) = &self.files {
             // This fails only if the thread is gone, and that only happens while closing.
-            let _ = files.send((path, unit));
+            let _ = files.send((path, unit, into));
         }
+    }
+
+    /// Saves an edit as a new version, but only if `expected` is still the latest one.
+    pub fn save_edit(
+        &self,
+        project: ProjectId,
+        expected: i64,
+        edit: &Edit,
+        scene: &Scene<i64>,
+    ) -> Result<(), Error> {
+        let scene = serde_json::to_value(scene)?;
+        let operation = json!({ "operation": "edit", "edit": edit });
+        self.step(|changes| changes.revise(project, expected, &scene, &operation))
+    }
+
+    /// Saves one change and tells the window about it.
+    pub fn step<T>(
+        &self,
+        change: impl FnOnce(&Changes<'_>) -> Result<T, Error>,
+    ) -> Result<(), Error> {
+        self.store.save(change)?;
+        self.shared.changed();
+        Ok(())
     }
 
     pub fn cancel(&self, job: JobId) {

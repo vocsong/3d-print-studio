@@ -1,24 +1,25 @@
 //! Reads any supported model file and writes what's in it as a scene and its files.
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use serde_json::Value;
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    fs, io,
-    path::PathBuf,
+    collections::{BTreeMap, HashMap},
+    fs,
+    path::Path,
     sync::Arc,
 };
 use studio_cad::Solid;
 use studio_mesh::{
-    Bounds, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS, Mesh, Model, Role, Status, Transform, Unit,
-    clean_name,
+    Bounds, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS, Mesh, Model, Role, Source, Status, Transform,
+    Unit, clean_name,
 };
 use studio_scene::{FORMAT, Filament, Finding, Import, Object, Plate, Scene, Texture};
+use studio_worker::{Failure, Output};
 
 /// The largest model file. STEP files have a lower limit of their own.
 pub const MAX_MODEL_BYTES: u64 = 64 * 1024 * 1024;
-/// Everything one import may write.
-pub(crate) const MAX_OUTPUT_BYTES: u64 = 128 * 1024 * 1024;
+/// The name of the model file in the worker's folder.
+pub(crate) const INPUT: &str = "input";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Format {
@@ -62,70 +63,30 @@ pub(crate) struct Request {
     pub unit: Unit,
 }
 
-pub(crate) enum ReadError {
-    /// Something about the file, in words for the user.
-    Refused(String),
-    Io(io::Error),
+/// The worker's side of an import.
+pub fn work(request: Value, folder: &Path, output: &mut Output) -> Result<Value, Failure> {
+    let request: Request = serde_json::from_value(request)?;
+    let input = fs::read(folder.join(INPUT))?;
+    Ok(serde_json::to_value(read(&input, &request, output)?)?)
 }
 
-impl From<io::Error> for ReadError {
-    fn from(error: io::Error) -> Self {
-        Self::Io(error)
-    }
-}
-
-fn refused(error: impl ToString) -> ReadError {
-    ReadError::Refused(error.to_string())
-}
-
-/// Files are named after their contents, so equal ones are written once.
-pub(crate) struct Output {
-    folder: PathBuf,
-    left: u64,
-    written: HashSet<String>,
-}
-
-impl Output {
-    pub fn new(folder: PathBuf) -> Self {
-        Self {
-            folder,
-            left: MAX_OUTPUT_BYTES,
-            written: HashSet::new(),
-        }
-    }
-
-    fn put(&mut self, bytes: &[u8], kind: &str) -> Result<String, ReadError> {
-        let hash: String = Sha256::digest(bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        let name = format!("{hash}.{kind}");
-        if self.written.contains(&name) {
-            return Ok(name);
-        }
-        self.left = self
-            .left
-            .checked_sub(bytes.len() as u64)
-            .ok_or_else(|| refused("The model takes more than 128 MiB once it's read."))?;
-        fs::write(self.folder.join(&name), bytes)?;
-        self.written.insert(name.clone());
-        Ok(name)
-    }
-}
-
-pub(crate) fn read(
-    bytes: &[u8],
-    request: &Request,
-    output: &mut Output,
-) -> Result<Scene<String>, ReadError> {
+fn read(bytes: &[u8], request: &Request, output: &mut Output) -> Result<Scene<String>, Failure> {
     let mut scene = match request.format {
         Format::Stl => stl(bytes, request.unit, output)?,
         Format::Step => step(bytes, output)?,
-        Format::ThreeMf => several(Model::from_3mf(bytes).map_err(refused)?, output)?,
-        Format::Glb => several(Model::from_glb(bytes).map_err(refused)?, output)?,
-        Format::Gltf => several(Model::from_gltf(bytes).map_err(refused)?, output)?,
+        Format::ThreeMf => several(Model::from_3mf(bytes).map_err(Failure::refused)?, output)?,
+        Format::Glb => several(Model::from_glb(bytes).map_err(Failure::refused)?, output)?,
+        Format::Gltf => several(Model::from_gltf(bytes).map_err(Failure::refused)?, output)?,
     };
     scene.imports[0].file_name.clone_from(&request.file_name);
+    if request.format == Format::Step {
+        // The solids of one file fit together, so they start out as one group.
+        scene
+            .objects
+            .iter_mut()
+            .for_each(|object| object.group = Some(1));
+    }
+    drop_single_groups(&mut scene.objects);
     if let (Format::Stl, [object]) = (request.format, &mut scene.objects[..]) {
         let name = request.file_name.rsplit_once('.');
         object.name = clean_name(name.map(|(name, _)| name), "Object");
@@ -176,6 +137,26 @@ fn on_one_plate(objects: Vec<Object<String>>, unit: &str, findings: Vec<Finding>
     }
 }
 
+/// Parts of one thing in the file get the same number.
+fn group_of(source: &Source) -> u32 {
+    let number = match source {
+        Source::Gltf { node, .. } => *node,
+        Source::ThreeMf(assembly) => assembly.build,
+    };
+    number as u32 + 1
+}
+
+/// A group of one isn't a group.
+fn drop_single_groups(objects: &mut [Object<String>]) {
+    let mut sizes = BTreeMap::new();
+    for group in objects.iter().filter_map(|object| object.group) {
+        *sizes.entry(group).or_insert(0) += 1;
+    }
+    for object in objects {
+        object.group = object.group.filter(|group| sizes[group] > 1);
+    }
+}
+
 fn plain_object(position: usize, name: String, mesh: &Mesh, file: String) -> Object<String> {
     Object {
         id: position as u32 + 1,
@@ -194,13 +175,14 @@ fn plain_object(position: usize, name: String, mesh: &Mesh, file: String) -> Obj
         vendor_paint: BTreeMap::new(),
         vendor_role: None,
         texture: None,
+        group: None,
         import: Some(0),
         source: None,
     }
 }
 
-fn stl(bytes: &[u8], unit: Unit, output: &mut Output) -> Result<Scene<String>, ReadError> {
-    let mesh = Mesh::from_stl(bytes, unit).map_err(refused)?;
+fn stl(bytes: &[u8], unit: Unit, output: &mut Output) -> Result<Scene<String>, Failure> {
+    let mesh = Mesh::from_stl(bytes, unit).map_err(Failure::refused)?;
     let mut findings = vec![finding(
         "units",
         Status::Transformed,
@@ -226,32 +208,32 @@ fn stl(bytes: &[u8], unit: Unit, output: &mut Output) -> Result<Scene<String>, R
     Ok(on_one_plate(vec![object], unit, findings))
 }
 
-fn step(bytes: &[u8], output: &mut Output) -> Result<Scene<String>, ReadError> {
-    let solids = Solid::from_step(bytes).map_err(refused)?;
+fn step(bytes: &[u8], output: &mut Output) -> Result<Scene<String>, Failure> {
+    let solids = Solid::from_step(bytes).map_err(Failure::refused)?;
     if solids.len() > MAX_OBJECTS {
-        return Err(refused("The file has more than 128 solids."));
+        return Err(Failure::refused("The file has more than 128 solids."));
     }
     let mut objects = Vec::with_capacity(solids.len());
     let mut triangles_left = MAX_MODEL_TRIANGLES;
     for (position, solid) in solids.iter().enumerate() {
-        let surface = solid.mesh().map_err(refused)?;
+        let surface = solid.mesh().map_err(Failure::refused)?;
         let triangles: Vec<_> = surface
             .triangles
             .iter()
             .map(|triangle| triangle.map(|corner| corner as u32))
             .collect();
-        let mesh = Mesh::new(&surface.vertices, &triangles).map_err(refused)?;
+        let mesh = Mesh::new(&surface.vertices, &triangles).map_err(Failure::refused)?;
         triangles_left = triangles_left
             .checked_sub(mesh.triangles().len())
-            .ok_or_else(|| refused("The model needs more than 500,000 triangles."))?;
+            .ok_or_else(|| Failure::refused("The model needs more than 500,000 triangles."))?;
         let file = output.put(&mesh.to_stl(), "stl")?;
         let mut object = plain_object(position, format!("Solid {}", position + 1), &mesh, file);
         if object.report.volume.is_none() {
-            return Err(refused(
+            return Err(Failure::refused(
                 "One of the solids can't be turned into a closed shape.",
             ));
         }
-        object.solid = Some(output.put(&solid.to_brep().map_err(refused)?, "brep")?);
+        object.solid = Some(output.put(&solid.to_brep().map_err(Failure::refused)?, "brep")?);
         objects.push(object);
     }
     let findings = vec![
@@ -275,7 +257,7 @@ fn step(bytes: &[u8], output: &mut Output) -> Result<Scene<String>, ReadError> {
 }
 
 /// Converts a file that can hold several objects.
-fn several(model: Model, output: &mut Output) -> Result<Scene<String>, ReadError> {
+fn several(model: Model, output: &mut Output) -> Result<Scene<String>, Failure> {
     // Copies of an object share one mesh or picture, so each is written once.
     let mut meshes: HashMap<*const Mesh, (String, studio_mesh::Report)> = HashMap::new();
     let mut images: HashMap<*const Image, String> = HashMap::new();
@@ -300,10 +282,9 @@ fn several(model: Model, output: &mut Output) -> Result<Scene<String>, ReadError
                 let image = match images.get(&key) {
                     Some(done) => done.clone(),
                     None => {
-                        let png = texture
-                            .image
-                            .to_png()
-                            .ok_or_else(|| refused("A picture on the model can't be saved."))?;
+                        let png = texture.image.to_png().ok_or_else(|| {
+                            Failure::refused("A picture on the model can't be saved.")
+                        })?;
                         images
                             .entry(key)
                             .or_insert(output.put(&png, "png")?)
@@ -322,7 +303,7 @@ fn several(model: Model, output: &mut Output) -> Result<Scene<String>, ReadError
         let bounds: Bounds = object
             .mesh
             .placed_bounds(&object.transform)
-            .map_err(refused)?;
+            .map_err(Failure::refused)?;
         objects.push(Object {
             id: position as u32 + 1,
             name: object.name.clone(),
@@ -355,6 +336,7 @@ fn several(model: Model, output: &mut Output) -> Result<Scene<String>, ReadError
                 .collect(),
             vendor_role: object.vendor_role.clone(),
             texture,
+            group: Some(group_of(&object.source)),
             import: Some(0),
             source: Some(object.source.clone()),
         });

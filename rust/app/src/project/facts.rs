@@ -1,0 +1,134 @@
+//! The list of objects, and the facts about them.
+
+use super::{on_plate, short};
+use crate::{text::count, theme};
+use eframe::egui::{Align, Grid, Layout, Ui};
+use studio_mesh::{Report, Status};
+use studio_scene::{Import, Plate, Scene};
+
+pub fn show_list(ui: &mut Ui, scene: &Scene<i64>, plate: &Plate, selected: &mut Vec<u32>) {
+    theme::panel().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.strong(match plate.objects.len() {
+            0 => "No objects".to_owned(),
+            1 => "1 object".to_owned(),
+            objects => format!("{objects} objects"),
+        });
+        for object in on_plate(scene, plate) {
+            let chosen = selected.contains(&object.id);
+            let wide = Layout::top_down_justified(Align::Min);
+            let name = short(&object.name, 30);
+            let row = ui.with_layout(wide, |ui| ui.selectable_label(chosen, name));
+            let row = row.inner.on_hover_text(&object.name);
+            if !row.clicked() {
+                continue;
+            }
+            let add = ui.input(|input| input.modifiers.shift || input.modifiers.command);
+            match (chosen, add) {
+                (true, true) => selected.retain(|id| *id != object.id),
+                (true, false) if selected.len() == 1 => selected.clear(),
+                (false, true) => selected.push(object.id),
+                (_, false) => *selected = vec![object.id],
+            }
+        }
+    });
+}
+
+pub fn show_object(ui: &mut Ui, scene: &Scene<i64>, id: u32) {
+    let Some(object) = scene.objects.iter().find(|object| object.id == id) else {
+        return;
+    };
+    theme::panel().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let facts = Grid::new("facts").num_columns(2).spacing([14.0, 2.0]);
+        facts.show(ui, |ui| {
+            ui.spacing_mut().interact_size.y = 18.0;
+            let mut fact = |name: &str, value: String| {
+                ui.weak(name);
+                ui.label(value);
+                ui.end_row();
+            };
+            let [x, y, z] = object.bounds.size();
+            fact("Size", format!("{x:.1} × {y:.1} × {z:.1} mm"));
+            fact("Triangles", count(object.report.triangles));
+            if let Some(volume) = object.report.volume {
+                // Stretching an object changes how much space it takes up.
+                let volume = volume * object.transform.volume_factor() / 1000.0;
+                fact("Volume", format!("{volume:.2} cm³"));
+            }
+            let filament = object.filament.and_then(|id| {
+                let mut filaments = scene.filaments.iter();
+                filaments.find(|filament| filament.id == id)
+            });
+            if let Some(filament) = filament {
+                let name = filament.name.as_ref().unwrap_or(&filament.material);
+                fact("Filament", short(name, 26));
+            }
+        });
+        let (text, good) = shape(&object.report, object.solid.is_some());
+        ui.colored_label(if good { theme::TEXT } else { theme::WARNING }, text);
+        if object.bounds.min[2] < -0.01 {
+            ui.colored_label(theme::WARNING, "Part of it is below the bed.");
+        }
+        if !object.printable {
+            ui.colored_label(theme::WARNING, "This part won't be printed.");
+        }
+        if object.texture.is_some() {
+            ui.weak("It has a picture on it, which this view doesn't show yet.");
+        }
+        if !object.vendor_paint.is_empty() {
+            ui.weak("Another slicer's painting is kept, but Studio can't show it.");
+        }
+    });
+}
+
+pub fn show_import(ui: &mut Ui, import: &Import<i64>) {
+    theme::panel().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.strong(format!("From {}", short(&import.file_name, 60)));
+        for finding in &import.findings {
+            let colour = match finding.status {
+                Status::Unsupported => theme::WARNING,
+                Status::Retained | Status::Transformed => theme::TEXT,
+            };
+            ui.colored_label(colour, format!("• {}", finding.detail));
+        }
+        if !import.unread_parts.is_empty() {
+            let text = format!(
+                "• {} parts of the file weren't read. They stay in the original.",
+                count(import.unread_parts.len())
+            );
+            ui.colored_label(theme::WARNING, text);
+        }
+        if !import.settings.is_empty() {
+            ui.weak("The file suggests print settings. Studio keeps them but doesn't use them.");
+        }
+    });
+}
+
+/// What's wrong with a shape, if anything, and whether it's fine.
+fn shape(report: &Report, solid: bool) -> (&'static str, bool) {
+    match report {
+        _ if solid => ("Exact CAD solid", true),
+        Report {
+            volume: Some(_), ..
+        } => ("Closed", true),
+        Report {
+            boundary_edges: 1..,
+            ..
+        } => ("Has holes", false),
+        Report {
+            non_manifold_edges: 1..,
+            ..
+        } => ("Surfaces cross or join badly", false),
+        Report {
+            degenerate: 1.., ..
+        } => ("Has empty triangles", false),
+        Report {
+            winding_consistent: false,
+            ..
+        } => ("Some faces point the wrong way", false),
+        _ => ("Inside out", false),
+    }
+}

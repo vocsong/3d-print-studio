@@ -15,12 +15,12 @@ fn main() -> ExitCode {
     match input.as_slice() {
         b"crash" => std::process::abort(),
         b"hang" => {
-            studio_import::guard_worker(usize::MAX);
+            studio_worker::guard_worker(usize::MAX);
             fs::write(folder.join("hanging"), "").unwrap();
             thread::sleep(Duration::from_secs(600));
         }
         b"eat memory" => {
-            studio_import::guard_worker(200 * 1024 * 1024);
+            studio_worker::guard_worker(200 * 1024 * 1024);
             let mut eaten = Vec::new();
             for _ in 0..600 {
                 eaten.push(vec![1u8; 1024 * 1024]);
@@ -64,7 +64,9 @@ fn main() -> ExitCode {
         fs::write(folder.join("reply.json"), reply).unwrap();
         return ExitCode::SUCCESS;
     }
-    studio_import::run_worker(&folder)
+    studio_worker::run_worker(&folder, |_, request, folder, output| {
+        studio_import::work(request, folder, output)
+    })
 }
 
 #[cfg(unix)]
