@@ -3,4 +3,5 @@
 scripts/* text eol=lf
 uv.lock text eol=lf
 rust/** text=auto eol=lf
+*.brep.bin binary
 package-lock.json text eol=lf

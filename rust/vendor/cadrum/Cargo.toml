@@ -1,0 +1,33 @@
+# Trimmed from the published cadrum 0.9.3 manifest: no examples, tests or dev-dependencies.
+# See STUDIO.md for every change from upstream.
+[package]
+edition = "2021"
+name = "cadrum"
+version = "0.9.3"
+build = "build.rs"
+license = "MIT"
+repository = "https://github.com/lzpel/cadrum"
+description = "cadrum is a Rust CAD crate using statically-linked, headless OpenCASCADE."
+publish = false
+
+[features]
+default = []
+png = ["dep:tiny-skia"]
+pure = []
+source = ["dep:cmake", "dep:flate2"]
+
+[dependencies]
+cxx = "1"
+glam = { version = ">=0.29", features = ["std"] }
+tiny-skia = { version = "0.11", optional = true }
+
+[build-dependencies]
+cc = "1"
+cmake = { version = "0.1", optional = true }
+cxx-build = "1"
+flate2 = { version = "1", optional = true }
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
+minreq = { version = "3", features = ["https-rustls"] }
+sha2 = "0.11"
+tar = "0.4"
+walkdir = "2"
