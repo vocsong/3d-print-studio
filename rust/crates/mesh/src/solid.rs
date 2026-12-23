@@ -60,7 +60,7 @@ impl Mesh {
         }
         let solids = solids
             .iter()
-            .map(Self::solid)
+            .map(Self::to_solid)
             .collect::<Result<Vec<_>, _>>()?;
         let operation = match how {
             Combine::Join => Operation::Join,
@@ -85,7 +85,7 @@ impl Mesh {
         }
         let normal = direction.map(|value| value / length);
         let (front, back) = self
-            .solid()?
+            .to_solid()?
             .split(normal, dot(normal, point))
             .map_err(|_| UNFINISHED)?;
         let empty = |solid: &Solid| solid.is_empty().map_err(|_| UNFINISHED);
@@ -106,10 +106,16 @@ impl Mesh {
                 "the tolerance must be between 0.0001 and 2 mm",
             ));
         }
-        Self::from_solid(&self.solid()?.simplify(tolerance).map_err(|_| UNFINISHED)?)
+        Self::from_solid(
+            &self
+                .to_solid()?
+                .simplify(tolerance)
+                .map_err(|_| UNFINISHED)?,
+        )
     }
 
-    fn solid(&self) -> Result<Solid, MeshError> {
+    /// For joining and cutting. Fails unless the mesh is closed and faces outward.
+    pub fn to_solid(&self) -> Result<Solid, MeshError> {
         let solid = Solid::new(self.vertices(), self.triangles()).map_err(|_| NOT_CLOSED)?;
         if solid.volume().map_err(|_| UNFINISHED)? > SMALLEST_VOLUME {
             Ok(solid)
@@ -118,7 +124,8 @@ impl Mesh {
         }
     }
 
-    fn from_solid(solid: &Solid) -> Result<Self, MeshError> {
+    /// Fails if nothing is left, or if it isn't closed any more once its coordinates are rounded.
+    pub fn from_solid(solid: &Solid) -> Result<Self, MeshError> {
         if solid.volume().map_err(|_| UNFINISHED)? <= SMALLEST_VOLUME {
             return Err(MeshError::Edit("nothing would be left"));
         }

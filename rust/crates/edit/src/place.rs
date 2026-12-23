@@ -58,7 +58,8 @@ fn middle(bounds: &Bounds) -> [f64; 3] {
 
 impl<F: Clone> Editor<'_, F> {
     pub(crate) fn put(&mut self, position: usize, transform: Transform) -> Result<()> {
-        let mesh = self.mesh_of(&self.scene.objects[position])?;
+        let file = self.scene.objects[position].mesh.clone();
+        let mesh = self.workshop.mesh(&file)?;
         let object = &mut self.scene.objects[position];
         object.bounds = mesh.placed_bounds(&transform)?;
         object.transform = transform;

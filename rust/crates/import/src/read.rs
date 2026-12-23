@@ -13,7 +13,7 @@ use studio_mesh::{
     Bounds, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS, Mesh, Model, Role, Source, Status, Transform,
     Unit, clean_name,
 };
-use studio_scene::{FORMAT, Filament, Finding, Import, Object, Plate, Scene, Texture};
+use studio_scene::{FORMAT, Filament, Finding, Import, LostPaint, Object, Plate, Scene, Texture};
 use studio_worker::{Failure, Output};
 
 /// The largest model file. STEP files have a lower limit of their own.
@@ -174,6 +174,8 @@ fn plain_object(position: usize, name: String, mesh: &Mesh, file: String) -> Obj
         corner_colours: BTreeMap::new(),
         vendor_paint: BTreeMap::new(),
         vendor_role: None,
+        lost_paint: LostPaint::default(),
+        recipe: None,
         texture: None,
         group: None,
         import: Some(0),
@@ -335,6 +337,8 @@ fn several(model: Model, output: &mut Output) -> Result<Scene<String>, Failure> 
                 })
                 .collect(),
             vendor_role: object.vendor_role.clone(),
+            lost_paint: LostPaint::default(),
+            recipe: None,
             texture,
             group: Some(group_of(&object.source)),
             import: Some(0),

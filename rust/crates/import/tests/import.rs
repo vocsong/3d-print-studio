@@ -430,12 +430,27 @@ fn answers_that_point_elsewhere_or_make_no_sense_are_refused() {
     three["objects"][0]["solid"] = part("b").into();
     three["objects"][0]["texture"] =
         json!({"image": part("c"), "corners": part("c"), "sampler": {}});
+    // The files are fine, but they aren't what it says they are.
+    let mut larger = named(&part("a"));
+    larger["objects"][0]["bounds"]["max"] = json!([99.0, 99.0, 99.0]);
+    let kind = named(&format!("{}.uv", "a".repeat(64)));
+    for scene in [larger, kind] {
+        let input = format!("honest files {}", json!({ "Made": scene }));
+        let job = import_bytes(&store, input.as_bytes(), "a.stl", Unit::Millimetre);
+        let error = job.error.unwrap();
+        assert!(error.contains("doesn't make sense"), "{error}");
+        assert_eq!(store.projects().unwrap().len(), 1);
+    }
+    let input = format!("honest files {}", json!({ "Made": named(&part("a")) }));
+    let job = import_bytes(&store, input.as_bytes(), "a.stl", Unit::Millimetre);
+    assert_eq!(job.state, JobState::Completed, "{:?}", job.error);
+
     for (kind, scene) in [("large", three), ("linked", named(&part("a")))] {
         let input = format!("{kind} reply {}", json!({ "Made": scene }));
         let job = import_bytes(&store, input.as_bytes(), "a.stl", Unit::Millimetre);
         let error = job.error.unwrap();
         assert!(error.contains("doesn't make sense"), "{kind}: {error}");
-        assert_eq!(store.projects().unwrap().len(), 1);
+        assert_eq!(store.projects().unwrap().len(), 2);
     }
 }
 

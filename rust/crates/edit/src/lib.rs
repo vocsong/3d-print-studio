@@ -2,21 +2,38 @@
 //!
 //! An edit never changes the scene it starts from. It gives back a new one, or a reason why not.
 
+mod build;
+mod letters;
+mod patch;
+mod picture;
 mod place;
 mod plates;
+mod preview;
+mod shape;
+mod work;
+mod workshop;
+
+pub use letters::{MAX_BLOCKS, MAX_LETTERS, MAX_ROWS};
+pub use picture::{MAX_PICTURE_BYTES, Shades};
+pub use preview::{Preview, Saved, record};
+pub use work::{EDIT, EditRequest, Edited, File, input_name, work};
+pub use workshop::{FindMesh, Workshop};
 
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, fmt, sync::Arc};
+use std::{collections::HashSet, fmt};
 use studio_mesh::{
-    MAX_COORDINATE, MAX_MODEL_TRIANGLES, MAX_OBJECTS, MAX_PAINTED, Mesh, MeshError, Transform,
+    MAX_COORDINATE, MAX_MODEL_TRIANGLES, MAX_OBJECTS, MAX_PAINTED, MeshError, Repair, Transform,
 };
-use studio_scene::{Object, Scene};
+use studio_scene::{Object, Recipe, Scene};
 
 pub const MAX_TURN: f64 = 3600.0;
 pub const SMALLEST_SCALE: f64 = 0.0001;
 pub const LARGEST_SCALE: f64 = 1000.0;
 /// Between objects, and around the edge of the bed, when arranging.
 pub const MAX_GAP: f64 = 100.0;
+/// Of anything that's added or cut out, in millimetres.
+pub const SHORTEST: f64 = 0.02;
+pub const LONGEST: f64 = 10_000.0;
 /// Edits in one [`Edit::Several`].
 const MAX_STEPS: usize = 32;
 
@@ -109,6 +126,120 @@ pub enum Edit {
     RemovePlate {
         plate: String,
     },
+
+    /// Makes a part from dimensions.
+    Create {
+        recipe: Recipe,
+        name: Option<String>,
+        at: [f64; 3],
+        plate: String,
+    },
+    /// Changes the dimensions, edges or holes of a part made from dimensions.
+    Reshape {
+        object: u32,
+        recipe: Recipe,
+    },
+    /// Cuts along the plane through `point` that faces along `direction`.
+    Cut {
+        object: u32,
+        point: [f64; 3],
+        direction: [f64; 3],
+        keep: Side,
+    },
+    /// Makes each separate piece an object of its own.
+    Split {
+        object: u32,
+    },
+    /// Pieces are numbered as in [`Mesh::bodies`].
+    RemovePieces {
+        object: u32,
+        pieces: Vec<u32>,
+    },
+    /// The first object gets the result. The others go, unless `keep_tools` is true.
+    Combine {
+        how: How,
+        objects: Vec<u32>,
+        #[serde(default)]
+        keep_tools: bool,
+    },
+    Drill {
+        object: u32,
+        start: [f64; 3],
+        direction: [f64; 3],
+        diameter: f64,
+        depth: f64,
+    },
+    /// Cuts out a block that's square to the bed.
+    CutBox {
+        object: u32,
+        corner: [f64; 3],
+        size: [f64; 3],
+    },
+    /// Adds a plate underneath.
+    AddBase {
+        object: u32,
+        thickness: f64,
+        /// How far it sticks out all around.
+        margin: f64,
+        /// How far it reaches into the part.
+        sink: f64,
+    },
+    AddText {
+        text: String,
+        put: Blocks,
+    },
+    AddPicture {
+        /// Rows of 1 and 0, from the top.
+        rows: Vec<String>,
+        put: Blocks,
+    },
+    Repair {
+        object: u32,
+        fix_normals: bool,
+        fill_small_holes: bool,
+        smallest_piece: usize,
+    },
+    Simplify {
+        object: u32,
+        tolerance: f64,
+    },
+}
+
+/// Which side of a cut to keep. The front is the side its direction points to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Front,
+    Back,
+    Both,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum How {
+    Join,
+    /// The first object without the others.
+    Subtract,
+    /// Only where they overlap.
+    Overlap,
+}
+
+/// Where text or a picture made of blocks goes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Blocks {
+    /// The object to add it to, or `None` for a new one.
+    pub onto: Option<u32>,
+    /// Cuts it into the object instead of adding it.
+    pub sink: bool,
+    /// The bottom left corner, seen from above.
+    pub at: [f64; 3],
+    /// Of one block.
+    pub size: f64,
+    pub depth: f64,
+    /// Only for a new object.
+    pub name: Option<String>,
+    pub plate: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,24 +284,37 @@ fn need(good: bool, reason: &str) -> Result<()> {
     }
 }
 
-/// Finds the mesh in a file.
-pub type FindMesh<'a, F> = &'a dyn Fn(&F) -> Option<Arc<Mesh>>;
-
-/// Does an edit that only needs to know where things are.
+/// Does an edit that only needs to know where things are. See [`Edit::changes_shapes`].
 pub fn apply<F: Clone>(scene: &Scene<F>, edit: &Edit, mesh: FindMesh<'_, F>) -> Result<Scene<F>> {
+    let (scene, _) = reshape(scene, edit, &mut workshop::ReadOnly(mesh))?;
+    Ok(scene)
+}
+
+/// Does any edit. Gives back the new scene, and what else the user should know.
+pub fn reshape<F: Clone>(
+    scene: &Scene<F>,
+    edit: &Edit,
+    workshop: &mut dyn Workshop<F>,
+) -> Result<(Scene<F>, Vec<String>)> {
     let mut scene = scene.clone();
+    let mut notes = Vec::new();
     Editor {
         scene: &mut scene,
-        mesh,
+        workshop,
+        notes: &mut notes,
     }
     .run(edit, true)?;
+    // Both halves of a part can have the same thing to say.
+    let mut said = HashSet::new();
+    notes.retain(|note| said.insert(note.clone()));
     check_limits(&scene)?;
-    Ok(scene)
+    Ok((scene, notes))
 }
 
 struct Editor<'a, F> {
     scene: &'a mut Scene<F>,
-    mesh: FindMesh<'a, F>,
+    workshop: &'a mut dyn Workshop<F>,
+    notes: &'a mut Vec<String>,
 }
 
 impl<F: Clone> Editor<'_, F> {
@@ -219,6 +363,66 @@ impl<F: Clone> Editor<'_, F> {
             Edit::AddPlate => self.add_plate(),
             Edit::RenamePlate { plate, name } => self.rename_plate(plate, name),
             Edit::RemovePlate { plate } => self.remove_plate(plate),
+            Edit::Create {
+                recipe,
+                name,
+                at,
+                plate,
+            } => self.create(recipe, name.as_deref(), *at, plate),
+            Edit::Reshape { object, recipe } => self.reshape(*object, recipe),
+            Edit::Cut {
+                object,
+                point,
+                direction,
+                keep,
+            } => self.cut(*object, *point, *direction, *keep),
+            Edit::Split { object } => self.split(*object),
+            Edit::RemovePieces { object, pieces } => self.remove_pieces(*object, pieces),
+            Edit::Combine {
+                how,
+                objects,
+                keep_tools,
+            } => self.combine(*how, objects, *keep_tools),
+            Edit::Drill {
+                object,
+                start,
+                direction,
+                diameter,
+                depth,
+            } => self.drill(*object, *start, *direction, *diameter, *depth),
+            Edit::CutBox {
+                object,
+                corner,
+                size,
+            } => self.cut_box(*object, *corner, *size),
+            Edit::AddBase {
+                object,
+                thickness,
+                margin,
+                sink,
+            } => self.add_base(*object, *thickness, *margin, *sink),
+            Edit::AddText { text, put } => {
+                let name = put.name.as_deref().unwrap_or("Text");
+                self.add_blocks(&letters::text(text)?, put, name)
+            }
+            Edit::AddPicture { rows, put } => {
+                let name = put.name.as_deref().unwrap_or("Picture");
+                self.add_blocks(&letters::picture(rows)?, put, name)
+            }
+            Edit::Repair {
+                object,
+                fix_normals,
+                fill_small_holes,
+                smallest_piece,
+            } => {
+                let options = Repair {
+                    fix_normals: *fix_normals,
+                    fill_small_holes: *fill_small_holes,
+                    smallest_piece: *smallest_piece,
+                };
+                self.repair(*object, options)
+            }
+            Edit::Simplify { object, tolerance } => self.simplify(*object, *tolerance),
         }
     }
 
@@ -246,11 +450,6 @@ impl<F: Clone> Editor<'_, F> {
         plates
             .position(|plate| plate.objects.contains(&object))
             .expect("every object is on a plate")
-    }
-
-    fn mesh_of(&self, object: &Object<F>) -> Result<Arc<Mesh>> {
-        (self.mesh)(&object.mesh)
-            .ok_or_else(|| EditError::new("A shape hasn't been read yet. Try again in a moment."))
     }
 }
 
@@ -291,6 +490,74 @@ pub fn check_limits<F>(scene: &Scene<F>) -> Result<()> {
 }
 
 impl Edit {
+    /// Whether it makes or changes shapes, so the helper process has to do it.
+    pub fn changes_shapes(&self) -> bool {
+        match self {
+            Self::Several { edits } => edits.iter().any(Self::changes_shapes),
+            Self::Create { .. }
+            | Self::Reshape { .. }
+            | Self::Cut { .. }
+            | Self::Split { .. }
+            | Self::RemovePieces { .. }
+            | Self::Combine { .. }
+            | Self::Drill { .. }
+            | Self::CutBox { .. }
+            | Self::AddBase { .. }
+            | Self::AddText { .. }
+            | Self::AddPicture { .. }
+            | Self::Repair { .. }
+            | Self::Simplify { .. } => true,
+            _ => false,
+        }
+    }
+
+    /// The plates it does something to everything on.
+    fn whole_plates(&self) -> Vec<&str> {
+        match self {
+            Self::Several { edits } => edits.iter().flat_map(Self::whole_plates).collect(),
+            Self::Arrange { plate, .. } => vec![plate],
+            _ => Vec::new(),
+        }
+    }
+
+    /// The objects it names. Arranging a plate names none.
+    pub fn objects(&self) -> Vec<u32> {
+        match self {
+            Self::Several { edits } => edits.iter().flat_map(Self::objects).collect(),
+            Self::Move { objects, .. }
+            | Self::Turn { objects, .. }
+            | Self::Scale { objects, .. }
+            | Self::Mirror { objects, .. }
+            | Self::DropToBed { objects, .. }
+            | Self::Centre { objects, .. }
+            | Self::Duplicate { objects, .. }
+            | Self::Delete { objects }
+            | Self::MoveToPlate { objects, .. }
+            | Self::Group { objects }
+            | Self::Ungroup { objects }
+            | Self::Combine { objects, .. } => objects.clone(),
+            Self::Place { object, .. }
+            | Self::Rename { object, .. }
+            | Self::Reshape { object, .. }
+            | Self::Cut { object, .. }
+            | Self::Split { object }
+            | Self::RemovePieces { object, .. }
+            | Self::Drill { object, .. }
+            | Self::CutBox { object, .. }
+            | Self::AddBase { object, .. }
+            | Self::Repair { object, .. }
+            | Self::Simplify { object, .. } => vec![*object],
+            Self::AddText { put, .. } | Self::AddPicture { put, .. } => {
+                put.onto.into_iter().collect()
+            }
+            Self::Arrange { .. }
+            | Self::AddPlate
+            | Self::RenamePlate { .. }
+            | Self::RemovePlate { .. }
+            | Self::Create { .. } => Vec::new(),
+        }
+    }
+
     /// What it did, for the list of versions.
     pub fn summary(&self) -> String {
         let count = |objects: &[u32]| match objects.len() {
@@ -319,6 +586,33 @@ impl Edit {
             Self::AddPlate => "Added a plate".to_owned(),
             Self::RenamePlate { name, .. } => format!("Renamed a plate to {name}"),
             Self::RemovePlate { .. } => "Removed a plate".to_owned(),
+            Self::Create { recipe, .. } => format!("Made a {}", recipe.base.name().to_lowercase()),
+            Self::Reshape { .. } => "Changed a part's dimensions".to_owned(),
+            Self::Cut { .. } => "Cut an object".to_owned(),
+            Self::Split { .. } => "Split an object into its pieces".to_owned(),
+            Self::RemovePieces { .. } => "Removed pieces of an object".to_owned(),
+            Self::Combine { how, objects, .. } => match how {
+                How::Join => format!("Joined {}", count(objects)),
+                How::Subtract => "Subtracted from an object".to_owned(),
+                How::Overlap => format!("Kept where {} overlap", count(objects)),
+            },
+            Self::Drill { .. } => "Drilled a hole".to_owned(),
+            Self::CutBox { .. } => "Cut an opening".to_owned(),
+            Self::AddBase { .. } => "Added a base".to_owned(),
+            Self::AddText { put, .. } => (if put.sink {
+                "Cut in text"
+            } else {
+                "Added text"
+            })
+            .to_owned(),
+            Self::AddPicture { put, .. } => (if put.sink {
+                "Cut in a picture"
+            } else {
+                "Added a picture"
+            })
+            .to_owned(),
+            Self::Repair { .. } => "Repaired an object".to_owned(),
+            Self::Simplify { .. } => "Simplified an object".to_owned(),
         }
     }
 }

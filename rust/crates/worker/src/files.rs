@@ -12,8 +12,21 @@ use studio_core::Error;
 
 /// Everything one task may write.
 pub const MAX_OUTPUT_BYTES: u64 = 128 * 1024 * 1024;
-/// Meshes, exact solids, pictures, and where the pictures sit.
-const KINDS: [&str; 4] = ["stl", "brep", "png", "uv"];
+/// How a file's name ends, and what the library calls it.
+const KINDS: [(&str, &str); 4] = [
+    ("stl", "mesh"),
+    ("brep", "solid"),
+    ("png", "texture"),
+    // Where a picture sits on a mesh.
+    ("uv", "texture corners"),
+];
+
+/// What the library calls a file with this name, or `None` if a worker can't make those.
+pub fn library_kind(name: &str) -> Option<&'static str> {
+    let (_, end) = name.rsplit_once('.')?;
+    let kind = KINDS.iter().find(|(known, _)| *known == end);
+    kind.map(|(_, kind)| *kind)
+}
 
 /// The worker's side. Files are named after their contents, so equal ones are written once.
 pub struct Output {
@@ -69,9 +82,10 @@ impl Files {
 
     /// Opens a file. Asking for the same one twice counts twice.
     pub fn open(&mut self, name: &str) -> Result<io::Take<fs::File>, Error> {
-        let (hash, kind) = name.split_once('.').ok_or_else(nonsense)?;
+        let (hash, _) = name.split_once('.').ok_or_else(nonsense)?;
+        let known = library_kind(name).is_some() && name.matches('.').count() == 1;
         let hex = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
-        if hash.len() != 64 || !hash.bytes().all(hex) || !KINDS.contains(&kind) {
+        if hash.len() != 64 || !hash.bytes().all(hex) || !known {
             return Err(nonsense());
         }
         let path = self.folder.join(name);

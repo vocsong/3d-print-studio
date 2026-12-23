@@ -60,6 +60,7 @@ fn main() -> ExitCode {
 fn work(kind: &str, request: Value, folder: &Path, made: &mut Output) -> Result<Value, Failure> {
     match kind {
         studio_import::IMPORT => studio_import::work(request, folder, made),
+        studio_edit::EDIT => studio_edit::work(request, folder, made),
         _ => Err(Failure::refused("This Studio can't do that.")),
     }
 }

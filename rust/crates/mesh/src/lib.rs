@@ -24,6 +24,7 @@ pub use package::MAX_3MF_BYTES;
 pub use repair::{Repair, Repaired};
 pub use report::{Bounds, Report};
 pub use solid::{Combine, Keep};
+pub use studio_manifold::Solid;
 pub use transform::Transform;
 
 use std::fmt;

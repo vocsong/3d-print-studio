@@ -1,0 +1,5487 @@
+{
+ "model": "overlapping-parts.3mf",
+ "steps": [
+  {
+   "objects": [
+    2
+   ],
+   "operation": "planeCut",
+   "parameters": {
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "point": [
+     110,
+     10,
+     8
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        0.0
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 8000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.8,
+       -0.6,
+       0.0,
+       5.0,
+       0.6,
+       0.8,
+       0.0,
+       3.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "ab0562b28f27fd38fa0ab2da4f86ad3d2e9a7c60b2450adcb92cd0dce239e9e3"
+     },
+     {
+      "bounds": [
+       [
+        -1.5,
+        1.75,
+        9.5
+       ],
+       [
+        18.5,
+        26.75,
+        29.5
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 168,
+       "vertices": 86,
+       "volumeMm3": 3847.7918342284265,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       -1.0,
+       0.0,
+       0.0,
+       8.5,
+       0.0,
+       1.25,
+       0.0,
+       14.25,
+       0.0,
+       0.0,
+       1.0,
+       19.5,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "61780c90bd9f741c64a32954826146eda9834feccfd35436e45f70b8378b1d66"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        8.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 4800.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "4ab337f60de93ffb014ba13774686f88f6c9f5dd89c2c6e6b52dc2e09b529658"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 3200.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "aa99688bfb562ab5aa39665a51f9be86226b04ca40c67b6135246e37e1bab445"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    2
+   ],
+   "operation": "planeCut",
+   "parameters": {
+    "keep": "negative",
+    "normal": [
+     1,
+     1,
+     0
+    ],
+    "point": [
+     110,
+     10,
+     8
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        0.0
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 8000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       0.8,
+       -0.6,
+       0.0,
+       5.0,
+       0.6,
+       0.8,
+       0.0,
+       3.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "ab0562b28f27fd38fa0ab2da4f86ad3d2e9a7c60b2450adcb92cd0dce239e9e3"
+     },
+     {
+      "bounds": [
+       [
+        -1.5,
+        1.75,
+        9.5
+       ],
+       [
+        18.5,
+        26.75,
+        29.5
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 168,
+       "vertices": 86,
+       "volumeMm3": 3847.7918342284265,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       -1.0,
+       0.0,
+       0.0,
+       8.5,
+       0.0,
+       1.25,
+       0.0,
+       14.25,
+       0.0,
+       0.0,
+       1.0,
+       19.5,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "61780c90bd9f741c64a32954826146eda9834feccfd35436e45f70b8378b1d66"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        8.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 8,
+       "vertices": 6,
+       "volumeMm3": 2400.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "9fb32faafbc895f2bcd265a686e581ff6330d7f6aa017008c068a0cd3477d93a"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 3200.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "aa99688bfb562ab5aa39665a51f9be86226b04ca40c67b6135246e37e1bab445"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0,
+    1
+   ],
+   "operation": "boolean",
+   "parameters": {
+    "keepTools": true,
+    "type": "difference"
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        0.0
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 178,
+       "vertices": 93,
+       "volumeMm3": 5691.257661252167,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "713cad2efb152fe9c97cda3fcf16442cd2ef11bcb01439fc8245c1d0aa03bc1a"
+     },
+     {
+      "bounds": [
+       [
+        -1.5,
+        1.75,
+        9.5
+       ],
+       [
+        18.5,
+        26.75,
+        29.5
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 168,
+       "vertices": 86,
+       "volumeMm3": 3847.7918342284265,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       -1.0,
+       0.0,
+       0.0,
+       8.5,
+       0.0,
+       1.25,
+       0.0,
+       14.25,
+       0.0,
+       0.0,
+       1.0,
+       19.5,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "61780c90bd9f741c64a32954826146eda9834feccfd35436e45f70b8378b1d66"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        8.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 8,
+       "vertices": 6,
+       "volumeMm3": 2400.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "9fb32faafbc895f2bcd265a686e581ff6330d7f6aa017008c068a0cd3477d93a"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 3200.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "aa99688bfb562ab5aa39665a51f9be86226b04ca40c67b6135246e37e1bab445"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    1
+   ],
+   "operation": "addHole",
+   "parameters": {
+    "axis": [
+     0,
+     0,
+     -3
+    ],
+    "depth": 60,
+    "diameter": 6,
+    "start": [
+     8.5,
+     14.25,
+     40
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        0.0
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 178,
+       "vertices": 93,
+       "volumeMm3": 5691.257661252167,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "713cad2efb152fe9c97cda3fcf16442cd2ef11bcb01439fc8245c1d0aa03bc1a"
+     },
+     {
+      "bounds": [
+       [
+        -1.5,
+        1.75,
+        9.977240562438965
+       ],
+       [
+        18.5,
+        26.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 456,
+       "vertices": 228,
+       "volumeMm3": 4265.892599989836,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "6c59e98c4c5a7483ed57483ef3fb28a09a006e0e569b69d43e36dc694ab049c6"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        8.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 8,
+       "vertices": 6,
+       "volumeMm3": 2400.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "9fb32faafbc895f2bcd265a686e581ff6330d7f6aa017008c068a0cd3477d93a"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 3200.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "aa99688bfb562ab5aa39665a51f9be86226b04ca40c67b6135246e37e1bab445"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    1
+   ],
+   "operation": "cutout",
+   "parameters": {
+    "dimensions": {
+     "depth": 4,
+     "height": 4,
+     "width": 100
+    },
+    "origin": [
+     -50,
+     12,
+     15
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        0.0
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 178,
+       "vertices": 93,
+       "volumeMm3": 5691.257661252167,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "713cad2efb152fe9c97cda3fcf16442cd2ef11bcb01439fc8245c1d0aa03bc1a"
+     },
+     {
+      "bounds": [
+       [
+        -1.5,
+        1.75,
+        9.977240562438965
+       ],
+       [
+        18.5,
+        26.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 644,
+       "vertices": 318,
+       "volumeMm3": 4057.401989590668,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "f0a8305e370fe3e91909bf6985e9db5ca80216851a6be939268fe35655912731"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        8.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 8,
+       "vertices": 6,
+       "volumeMm3": 2400.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "9fb32faafbc895f2bcd265a686e581ff6330d7f6aa017008c068a0cd3477d93a"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 3200.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "aa99688bfb562ab5aa39665a51f9be86226b04ca40c67b6135246e37e1bab445"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    1
+   ],
+   "operation": "addBase",
+   "parameters": {
+    "thickness": 2
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        0.0
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 178,
+       "vertices": 93,
+       "volumeMm3": 5691.257661252167,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "713cad2efb152fe9c97cda3fcf16442cd2ef11bcb01439fc8245c1d0aa03bc1a"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        8.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 8,
+       "vertices": 6,
+       "volumeMm3": 2400.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "9fb32faafbc895f2bcd265a686e581ff6330d7f6aa017008c068a0cd3477d93a"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 3200.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "aa99688bfb562ab5aa39665a51f9be86226b04ca40c67b6135246e37e1bab445"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "addBase",
+   "parameters": {
+    "margin": 0,
+    "overlap": 5,
+    "thickness": 0.05
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        -0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 202,
+       "vertices": 105,
+       "volumeMm3": 5720.4576595243425,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "dab158fec582ac07fc4f7d3d2d0d225ab3d6fa44d539b846dadf1744d0fee00c"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        8.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 8,
+       "vertices": 6,
+       "volumeMm3": 2400.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "9fb32faafbc895f2bcd265a686e581ff6330d7f6aa017008c068a0cd3477d93a"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 3200.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "aa99688bfb562ab5aa39665a51f9be86226b04ca40c67b6135246e37e1bab445"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    3
+   ],
+   "operation": "addText",
+   "parameters": {
+    "depth": 1.5,
+    "origin": [
+     101,
+     5,
+     7.5
+    ],
+    "pixelSize": 0.5,
+    "text": "ab-1"
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        -0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 202,
+       "vertices": 105,
+       "volumeMm3": 5720.4576595243425,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "dab158fec582ac07fc4f7d3d2d0d225ab3d6fa44d539b846dadf1744d0fee00c"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        8.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 8,
+       "vertices": 6,
+       "volumeMm3": 2400.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "9fb32faafbc895f2bcd265a686e581ff6330d7f6aa017008c068a0cd3477d93a"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        9.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 356,
+       "vertices": 180,
+       "volumeMm3": 3213.8503505130725,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "2fac24bde83950326a34a8eb9ff5671127e7c14d70570a59b9c294edfa12ff89"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    3
+   ],
+   "operation": "addRelief",
+   "parameters": {
+    "depth": 2,
+    "origin": [
+     116,
+     17.9,
+     7
+    ],
+    "pixelSize": 1,
+    "rows": [
+     "11",
+     "10"
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        -0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 202,
+       "vertices": 105,
+       "volumeMm3": 5720.4576595243425,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "dab158fec582ac07fc4f7d3d2d0d225ab3d6fa44d539b846dadf1744d0fee00c"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        8.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 8,
+       "vertices": 6,
+       "volumeMm3": 2400.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "9fb32faafbc895f2bcd265a686e581ff6330d7f6aa017008c068a0cd3477d93a"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        9.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 384,
+       "vertices": 194,
+       "volumeMm3": 3217.011954248424,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "f20aad8c51af7c3d2fcf987f2ff0a58a43a1aaf97a2b0e8067b5ea8b5ed14885"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    3,
+    2
+   ],
+   "operation": "boolean",
+   "parameters": {
+    "type": "union"
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        -0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 202,
+       "vertices": 105,
+       "volumeMm3": 5720.4576595243425,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "dab158fec582ac07fc4f7d3d2d0d225ab3d6fa44d539b846dadf1744d0fee00c"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 58,
+       "vertices": 31,
+       "volumeMm3": 5603.162301156645,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "7629899b8d081b4de80036542f6d027c7651179d12c0648502977ea50edf09c3"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    2
+   ],
+   "operation": "addText",
+   "parameters": {
+    "depth": 1,
+    "mode": "recess",
+    "origin": [
+     107,
+     14,
+     7.2
+    ],
+    "pixelSize": 0.5,
+    "text": "Hi."
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        -0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 202,
+       "vertices": 105,
+       "volumeMm3": 5720.4576595243425,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "dab158fec582ac07fc4f7d3d2d0d225ab3d6fa44d539b846dadf1744d0fee00c"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 268,
+       "vertices": 136,
+       "volumeMm3": 5595.657366117823,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "6880aea7c65f56fecff47bea1f77d56b1d28f2919f33ddc1d1e1f6ee0da0d8f9"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [],
+   "operation": "addText",
+   "parameters": {
+    "depth": 2,
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "pixelSize": 1,
+    "text": "STUDIO_9"
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        -0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 202,
+       "vertices": 105,
+       "volumeMm3": 5720.4576595243425,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "dab158fec582ac07fc4f7d3d2d0d225ab3d6fa44d539b846dadf1744d0fee00c"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 268,
+       "vertices": 136,
+       "volumeMm3": 5595.657366117823,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "6880aea7c65f56fecff47bea1f77d56b1d28f2919f33ddc1d1e1f6ee0da0d8f9"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        47.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 8,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1036,
+       "vertices": 528,
+       "volumeMm3": 232.57608168029765,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text",
+      "texture": false,
+      "trianglesSha256": "50df05dc01be4b8292af5bb4d656cd4c3f9103e9fca18cf94431b2fc84f19234"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [],
+   "operation": "addText",
+   "parameters": {
+    "depth": 2,
+    "name": "Tag",
+    "pixelSize": 1,
+    "text": "Named"
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        -0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 202,
+       "vertices": 105,
+       "volumeMm3": 5720.4576595243425,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "dab158fec582ac07fc4f7d3d2d0d225ab3d6fa44d539b846dadf1744d0fee00c"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 268,
+       "vertices": 136,
+       "volumeMm3": 5595.657366117823,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "6880aea7c65f56fecff47bea1f77d56b1d28f2919f33ddc1d1e1f6ee0da0d8f9"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        47.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 8,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1036,
+       "vertices": 528,
+       "volumeMm3": 232.57608168029765,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text",
+      "texture": false,
+      "trianglesSha256": "50df05dc01be4b8292af5bb4d656cd4c3f9103e9fca18cf94431b2fc84f19234"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        29.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 5,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 788,
+       "vertices": 400,
+       "volumeMm3": 186.00964209594716,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Tag",
+      "texture": false,
+      "trianglesSha256": "f345c273a86e28beabdceb23340103340e7bf271cbce4416f3c6bc0286475cb4"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3,
+       4
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [],
+   "operation": "addRelief",
+   "parameters": {
+    "depth": 3,
+    "origin": [
+     5,
+     5,
+     5
+    ],
+    "pixelSize": 2,
+    "rows": [
+     "1010",
+     "0101",
+     "1111"
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.0,
+        -0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 202,
+       "vertices": 105,
+       "volumeMm3": 5720.4576595243425,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "dab158fec582ac07fc4f7d3d2d0d225ab3d6fa44d539b846dadf1744d0fee00c"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 268,
+       "vertices": 136,
+       "volumeMm3": 5595.657366117823,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "6880aea7c65f56fecff47bea1f77d56b1d28f2919f33ddc1d1e1f6ee0da0d8f9"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        47.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 8,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1036,
+       "vertices": 528,
+       "volumeMm3": 232.57608168029765,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text",
+      "texture": false,
+      "trianglesSha256": "50df05dc01be4b8292af5bb4d656cd4c3f9103e9fca18cf94431b2fc84f19234"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        29.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 5,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 788,
+       "vertices": 400,
+       "volumeMm3": 186.00964209594716,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Tag",
+      "texture": false,
+      "trianglesSha256": "f345c273a86e28beabdceb23340103340e7bf271cbce4416f3c6bc0286475cb4"
+     },
+     {
+      "bounds": [
+       [
+        5.0,
+        5.0,
+        5.0
+       ],
+       [
+        13.079999923706055,
+        11.079999923706055,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 88,
+       "vertices": 44,
+       "volumeMm3": 101.27999496459961,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Relief",
+      "texture": false,
+      "trianglesSha256": "0aaea6a251a21ba48d96bc255bb3eace64f75b87b1ddfa861796b64e7ccd2012"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "addText",
+   "parameters": {
+    "depth": 2,
+    "origin": [
+     500,
+     0,
+     0
+    ],
+    "pixelSize": 1,
+    "text": "Far"
+   },
+   "refused": "Relief must overlap the object's surface"
+  },
+  {
+   "objects": [],
+   "operation": "addText",
+   "parameters": {
+    "depth": 2,
+    "mode": "recess",
+    "pixelSize": 1,
+    "text": "Bad"
+   },
+   "refused": "Recessing requires an object"
+  },
+  {
+   "objects": [],
+   "operation": "addText",
+   "parameters": {
+    "depth": 2,
+    "pixelSize": 1,
+    "text": "caf\u00e9"
+   },
+   "refused": "Invalid text for parameters.text"
+  },
+  {
+   "objects": [],
+   "operation": "addText",
+   "parameters": {
+    "depth": 2,
+    "pixelSize": 1,
+    "text": " "
+   },
+   "refused": "Relief must have 1\u20131500 marked pixels"
+  },
+  {
+   "objects": [],
+   "operation": "addRelief",
+   "parameters": {
+    "depth": 2,
+    "pixelSize": 1,
+    "rows": [
+     "11",
+     "1"
+    ]
+   },
+   "refused": "Relief rows must have equal width"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "addHole",
+   "parameters": {
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "depth": 5,
+    "diameter": 2,
+    "start": [
+     500,
+     0,
+     0
+    ]
+   },
+   "refused": "Cutting tool did not intersect the solid"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "addHole",
+   "parameters": {
+    "axis": [
+     0,
+     0,
+     0
+    ],
+    "depth": 5,
+    "diameter": 2,
+    "start": [
+     8,
+     8,
+     0
+    ]
+   },
+   "refused": "Cylinder axis must be nonzero"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "cutout",
+   "parameters": {
+    "dimensions": {
+     "depth": 1,
+     "height": 1,
+     "width": 1
+    },
+    "origin": [
+     500,
+     0,
+     0
+    ]
+   },
+   "refused": "Cutting tool did not intersect the solid"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "addBase",
+   "parameters": {
+    "margin": 101,
+    "thickness": 2
+   },
+   "refused": "Invalid parameters.margin; expected 0 to 100"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "boolean",
+   "parameters": {
+    "type": "union"
+   },
+   "refused": "Selection count does not match the operation"
+  },
+  {
+   "objects": [
+    0,
+    1
+   ],
+   "operation": "boolean",
+   "parameters": {
+    "type": "intersection"
+   },
+   "refused": "Operation did not yield a closed, positive-volume mesh at stored precision"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "remesh",
+   "parameters": {
+    "tolerance": 0.5
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.014721632003784,
+        0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 136,
+       "vertices": 70,
+       "volumeMm3": 5686.607370373603,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "a7b7510e73b751a86defbb6c6f1e99e74bcd66c075865fe4daf66c16d32d28e6"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 268,
+       "vertices": 136,
+       "volumeMm3": 5595.657366117823,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "6880aea7c65f56fecff47bea1f77d56b1d28f2919f33ddc1d1e1f6ee0da0d8f9"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        47.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 8,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1036,
+       "vertices": 528,
+       "volumeMm3": 232.57608168029765,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text",
+      "texture": false,
+      "trianglesSha256": "50df05dc01be4b8292af5bb4d656cd4c3f9103e9fca18cf94431b2fc84f19234"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        29.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 5,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 788,
+       "vertices": 400,
+       "volumeMm3": 186.00964209594716,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Tag",
+      "texture": false,
+      "trianglesSha256": "f345c273a86e28beabdceb23340103340e7bf271cbce4416f3c6bc0286475cb4"
+     },
+     {
+      "bounds": [
+       [
+        5.0,
+        5.0,
+        5.0
+       ],
+       [
+        13.079999923706055,
+        11.079999923706055,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 88,
+       "vertices": 44,
+       "volumeMm3": 101.27999496459961,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Relief",
+      "texture": false,
+      "trianglesSha256": "0aaea6a251a21ba48d96bc255bb3eace64f75b87b1ddfa861796b64e7ccd2012"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "repair",
+   "parameters": {
+    "fillSmallHoles": true
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.014721632003784,
+        0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 136,
+       "vertices": 70,
+       "volumeMm3": 5686.607370373603,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "a7b7510e73b751a86defbb6c6f1e99e74bcd66c075865fe4daf66c16d32d28e6"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 268,
+       "vertices": 136,
+       "volumeMm3": 5595.657366117823,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "6880aea7c65f56fecff47bea1f77d56b1d28f2919f33ddc1d1e1f6ee0da0d8f9"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        47.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 8,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1036,
+       "vertices": 528,
+       "volumeMm3": 232.57608168029765,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text",
+      "texture": false,
+      "trianglesSha256": "50df05dc01be4b8292af5bb4d656cd4c3f9103e9fca18cf94431b2fc84f19234"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        29.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 5,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 788,
+       "vertices": 400,
+       "volumeMm3": 186.00964209594716,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Tag",
+      "texture": false,
+      "trianglesSha256": "f345c273a86e28beabdceb23340103340e7bf271cbce4416f3c6bc0286475cb4"
+     },
+     {
+      "bounds": [
+       [
+        5.0,
+        5.0,
+        5.0
+       ],
+       [
+        13.079999923706055,
+        11.079999923706055,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 88,
+       "vertices": 44,
+       "volumeMm3": 101.27999496459961,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Relief",
+      "texture": false,
+      "trianglesSha256": "0aaea6a251a21ba48d96bc255bb3eace64f75b87b1ddfa861796b64e7ccd2012"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "splitComponents",
+   "parameters": {},
+   "refused": "Split needs two or more bounded connected components"
+  },
+  {
+   "objects": [
+    3
+   ],
+   "operation": "splitComponents",
+   "parameters": {},
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.014721632003784,
+        0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 136,
+       "vertices": 70,
+       "volumeMm3": 5686.607370373603,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "a7b7510e73b751a86defbb6c6f1e99e74bcd66c075865fe4daf66c16d32d28e6"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 268,
+       "vertices": 136,
+       "volumeMm3": 5595.657366117823,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "6880aea7c65f56fecff47bea1f77d56b1d28f2919f33ddc1d1e1f6ee0da0d8f9"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        5.039999961853027,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 156,
+       "vertices": 80,
+       "volumeMm3": 31.60319846801758,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text",
+      "texture": false,
+      "trianglesSha256": "507344af7012f566d7d793670364607927530b2ed93cc84e5e66353f689f98f0"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        29.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 5,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 788,
+       "vertices": 400,
+       "volumeMm3": 186.00964209594716,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Tag",
+      "texture": false,
+      "trianglesSha256": "f345c273a86e28beabdceb23340103340e7bf271cbce4416f3c6bc0286475cb4"
+     },
+     {
+      "bounds": [
+       [
+        5.0,
+        5.0,
+        5.0
+       ],
+       [
+        13.079999923706055,
+        11.079999923706055,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 88,
+       "vertices": 44,
+       "volumeMm3": 101.27999496459961,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Relief",
+      "texture": false,
+      "trianglesSha256": "0aaea6a251a21ba48d96bc255bb3eace64f75b87b1ddfa861796b64e7ccd2012"
+     },
+     {
+      "bounds": [
+       [
+        6.0,
+        0.0,
+        0.0
+       ],
+       [
+        11.039999961853027,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 92,
+       "vertices": 48,
+       "volumeMm3": 22.963199078369144,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (2)",
+      "texture": false,
+      "trianglesSha256": "b53455b75ab33e4063d01e1b92a17e4f9fa63ed16af7857a624d79a9a1e15c1f"
+     },
+     {
+      "bounds": [
+       [
+        12.0,
+        0.0,
+        0.0
+       ],
+       [
+        17.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 140,
+       "vertices": 72,
+       "volumeMm3": 31.443212048339774,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (3)",
+      "texture": false,
+      "trianglesSha256": "1b3e6a5837b2f8fbc27733941f42404f1e7b01dc6a8ed76eb9b888d7e5ddade9"
+     },
+     {
+      "bounds": [
+       [
+        18.0,
+        0.0,
+        0.0
+       ],
+       [
+        23.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 160,
+       "vertices": 80,
+       "volumeMm3": 37.60002136230468,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (4)",
+      "texture": false,
+      "trianglesSha256": "6031ccbf6bdc395cd2b4f22ebaa0f9c933c8a5aa39f822613003ac20b9c235e6"
+     },
+     {
+      "bounds": [
+       [
+        24.0,
+        0.0,
+        0.0
+       ],
+       [
+        29.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 124,
+       "vertices": 64,
+       "volumeMm3": 31.283212200927665,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (5)",
+      "texture": false,
+      "trianglesSha256": "6283757c9255313dc177e5880f233d86b071b2ab066c9e523c484f289dc5450d"
+     },
+     {
+      "bounds": [
+       [
+        30.0,
+        0.0,
+        0.0
+       ],
+       [
+        35.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 160,
+       "vertices": 80,
+       "volumeMm3": 33.60002136230469,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (6)",
+      "texture": false,
+      "trianglesSha256": "7c54de63203b5ef0bdd7423603369952f65c3b87ee317f0080fd636f3949489d"
+     },
+     {
+      "bounds": [
+       [
+        36.0,
+        0.0,
+        0.0
+       ],
+       [
+        41.040000915527344,
+        1.0399999618530273,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 44,
+       "vertices": 24,
+       "volumeMm3": 10.48320151977532,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (7)",
+      "texture": false,
+      "trianglesSha256": "89efc376844aef3df8f78509905b025e86ee6a34ea77d54f0f4d67e1fe2bb40a"
+     },
+     {
+      "bounds": [
+       [
+        42.0,
+        0.0,
+        0.0
+       ],
+       [
+        47.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 160,
+       "vertices": 80,
+       "volumeMm3": 33.60001564025879,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (8)",
+      "texture": false,
+      "trianglesSha256": "f8495dc2eaddf4a3df81e96b0fe74748425a8788c975d1fe6274028af1d65933"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    4
+   ],
+   "operation": "removeComponents",
+   "parameters": {
+    "componentIds": [
+     "c:0",
+     "c:3"
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -7.0,
+        3.014721632003784,
+        0.02500000037252903
+       ],
+       [
+        21.0,
+        31.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 136,
+       "vertices": 70,
+       "volumeMm3": 5686.607370373603,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1",
+      "texture": false,
+      "trianglesSha256": "a7b7510e73b751a86defbb6c6f1e99e74bcd66c075865fe4daf66c16d32d28e6"
+     },
+     {
+      "bounds": [
+       [
+        -3.5,
+        -0.25,
+        8.027240753173828
+       ],
+       [
+        20.5,
+        28.75,
+        29.02276039123535
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 724,
+       "vertices": 356,
+       "volumeMm3": 5449.384405785945,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 2",
+      "texture": false,
+      "trianglesSha256": "d393a3b73c4235e34c41e2c3af481967d5c416ef77c0e9dafa605cbb55a174d9"
+     },
+     {
+      "bounds": [
+       [
+        100.0,
+        0.0,
+        0.0
+       ],
+       [
+        120.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 268,
+       "vertices": 136,
+       "volumeMm3": 5595.657366117823,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Object 1 (2)",
+      "texture": false,
+      "trianglesSha256": "6880aea7c65f56fecff47bea1f77d56b1d28f2919f33ddc1d1e1f6ee0da0d8f9"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        5.039999961853027,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 156,
+       "vertices": 80,
+       "volumeMm3": 31.60319846801758,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text",
+      "texture": false,
+      "trianglesSha256": "507344af7012f566d7d793670364607927530b2ed93cc84e5e66353f689f98f0"
+     },
+     {
+      "bounds": [
+       [
+        6.0,
+        0.0,
+        0.0
+       ],
+       [
+        29.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 3,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 484,
+       "vertices": 244,
+       "volumeMm3": 112.88323165588373,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Tag",
+      "texture": false,
+      "trianglesSha256": "a5095e88131ff2b24e13fc7abe8ead9d92d215ea3f916caef5b54581a37ea2a3"
+     },
+     {
+      "bounds": [
+       [
+        5.0,
+        5.0,
+        5.0
+       ],
+       [
+        13.079999923706055,
+        11.079999923706055,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 88,
+       "vertices": 44,
+       "volumeMm3": 101.27999496459961,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Relief",
+      "texture": false,
+      "trianglesSha256": "0aaea6a251a21ba48d96bc255bb3eace64f75b87b1ddfa861796b64e7ccd2012"
+     },
+     {
+      "bounds": [
+       [
+        6.0,
+        0.0,
+        0.0
+       ],
+       [
+        11.039999961853027,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 92,
+       "vertices": 48,
+       "volumeMm3": 22.963199078369144,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (2)",
+      "texture": false,
+      "trianglesSha256": "b53455b75ab33e4063d01e1b92a17e4f9fa63ed16af7857a624d79a9a1e15c1f"
+     },
+     {
+      "bounds": [
+       [
+        12.0,
+        0.0,
+        0.0
+       ],
+       [
+        17.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 140,
+       "vertices": 72,
+       "volumeMm3": 31.443212048339774,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (3)",
+      "texture": false,
+      "trianglesSha256": "1b3e6a5837b2f8fbc27733941f42404f1e7b01dc6a8ed76eb9b888d7e5ddade9"
+     },
+     {
+      "bounds": [
+       [
+        18.0,
+        0.0,
+        0.0
+       ],
+       [
+        23.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 160,
+       "vertices": 80,
+       "volumeMm3": 37.60002136230468,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (4)",
+      "texture": false,
+      "trianglesSha256": "6031ccbf6bdc395cd2b4f22ebaa0f9c933c8a5aa39f822613003ac20b9c235e6"
+     },
+     {
+      "bounds": [
+       [
+        24.0,
+        0.0,
+        0.0
+       ],
+       [
+        29.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 124,
+       "vertices": 64,
+       "volumeMm3": 31.283212200927665,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (5)",
+      "texture": false,
+      "trianglesSha256": "6283757c9255313dc177e5880f233d86b071b2ab066c9e523c484f289dc5450d"
+     },
+     {
+      "bounds": [
+       [
+        30.0,
+        0.0,
+        0.0
+       ],
+       [
+        35.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 160,
+       "vertices": 80,
+       "volumeMm3": 33.60002136230469,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (6)",
+      "texture": false,
+      "trianglesSha256": "7c54de63203b5ef0bdd7423603369952f65c3b87ee317f0080fd636f3949489d"
+     },
+     {
+      "bounds": [
+       [
+        36.0,
+        0.0,
+        0.0
+       ],
+       [
+        41.040000915527344,
+        1.0399999618530273,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 44,
+       "vertices": 24,
+       "volumeMm3": 10.48320151977532,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (7)",
+      "texture": false,
+      "trianglesSha256": "89efc376844aef3df8f78509905b025e86ee6a34ea77d54f0f4d67e1fe2bb40a"
+     },
+     {
+      "bounds": [
+       [
+        42.0,
+        0.0,
+        0.0
+       ],
+       [
+        47.040000915527344,
+        7.039999961853027,
+        2.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 160,
+       "vertices": 80,
+       "volumeMm3": 33.60001564025879,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Text (8)",
+      "texture": false,
+      "trianglesSha256": "f8495dc2eaddf4a3df81e96b0fe74748425a8788c975d1fe6274028af1d65933"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    4
+   ],
+   "operation": "removeComponents",
+   "parameters": {
+    "componentIds": [
+     "c:3"
+    ]
+   },
+   "refused": "Missing component or removing all geometry"
+  }
+ ]
+}

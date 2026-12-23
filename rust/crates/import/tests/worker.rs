@@ -40,6 +40,19 @@ fn main() -> ExitCode {
         fs::write(folder.join("reply.json"), reply).unwrap();
         return ExitCode::SUCCESS;
     }
+    if let Some(reply) = input.strip_prefix(b"honest files ") {
+        // One triangle, under two names.
+        let mesh = studio_mesh::Mesh::new(
+            &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            &[[0, 1, 2]],
+        );
+        for end in ["stl", "uv"] {
+            let name = format!("files/{}.{end}", "a".repeat(64));
+            fs::write(folder.join(name), mesh.as_ref().unwrap().to_stl()).unwrap();
+        }
+        fs::write(folder.join("reply.json"), reply).unwrap();
+        return ExitCode::SUCCESS;
+    }
     if let Some(reply) = input.strip_prefix(b"linked reply ") {
         let elsewhere = folder.join("elsewhere");
         fs::rename(folder.join("files"), &elsewhere).unwrap();

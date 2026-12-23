@@ -151,7 +151,14 @@ impl Drop for Turn<'_> {
     }
 }
 
-struct WorkFolder(PathBuf);
+/// A private folder for one task. Deleted when this is dropped.
+pub struct WorkFolder(PathBuf);
+
+impl WorkFolder {
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
 
 impl Drop for WorkFolder {
     fn drop(&mut self) {
@@ -161,6 +168,14 @@ impl Drop for WorkFolder {
 }
 
 impl Store {
+    /// For slow work that isn't a job.
+    pub fn work_folder(&self) -> Result<WorkFolder, Error> {
+        let number = self.next_incoming.fetch_add(1, Ordering::Relaxed);
+        let folder = WorkFolder(self.root.join("work").join(format!("other-{number}")));
+        create_private_dir(&folder.0)?;
+        Ok(folder)
+    }
+
     pub fn job(&self, id: JobId) -> Result<Job, Error> {
         find_job(&*self.db()?, id)
     }

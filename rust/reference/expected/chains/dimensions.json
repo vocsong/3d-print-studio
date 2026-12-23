@@ -1,0 +1,3350 @@
+{
+ "model": null,
+ "steps": [
+  {
+   "objects": [],
+   "operation": "createPrimitive",
+   "parameters": {
+    "dimensions": {
+     "depth": 30,
+     "height": 10,
+     "width": 40
+    },
+    "origin": [
+     5,
+     6,
+     7
+    ],
+    "shape": "box"
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.0,
+        6.0,
+        7.0
+       ],
+       [
+        45.0,
+        36.0,
+        17.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [],
+       "parameters": {
+        "depth": 30,
+        "height": 10,
+        "width": 40
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 12000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       5.0,
+       0.0,
+       1.0,
+       0.0,
+       6.0,
+       0.0,
+       0.0,
+       1.0,
+       7.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "0f237f1d06676b7ae8a870aeab598d0c6e92a26c8442be17a5e1ec1f1a724ac0"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "setParameters",
+   "parameters": {
+    "parameters": {
+     "height": 12.5
+    }
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.0,
+        6.0,
+        7.0
+       ],
+       [
+        45.0,
+        36.0,
+        19.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 40
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 15000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       5.0,
+       0.0,
+       1.0,
+       0.0,
+       6.0,
+       0.0,
+       0.0,
+       1.0,
+       7.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "5caada5a40a849e7c77662e2976bfaf7a16ffa421f298a6bbf8ceafadc6afeb2"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "edgeTreatment",
+   "parameters": {
+    "size": 4,
+    "type": "fillet"
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        4.999999999999999,
+        5.999999999999999,
+        7.0
+       ],
+       [
+        45.0,
+        36.0,
+        19.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 40
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 348,
+       "vertices": 176,
+       "volumeMm3": 14827.732779669459,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       5.0,
+       0.0,
+       1.0,
+       0.0,
+       6.0,
+       0.0,
+       0.0,
+       1.0,
+       7.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "220d2ef96723c76ab0f296a91ca4c6e58edbb3c6034bffccf3752661482ffcf2"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "patternHoles",
+   "parameters": {
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "count": 3,
+    "depth": 20,
+    "diameter": 5,
+    "offset": [
+     10,
+     0,
+     0
+    ],
+    "start": [
+     10,
+     15,
+     -1
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        4.999999999999999,
+        5.999999999999999,
+        7.0
+       ],
+       [
+        45.0,
+        36.0,
+        19.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 40
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1128,
+       "vertices": 560,
+       "volumeMm3": 14092.604163442871,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       5.0,
+       0.0,
+       1.0,
+       0.0,
+       6.0,
+       0.0,
+       0.0,
+       1.0,
+       7.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bdf1a2604f0c65557b01f0a7b0d02bee56db9fbfaeb604f688ef2858a74eaea6"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "setParameters",
+   "parameters": {
+    "parameters": {
+     "width": 50
+    }
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        4.999999999999999,
+        5.999999999999999,
+        7.0
+       ],
+       [
+        55.0,
+        36.0,
+        19.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1128,
+       "vertices": 560,
+       "volumeMm3": 17842.604163442873,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       5.0,
+       0.0,
+       1.0,
+       0.0,
+       6.0,
+       0.0,
+       0.0,
+       1.0,
+       7.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "386b5e71ff4aacc5bd8878a22c8fb93cc9f93b2b114537d76239842ff7f0cae7"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "patternHoles",
+   "parameters": {
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "count": 1,
+    "depth": 5,
+    "diameter": 3,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "start": [
+     25,
+     -1,
+     6
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        4.999999999999999,
+        5.999999999999999,
+        7.0
+       ],
+       [
+        55.0,
+        36.0,
+        19.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           1,
+           0
+          ],
+          "count": 1,
+          "depth": 5,
+          "diameter": 3,
+          "offset": [
+           0,
+           0,
+           0
+          ],
+          "start": [
+           25,
+           -1,
+           6
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1384,
+       "vertices": 688,
+       "volumeMm3": 17814.375233003106,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       5.0,
+       0.0,
+       1.0,
+       0.0,
+       6.0,
+       0.0,
+       0.0,
+       1.0,
+       7.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bc3ff12b6ee2d2eb154ae2027d8c5006bc1be4217f92e1c7719da38aab1bdb8e"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "patternHoles",
+   "parameters": {
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "count": 2,
+    "depth": 5,
+    "diameter": 3,
+    "offset": [
+     1,
+     0,
+     0
+    ],
+    "start": [
+     500,
+     0,
+     0
+    ]
+   },
+   "refused": "Hole feature did not intersect the solid"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "patternHoles",
+   "parameters": {
+    "axis": [
+     0,
+     0,
+     0
+    ],
+    "count": 1,
+    "depth": 5,
+    "diameter": 3,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "start": [
+     25,
+     15,
+     0
+    ]
+   },
+   "refused": "Cylinder axis must be nonzero"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "setParameters",
+   "parameters": {
+    "parameters": {
+     "diameter": 5
+    }
+   },
+   "refused": "Unknown named parameter for this graph"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "setParameters",
+   "parameters": {
+    "parameters": {
+     "width": 7
+    }
+   },
+   "refused": "Edge treatment exceeds box dimensions"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "edgeTreatment",
+   "parameters": {
+    "size": 1,
+    "type": "chamfer"
+   },
+   "refused": "Edge treatment applies to the base box's four vertical edges before other features"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "move",
+   "parameters": {
+    "offset": [
+     1,
+     1,
+     1
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.999999999999999,
+        6.999999999999999,
+        8.0
+       ],
+       [
+        56.0,
+        37.0,
+        20.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           1,
+           0
+          ],
+          "count": 1,
+          "depth": 5,
+          "diameter": 3,
+          "offset": [
+           0,
+           0,
+           0
+          ],
+          "start": [
+           25,
+           -1,
+           6
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1384,
+       "vertices": 688,
+       "volumeMm3": 17814.375233003106,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       6.0,
+       0.0,
+       1.0,
+       0.0,
+       7.0,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bc3ff12b6ee2d2eb154ae2027d8c5006bc1be4217f92e1c7719da38aab1bdb8e"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [],
+   "operation": "createPrimitive",
+   "parameters": {
+    "dimensions": {
+     "depth": 20,
+     "height": 20,
+     "width": 20
+    },
+    "shape": "box"
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.999999999999999,
+        6.999999999999999,
+        8.0
+       ],
+       [
+        56.0,
+        37.0,
+        20.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           1,
+           0
+          ],
+          "count": 1,
+          "depth": 5,
+          "diameter": 3,
+          "offset": [
+           0,
+           0,
+           0
+          ],
+          "start": [
+           25,
+           -1,
+           6
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1384,
+       "vertices": 688,
+       "volumeMm3": 17814.375233003106,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       6.0,
+       0.0,
+       1.0,
+       0.0,
+       7.0,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bc3ff12b6ee2d2eb154ae2027d8c5006bc1be4217f92e1c7719da38aab1bdb8e"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        20.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [],
+       "parameters": {
+        "depth": 20,
+        "height": 20,
+        "width": 20
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 12,
+       "vertices": 8,
+       "volumeMm3": 8000.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "39c44b98d540bddfb1c148c4d29bbbfaa6c19c695d2dacd6a3308a067f31bd52"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    1
+   ],
+   "operation": "edgeTreatment",
+   "parameters": {
+    "size": 2.5,
+    "type": "chamfer"
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.999999999999999,
+        6.999999999999999,
+        8.0
+       ],
+       [
+        56.0,
+        37.0,
+        20.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           1,
+           0
+          ],
+          "count": 1,
+          "depth": 5,
+          "diameter": 3,
+          "offset": [
+           0,
+           0,
+           0
+          ],
+          "start": [
+           25,
+           -1,
+           6
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1384,
+       "vertices": 688,
+       "volumeMm3": 17814.375233003106,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       6.0,
+       0.0,
+       1.0,
+       0.0,
+       7.0,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bc3ff12b6ee2d2eb154ae2027d8c5006bc1be4217f92e1c7719da38aab1bdb8e"
+     },
+     {
+      "bounds": [
+       [
+        -2.220446049250313e-16,
+        -2.220446049250313e-16,
+        0.0
+       ],
+       [
+        20.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 2.5,
+          "type": "chamfer"
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 20,
+        "height": 20,
+        "width": 20
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 28,
+       "vertices": 16,
+       "volumeMm3": 7750.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "28d18836d1764bbdf0dda53b87c3584a0bbaaaf12f978c867df475aa540023c2"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    1
+   ],
+   "operation": "edgeTreatment",
+   "parameters": {
+    "size": 10,
+    "type": "chamfer"
+   },
+   "refused": "Edge treatment applies to the base box's four vertical edges before other features"
+  },
+  {
+   "objects": [],
+   "operation": "createTemplate",
+   "parameters": {
+    "template": "spacer"
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.999999999999999,
+        6.999999999999999,
+        8.0
+       ],
+       [
+        56.0,
+        37.0,
+        20.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           1,
+           0
+          ],
+          "count": 1,
+          "depth": 5,
+          "diameter": 3,
+          "offset": [
+           0,
+           0,
+           0
+          ],
+          "start": [
+           25,
+           -1,
+           6
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1384,
+       "vertices": 688,
+       "volumeMm3": 17814.375233003106,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       6.0,
+       0.0,
+       1.0,
+       0.0,
+       7.0,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bc3ff12b6ee2d2eb154ae2027d8c5006bc1be4217f92e1c7719da38aab1bdb8e"
+     },
+     {
+      "bounds": [
+       [
+        -2.220446049250313e-16,
+        -2.220446049250313e-16,
+        0.0
+       ],
+       [
+        20.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 2.5,
+          "type": "chamfer"
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 20,
+        "height": 20,
+        "width": 20
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 28,
+       "vertices": 16,
+       "volumeMm3": 7750.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "28d18836d1764bbdf0dda53b87c3584a0bbaaaf12f978c867df475aa540023c2"
+     },
+     {
+      "bounds": [
+       [
+        -6.0,
+        -6.0,
+        0.0
+       ],
+       [
+        6.0,
+        6.0,
+        6.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "template",
+       "features": [],
+       "parameters": {
+        "diameter": 12.0,
+        "height": 6.0,
+        "holeDiameter": 5.0
+       },
+       "schemaVersion": 1,
+       "type": "spacer"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 512,
+       "vertices": 256,
+       "volumeMm3": 559.873916995978,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Spacer",
+      "texture": false,
+      "trianglesSha256": "a97eb6d51e50538c22be6f7a7b0f264d7da9c91f1b7c31e7f496478b33de2694"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    2
+   ],
+   "operation": "edgeTreatment",
+   "parameters": {
+    "size": 1,
+    "type": "fillet"
+   },
+   "refused": "Edge treatment applies to the base box's four vertical edges before other features"
+  },
+  {
+   "objects": [
+    2
+   ],
+   "operation": "patternHoles",
+   "parameters": {
+    "axis": [
+     0,
+     0,
+     2
+    ],
+    "count": 2,
+    "depth": 10,
+    "diameter": 1,
+    "offset": [
+     -8,
+     0,
+     0
+    ],
+    "start": [
+     4,
+     0,
+     -1
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.999999999999999,
+        6.999999999999999,
+        8.0
+       ],
+       [
+        56.0,
+        37.0,
+        20.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           1,
+           0
+          ],
+          "count": 1,
+          "depth": 5,
+          "diameter": 3,
+          "offset": [
+           0,
+           0,
+           0
+          ],
+          "start": [
+           25,
+           -1,
+           6
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1384,
+       "vertices": 688,
+       "volumeMm3": 17814.375233003106,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       6.0,
+       0.0,
+       1.0,
+       0.0,
+       7.0,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bc3ff12b6ee2d2eb154ae2027d8c5006bc1be4217f92e1c7719da38aab1bdb8e"
+     },
+     {
+      "bounds": [
+       [
+        -2.220446049250313e-16,
+        -2.220446049250313e-16,
+        0.0
+       ],
+       [
+        20.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 2.5,
+          "type": "chamfer"
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 20,
+        "height": 20,
+        "width": 20
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 28,
+       "vertices": 16,
+       "volumeMm3": 7750.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "28d18836d1764bbdf0dda53b87c3584a0bbaaaf12f978c867df475aa540023c2"
+     },
+     {
+      "bounds": [
+       [
+        -6.0,
+        -6.0,
+        0.0
+       ],
+       [
+        6.0,
+        6.0,
+        6.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "template",
+       "features": [
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           2
+          ],
+          "count": 2,
+          "depth": 10,
+          "diameter": 1,
+          "offset": [
+           -8,
+           0,
+           0
+          ],
+          "start": [
+           4,
+           0,
+           -1
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "diameter": 12.0,
+        "height": 6.0,
+        "holeDiameter": 5.0
+       },
+       "schemaVersion": 1,
+       "type": "spacer"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1032,
+       "vertices": 512,
+       "volumeMm3": 550.4642714809626,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Spacer",
+      "texture": false,
+      "trianglesSha256": "e2d138a0c0c83aacd6fe4d521d8205e254c1f6ae965846b03fe6d041f01906bb"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    2
+   ],
+   "operation": "setParameters",
+   "parameters": {
+    "parameters": {
+     "diameter": 14,
+     "height": 3
+    }
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.999999999999999,
+        6.999999999999999,
+        8.0
+       ],
+       [
+        56.0,
+        37.0,
+        20.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           1,
+           0
+          ],
+          "count": 1,
+          "depth": 5,
+          "diameter": 3,
+          "offset": [
+           0,
+           0,
+           0
+          ],
+          "start": [
+           25,
+           -1,
+           6
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1384,
+       "vertices": 688,
+       "volumeMm3": 17814.375233003106,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       6.0,
+       0.0,
+       1.0,
+       0.0,
+       7.0,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bc3ff12b6ee2d2eb154ae2027d8c5006bc1be4217f92e1c7719da38aab1bdb8e"
+     },
+     {
+      "bounds": [
+       [
+        -2.220446049250313e-16,
+        -2.220446049250313e-16,
+        0.0
+       ],
+       [
+        20.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 2.5,
+          "type": "chamfer"
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 20,
+        "height": 20,
+        "width": 20
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 28,
+       "vertices": 16,
+       "volumeMm3": 7750.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "28d18836d1764bbdf0dda53b87c3584a0bbaaaf12f978c867df475aa540023c2"
+     },
+     {
+      "bounds": [
+       [
+        -7.0,
+        -7.0,
+        0.0
+       ],
+       [
+        7.0,
+        7.0,
+        3.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "template",
+       "features": [
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           2
+          ],
+          "count": 2,
+          "depth": 10,
+          "diameter": 1,
+          "offset": [
+           -8,
+           0,
+           0
+          ],
+          "start": [
+           4,
+           0,
+           -1
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "diameter": 14,
+        "height": 3,
+        "holeDiameter": 5.0
+       },
+       "schemaVersion": 1,
+       "type": "spacer"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1032,
+       "vertices": 512,
+       "volumeMm3": 397.55752365055486,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Spacer",
+      "texture": false,
+      "trianglesSha256": "bf8c12d4dd308e1c5c2c6f5d49969d8d9329c49c28819ecb24d0545085357f03"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [],
+   "operation": "createFitCoupon",
+   "parameters": {
+    "diametralClearance": 0.3,
+    "pegDiameter": 5
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.999999999999999,
+        6.999999999999999,
+        8.0
+       ],
+       [
+        56.0,
+        37.0,
+        20.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           1,
+           0
+          ],
+          "count": 1,
+          "depth": 5,
+          "diameter": 3,
+          "offset": [
+           0,
+           0,
+           0
+          ],
+          "start": [
+           25,
+           -1,
+           6
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1384,
+       "vertices": 688,
+       "volumeMm3": 17814.375233003106,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       6.0,
+       0.0,
+       1.0,
+       0.0,
+       7.0,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bc3ff12b6ee2d2eb154ae2027d8c5006bc1be4217f92e1c7719da38aab1bdb8e"
+     },
+     {
+      "bounds": [
+       [
+        -2.220446049250313e-16,
+        -2.220446049250313e-16,
+        0.0
+       ],
+       [
+        20.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 2.5,
+          "type": "chamfer"
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 20,
+        "height": 20,
+        "width": 20
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 28,
+       "vertices": 16,
+       "volumeMm3": 7750.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "28d18836d1764bbdf0dda53b87c3584a0bbaaaf12f978c867df475aa540023c2"
+     },
+     {
+      "bounds": [
+       [
+        -7.0,
+        -7.0,
+        0.0
+       ],
+       [
+        7.0,
+        7.0,
+        3.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "template",
+       "features": [
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           2
+          ],
+          "count": 2,
+          "depth": 10,
+          "diameter": 1,
+          "offset": [
+           -8,
+           0,
+           0
+          ],
+          "start": [
+           4,
+           0,
+           -1
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "diameter": 14,
+        "height": 3,
+        "holeDiameter": 5.0
+       },
+       "schemaVersion": 1,
+       "type": "spacer"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1032,
+       "vertices": 512,
+       "volumeMm3": 397.55752365055486,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Spacer",
+      "texture": false,
+      "trianglesSha256": "bf8c12d4dd308e1c5c2c6f5d49969d8d9329c49c28819ecb24d0545085357f03"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        36.0,
+        16.0,
+        8.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "template",
+       "features": [],
+       "parameters": {
+        "diametralClearance": 0.3,
+        "pegDiameter": 5.0
+       },
+       "schemaVersion": 1,
+       "type": "fitCoupon"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "fitCoupon": {
+        "centerSpacingMm": 20,
+        "diametralClearanceMm": 0.3,
+        "holeDiameterMm": 5.3,
+        "pegDiameterMm": 5.0
+       },
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 2044,
+       "vertices": 1024,
+       "volumeMm3": 1237.8635905502485,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Fit coupon",
+      "texture": false,
+      "trianglesSha256": "fa8c5de5a992d7be192d22f16557392248dac6de53d4f3c66ea4cb94ead0eec6"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    3
+   ],
+   "operation": "setParameters",
+   "parameters": {
+    "parameters": {
+     "diametralClearance": 0.35
+    }
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.999999999999999,
+        6.999999999999999,
+        8.0
+       ],
+       [
+        56.0,
+        37.0,
+        20.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           1,
+           0
+          ],
+          "count": 1,
+          "depth": 5,
+          "diameter": 3,
+          "offset": [
+           0,
+           0,
+           0
+          ],
+          "start": [
+           25,
+           -1,
+           6
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1384,
+       "vertices": 688,
+       "volumeMm3": 17814.375233003106,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       6.0,
+       0.0,
+       1.0,
+       0.0,
+       7.0,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bc3ff12b6ee2d2eb154ae2027d8c5006bc1be4217f92e1c7719da38aab1bdb8e"
+     },
+     {
+      "bounds": [
+       [
+        -2.220446049250313e-16,
+        -2.220446049250313e-16,
+        0.0
+       ],
+       [
+        20.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 2.5,
+          "type": "chamfer"
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 20,
+        "height": 20,
+        "width": 20
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 28,
+       "vertices": 16,
+       "volumeMm3": 7750.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "28d18836d1764bbdf0dda53b87c3584a0bbaaaf12f978c867df475aa540023c2"
+     },
+     {
+      "bounds": [
+       [
+        -7.0,
+        -7.0,
+        0.0
+       ],
+       [
+        7.0,
+        7.0,
+        3.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "template",
+       "features": [
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           2
+          ],
+          "count": 2,
+          "depth": 10,
+          "diameter": 1,
+          "offset": [
+           -8,
+           0,
+           0
+          ],
+          "start": [
+           4,
+           0,
+           -1
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "diameter": 14,
+        "height": 3,
+        "holeDiameter": 5.0
+       },
+       "schemaVersion": 1,
+       "type": "spacer"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1032,
+       "vertices": 512,
+       "volumeMm3": 397.55752365055486,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Spacer",
+      "texture": false,
+      "trianglesSha256": "bf8c12d4dd308e1c5c2c6f5d49969d8d9329c49c28819ecb24d0545085357f03"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        36.0,
+        16.0,
+        8.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "template",
+       "features": [],
+       "parameters": {
+        "diametralClearance": 0.35,
+        "pegDiameter": 5.0
+       },
+       "schemaVersion": 1,
+       "type": "fitCoupon"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 2,
+       "degenerateFaces": 0,
+       "fitCoupon": {
+        "centerSpacingMm": 20,
+        "diametralClearanceMm": 0.35,
+        "holeDiameterMm": 5.35,
+        "pegDiameterMm": 5.0
+       },
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 2044,
+       "vertices": 1024,
+       "volumeMm3": 1236.609419805957,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Fit coupon",
+      "texture": false,
+      "trianglesSha256": "a3f0428270f527212ee6cca2d0593acbd1a1bc02e7eeb784261deca392e1af16"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    3
+   ],
+   "operation": "patternHoles",
+   "parameters": {
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "count": 1,
+    "depth": 20,
+    "diameter": 1,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "start": [
+     8,
+     8,
+     -1
+    ]
+   },
+   "refused": "Fit coupon accepts named dimensions only; split or bake it to edit individual parts"
+  },
+  {
+   "objects": [
+    3
+   ],
+   "operation": "splitComponents",
+   "parameters": {},
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        5.999999999999999,
+        6.999999999999999,
+        8.0
+       ],
+       [
+        56.0,
+        37.0,
+        20.5
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 4,
+          "type": "fillet"
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           1
+          ],
+          "count": 3,
+          "depth": 20,
+          "diameter": 5,
+          "offset": [
+           10,
+           0,
+           0
+          ],
+          "start": [
+           10,
+           15,
+           -1
+          ]
+         }
+        },
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           1,
+           0
+          ],
+          "count": 1,
+          "depth": 5,
+          "diameter": 3,
+          "offset": [
+           0,
+           0,
+           0
+          ],
+          "start": [
+           25,
+           -1,
+           6
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 30,
+        "height": 12.5,
+        "width": 50
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1384,
+       "vertices": 688,
+       "volumeMm3": 17814.375233003106,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       6.0,
+       0.0,
+       1.0,
+       0.0,
+       7.0,
+       0.0,
+       0.0,
+       1.0,
+       8.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "bc3ff12b6ee2d2eb154ae2027d8c5006bc1be4217f92e1c7719da38aab1bdb8e"
+     },
+     {
+      "bounds": [
+       [
+        -2.220446049250313e-16,
+        -2.220446049250313e-16,
+        0.0
+       ],
+       [
+        20.0,
+        20.0,
+        20.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "primitive",
+       "features": [
+        {
+         "operation": "edgeTreatment",
+         "parameters": {
+          "size": 2.5,
+          "type": "chamfer"
+         }
+        }
+       ],
+       "parameters": {
+        "depth": 20,
+        "height": 20,
+        "width": 20
+       },
+       "schemaVersion": 1,
+       "type": "box"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 28,
+       "vertices": 16,
+       "volumeMm3": 7750.0,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Box",
+      "texture": false,
+      "trianglesSha256": "28d18836d1764bbdf0dda53b87c3584a0bbaaaf12f978c867df475aa540023c2"
+     },
+     {
+      "bounds": [
+       [
+        -7.0,
+        -7.0,
+        0.0
+       ],
+       [
+        7.0,
+        7.0,
+        3.0
+       ]
+      ],
+      "featureGraph": {
+       "base": "template",
+       "features": [
+        {
+         "operation": "patternHoles",
+         "parameters": {
+          "axis": [
+           0,
+           0,
+           2
+          ],
+          "count": 2,
+          "depth": 10,
+          "diameter": 1,
+          "offset": [
+           -8,
+           0,
+           0
+          ],
+          "start": [
+           4,
+           0,
+           -1
+          ]
+         }
+        }
+       ],
+       "parameters": {
+        "diameter": 14,
+        "height": 3,
+        "holeDiameter": 5.0
+       },
+       "schemaVersion": 1,
+       "type": "spacer"
+      },
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1032,
+       "vertices": 512,
+       "volumeMm3": 397.55752365055486,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "parametric",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Spacer",
+      "texture": false,
+      "trianglesSha256": "bf8c12d4dd308e1c5c2c6f5d49969d8d9329c49c28819ecb24d0545085357f03"
+     },
+     {
+      "bounds": [
+       [
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        16.0,
+        16.0,
+        8.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1020,
+       "vertices": 512,
+       "volumeMm3": 701.0789398406056,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Fit coupon",
+      "texture": false,
+      "trianglesSha256": "86cf8ce674fffb2146467be0940093c6e60c4c5c98828917a561cc345c083633"
+     },
+     {
+      "bounds": [
+       [
+        20.0,
+        0.0,
+        0.0
+       ],
+       [
+        36.0,
+        16.0,
+        3.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1024,
+       "vertices": 512,
+       "volumeMm3": 535.5304799653514,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Fit coupon (2)",
+      "texture": false,
+      "trianglesSha256": "940f947114eae49d95922ff5ba40a3e99664b576988d38951941bf167df09747"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0,
+       1,
+       2,
+       3,
+       4
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

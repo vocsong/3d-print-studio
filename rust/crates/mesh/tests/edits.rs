@@ -416,3 +416,42 @@ fn holes_are_left_open_where_too_many_meet() {
         assert_eq!(fill(&corners, &triangles).1, filled, "{count}");
     }
 }
+
+/// Turned, mirrored, and stretched by the same or by different amounts.
+#[test]
+fn a_transform_can_be_undone() {
+    let (sin, cos) = 0.7f64.sin_cos();
+    let transform = |[x, y, z]: [f64; 3]| {
+        Transform::new([
+            [cos * x, -sin * y, 0.0, 12.5],
+            [sin * x, cos * y, 0.0, -4.0],
+            [0.0, 0.0, z, 7.0],
+        ])
+        .unwrap()
+    };
+    for (sizes, even) in [
+        ([1.0, 1.0, 1.0], true),
+        ([25.4, 25.4, -25.4], true),
+        ([0.5, 3.0, 1.0], false),
+        ([1.0, 1.0, 40.0], false),
+        ([-2.0, 1.0, 1.0], false),
+    ] {
+        let transform = transform(sizes);
+        assert_eq!(transform.uniform_scale().is_some(), even, "{sizes:?}");
+        for point in [[0.0; 3], [1.0, 2.0, 3.0], [-40.0, 0.25, 9.0]] {
+            let back = transform.undo(transform.apply(point));
+            for (found, expected) in back.iter().zip(point) {
+                assert!(
+                    (found - expected).abs() < 1e-12 * 100.0,
+                    "{sizes:?} {back:?}"
+                );
+            }
+        }
+        // A step along the part, seen on the plate and back.
+        let (from, to) = (transform.apply([0.0; 3]), transform.apply([0.0, 3.0, 4.0]));
+        let way = transform.undo_direction([0, 1, 2].map(|axis| to[axis] - from[axis]));
+        for (found, expected) in way.iter().zip([0.0, 0.6, 0.8]) {
+            assert!((found - expected).abs() < 1e-12, "{sizes:?} {way:?}");
+        }
+    }
+}

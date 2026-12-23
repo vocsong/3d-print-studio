@@ -7,10 +7,10 @@ use studio_mesh::Transform;
 use studio_reference::{Answer, Step, chains, differences};
 
 fn change(project: &Project, edit: &Edit) -> Result<Project, EditError> {
-    let scene = apply(&project.scene, edit, &|file| project.mesh(file))?;
+    let scene = apply(&project.scene, edit, &|file| project.files.find(file))?;
     Ok(Project {
         scene,
-        meshes: project.meshes.clone(),
+        files: project.files.clone(),
     })
 }
 

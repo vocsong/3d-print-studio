@@ -53,6 +53,28 @@ Halves split(const Shape& shape, double x, double y, double z, double offset) {
   return {finish(std::move(halves.first)), finish(std::move(halves.second))};
 }
 
+std::unique_ptr<Shape> cuboid(double x, double y, double z) {
+  return finish(Manifold::Cube({x, y, z}));
+}
+
+std::unique_ptr<Shape> cylinder(double height, double radius, int32_t sides) {
+  return finish(Manifold::Cylinder(height, radius, -1.0, sides));
+}
+
+std::unique_ptr<Shape> sphere(double radius, int32_t sides) {
+  return finish(Manifold::Sphere(radius, sides));
+}
+
+std::unique_ptr<Shape> transform(const Shape& shape,
+                                 rust::Slice<const double> columns) {
+  if (columns.size() != 12) throw std::runtime_error("expected 12 numbers");
+  manifold::mat3x4 matrix;
+  for (int column = 0; column < 4; ++column)
+    for (int row = 0; row < 3; ++row)
+      matrix[column][row] = columns[3 * column + row];
+  return finish(shape.solid.Transform(matrix));
+}
+
 void Batch::add(const Shape& shape) { solids.push_back(shape.solid); }
 std::unique_ptr<Shape> Batch::join() const {
   return finish(Manifold::BatchBoolean(solids, OpType::Add));

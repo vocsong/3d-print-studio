@@ -1,8 +1,9 @@
 use serde_json::{Value, json};
 use studio_mesh::Mesh;
-use studio_scene::Scene;
+use studio_scene::{FileKind, Scene};
 
-/// Two objects on two plates. Numbers that need every digit catch careless saving.
+/// Two objects on two plates, the second one made from dimensions. Numbers that need every digit
+/// catch careless saving.
 fn sample() -> Value {
     let corners = [[0.0, 0.0, 0.0], [0.1, 0.0, 0.0], [0.0, 1.0 / 3.0, 0.0]];
     let mesh = Mesh::new(&corners, &[[0, 1, 2]]).unwrap();
@@ -18,9 +19,19 @@ fn sample() -> Value {
             "group": 4, "import": 0, "source": {"Gltf": {"node": 1, "part": 0}},
         })
     };
+    let mut made_here = object(5);
+    made_here["lost_paint"] = json!({"filaments": 1, "colours": 0, "vendor": 2});
+    made_here["recipe"] = json!({
+        "base": {"shape": "block", "width": 20.1, "depth": 12.0, "height": 1.0 / 3.0},
+        "edges": {"kind": "round", "size": 2.5},
+        "holes": [{
+            "start": [1.0, 2.0, 3.0], "direction": [0.0, 0.0, -1.0], "diameter": 4.2,
+            "depth": 5.0, "count": 3, "step": [6.0, 0.0, 0.0],
+        }],
+    });
     json!({
         "format": 1,
-        "objects": [object(1), object(5)],
+        "objects": [object(1), made_here],
         "plates": [{"id": "1", "name": "First", "objects": [5]}, {"id": "b", "name": null, "objects": [1]}],
         "filaments": [
             {"id": 1, "material": "PLA", "name": null, "colour": [0, 0, 0, 255]},
@@ -58,18 +69,27 @@ fn a_blank_scene_is_sound() {
 fn every_file_is_renamed() {
     let scene = load(&sample()).unwrap();
     let mut seen = Vec::new();
-    let renamed = scene.map_files(|file| {
-        seen.push(file);
+    let renamed = scene.map_files(|kind, file| {
+        seen.push((kind, file));
         Ok::<_, ()>(file + 100)
     });
-    assert_eq!(seen, [7, 8, 9, 10, 7, 8, 9, 10, 11]);
+    let object = [
+        (FileKind::Mesh, 7),
+        (FileKind::Solid, 8),
+        (FileKind::Picture, 9),
+        (FileKind::PicturePlaces, 10),
+    ];
+    let original = [(FileKind::Original, 11)];
+    assert_eq!(seen, [&object[..], &object, &original].concat());
     let renamed = renamed.unwrap();
     assert_eq!(renamed.imports[0].file, Some(111));
     let object = &renamed.objects[1];
     let texture = object.texture.as_ref().unwrap();
     let files = (object.mesh, object.solid, texture.image, texture.corners);
     assert_eq!(files, (107, Some(108), 109, 110));
-    let failed = load(&sample()).unwrap().map_files(|_| Err::<(), _>("no"));
+    let failed = load(&sample())
+        .unwrap()
+        .map_files(|_, _| Err::<(), _>("no"));
     assert_eq!(failed.unwrap_err(), "no");
 }
 

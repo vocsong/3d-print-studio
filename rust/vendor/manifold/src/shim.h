@@ -28,6 +28,12 @@ std::unique_ptr<Shape> from_mesh(rust::Slice<const float> vertices,
 Triangles to_mesh(const Shape& shape);
 std::unique_ptr<Shape> simplify(const Shape& shape, double tolerance);
 Halves split(const Shape& shape, double x, double y, double z, double offset);
+std::unique_ptr<Shape> cuboid(double x, double y, double z);
+std::unique_ptr<Shape> cylinder(double height, double radius, int32_t sides);
+std::unique_ptr<Shape> sphere(double radius, int32_t sides);
+// Twelve numbers: three columns that turn and stretch, then one that moves.
+std::unique_ptr<Shape> transform(const Shape& shape,
+                                 rust::Slice<const double> columns);
 
 class Batch {
  public:
