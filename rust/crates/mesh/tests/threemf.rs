@@ -479,7 +479,8 @@ fn copies_of_a_part_keep_their_own_names_filaments_and_roles() {
 fn parts_are_where_they_are_on_their_own_plate() {
     // Three plates are laid out as two and one.
     let places = [[10.0, 20.0], [240.0 + 11.0, 21.0], [12.0, -240.0 + 22.0]];
-    let read = |places: [[f64; 2]; 3], bed: &str| {
+    // The parts of each plate, in the order of the file.
+    let ordered = |places: &[[f64; 2]], plates: &[(usize, &[usize])], bed: &str| {
         let shape = MODEL
             .split_once("<mesh>")
             .unwrap()
@@ -495,15 +496,11 @@ fn parts_are_where_they_are_on_their_own_plate() {
         let start = MODEL.split_once("<object").unwrap().0;
         let model = format!(
             "{start}{}</resources><build>{}</build></model>",
-            [1, 2, 3].map(object).concat(),
+            (1..=places.len()).map(object).collect::<String>(),
             places.iter().zip(1..).map(item).collect::<String>()
         );
-        let layout = format!(
-            "<config>{}{}{}</config>",
-            plate(1, &[1]),
-            plate(2, &[2]),
-            plate(3, &[3])
-        );
+        let plates = plates.iter().map(|(number, parts)| plate(*number, parts));
+        let layout = format!("<config>{}</config>", plates.collect::<String>());
         let settings = format!(r#"{{"printable_area": {bed}}}"#);
         let model = bambu(&model, &layout, &settings).unwrap();
         let place = |object: &studio_mesh::Object| {
@@ -511,6 +508,9 @@ fn parts_are_where_they_are_on_their_own_plate() {
             [rows[0][3], rows[1][3]]
         };
         model.objects.iter().map(place).collect::<Vec<_>>()
+    };
+    let read = |places: [[f64; 2]; 3], bed: &str| {
+        ordered(&places, &[(1, &[1]), (2, &[2]), (3, &[3])], bed)
     };
     let bed = r#"["0x0", "200x0", "200x200", "0x200"]"#;
     assert_eq!(
@@ -528,6 +528,17 @@ fn parts_are_where_they_are_on_their_own_plate() {
     }
     let on_top = [[10.0, 20.0], [11.0, 21.0], [12.0, 22.0]];
     assert_eq!(read(on_top, bed), on_top);
+
+    // One part that's parked beside its plate doesn't change what the others say.
+    let parts: &[(usize, &[usize])] = &[(1, &[1]), (2, &[2, 3, 4])];
+    let parked = [[10.0, 20.0], [100.0, 50.0], [120.0, 50.0], [330.0, 100.0]];
+    assert_eq!(ordered(&parked, parts, bed), parked);
+    let beside = [[10.0, 20.0], [300.0, 50.0], [340.0, 50.0], [90.0, 100.0]];
+    let back = [[10.0, 20.0], [60.0, 50.0], [100.0, 50.0], [-150.0, 100.0]];
+    assert_eq!(ordered(&beside, parts, bed), back);
+    // Plates are laid out by their numbers, not by their order in the file.
+    let mixed: &[(usize, &[usize])] = &[(3, &[3]), (1, &[1]), (2, &[2])];
+    assert_eq!(ordered(&places, mixed, bed), read(places, bed));
 }
 
 /// The same zip with its numbers in 64-bit fields, as older slicers write it.

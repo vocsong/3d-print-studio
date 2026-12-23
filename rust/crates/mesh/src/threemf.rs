@@ -729,22 +729,31 @@ impl Model {
 /// Takes off what the slicer added to show its plates next to each other, so everything is where
 /// it is on its own plate.
 fn put_on_their_plates(objects: &mut [Object], plates: &[Plate], layout: &Layout) -> Result<()> {
-    for (number, plate) in plates.iter().enumerate().skip(1) {
-        let Some(cell) = layout.cell(number) else {
+    // Other programs that write such files may not lay plates out like this. A part here or there
+    // can be parked beside its plate, so all of them together decide.
+    let (mut laid_out, mut on_top) = (0, 0);
+    let mut moves = Vec::new();
+    for (number, plate) in plates.iter().enumerate() {
+        let cell = layout.cell(number);
+        let Some(cell) = cell.filter(|cell| cell.away != [0.0; 2]) else {
             continue;
         };
-        let middle = |position: &usize| -> Result<[f64; 2]> {
+        for position in &plate.objects {
             let object = &objects[*position];
             let Bounds { min, max } = object.mesh.placed_bounds(&object.transform)?;
-            Ok([0, 1].map(|axis| f64::midpoint(min[axis], max[axis])))
-        };
-        let middles = plate.objects.iter().map(middle);
-        let middles = middles.collect::<Result<Vec<_>>>()?;
-        // Other programs that write such files may not lay plates out like this.
-        if !middles.iter().any(|middle| cell.has(*middle)) {
-            continue;
+            let middle = [0, 1].map(|axis| f64::midpoint(min[axis], max[axis]));
+            if cell.is_nearer(middle) {
+                laid_out += 1;
+            } else {
+                on_top += 1;
+            }
         }
-        let [x, y] = cell.away;
+        moves.push((plate, cell.away));
+    }
+    if laid_out <= on_top {
+        return Ok(());
+    }
+    for (plate, [x, y]) in moves {
         let back = [
             [1.0, 0.0, 0.0, -x],
             [0.0, 1.0, 0.0, -y],
