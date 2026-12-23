@@ -1,7 +1,7 @@
 //! Draws the scene with the graphics card into a picture that the window then shows.
 
 use super::{
-    Item,
+    Colours, Item,
     camera::{BED, Camera},
     pick::as_matrix,
 };
@@ -13,7 +13,8 @@ use eframe::{
     },
 };
 use glam::{DMat4, DVec3, Mat4};
-use studio_mesh::Bounds;
+use std::{rc::Rc, sync::Arc};
+use studio_mesh::{Bounds, Mesh};
 
 const COLOUR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -37,7 +38,7 @@ pub struct Painter {
     parts: Vec<Part>,
     /// One slot for each part, plus the last for lines.
     settings: Settings,
-    selection: Option<(u32, Corners)>,
+    outlines: Vec<Corners>,
     picture: Option<Picture>,
     drawn: Option<Drawn>,
 }
@@ -50,7 +51,9 @@ struct Corners {
 
 struct Part {
     id: u32,
-    corners: Corners,
+    mesh: Arc<Mesh>,
+    colours: Colours,
+    corners: Rc<Corners>,
     world: DMat4,
     bounds: Bounds,
 }
@@ -73,11 +76,11 @@ struct Picture {
 }
 
 /// What the picture shows, so it's only drawn again when that changes.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 struct Drawn {
     camera: Camera,
     size: [u32; 2],
-    selected: Option<u32>,
+    selected: Vec<u32>,
 }
 
 fn add_corner(bytes: &mut Vec<u8>, place: [f32; 3], normal: [i8; 3], colour: [u8; 3]) {
@@ -227,7 +230,7 @@ impl Painter {
             bed,
             parts: Vec::new(),
             settings,
-            selection: None,
+            outlines: Vec::new(),
             picture: None,
             drawn: None,
             state,
@@ -237,22 +240,33 @@ impl Painter {
     /// Replaces everything on the bed.
     pub fn show(&mut self, items: &[Item]) {
         let device = &self.state.device;
-        self.parts = items
-            .iter()
-            .map(|item| Part {
+        let old = std::mem::take(&mut self.parts);
+        let parts = items.iter().map(|item| {
+            // Moving something doesn't change its shape, so the card already has it.
+            let known = old
+                .iter()
+                .find(|part| Arc::ptr_eq(&part.mesh, &item.mesh) && part.colours == item.colours);
+            Part {
                 id: item.id,
-                corners: upload(device, &surface(item)),
+                mesh: item.mesh.clone(),
+                colours: item.colours.clone(),
+                corners: known.map_or_else(
+                    || Rc::new(upload(device, &surface(item))),
+                    |part| part.corners.clone(),
+                ),
                 world: as_matrix(&item.transform),
                 bounds: item.bounds,
-            })
-            .collect();
-        self.settings = settings(device, &self.layout, self.parts.len() as u64 + 1);
-        self.selection = None;
+            }
+        });
+        self.parts = parts.collect();
+        if self.parts.len() != old.len() {
+            self.settings = settings(device, &self.layout, self.parts.len() as u64 + 1);
+        }
         self.drawn = None;
     }
 
     /// Draws if anything changed, and returns the picture.
-    pub fn draw(&mut self, camera: Camera, size: [u32; 2], selected: Option<u32>) -> TextureId {
+    pub fn draw(&mut self, camera: Camera, size: [u32; 2], selected: &[u32]) -> TextureId {
         let limit = self.state.device.limits().max_texture_dimension_2d;
         let size = size.map(|pixels| pixels.clamp(1, limit));
         let picture = match self.picture.take() {
@@ -263,9 +277,9 @@ impl Painter {
         let wanted = Drawn {
             camera,
             size,
-            selected,
+            selected: selected.to_vec(),
         };
-        if self.drawn != Some(wanted) {
+        if self.drawn.as_ref() != Some(&wanted) {
             self.outline(selected);
             self.write_settings(&camera, size, selected);
             self.paint(&picture);
@@ -280,17 +294,11 @@ impl Painter {
         &self.picture.as_ref().expect("something was drawn").texture
     }
 
-    fn outline(&mut self, selected: Option<u32>) {
-        if self.selection.as_ref().map(|(id, _)| *id) == selected {
-            return;
-        }
-        self.selection = selected.and_then(|id| {
-            let part = self.parts.iter().find(|part| part.id == id)?;
-            Some((
-                id,
-                upload(&self.state.device, &box_edges(&part.bounds, SELECTED)),
-            ))
-        });
+    fn outline(&mut self, selected: &[u32]) {
+        let device = &self.state.device;
+        let chosen = self.parts.iter().filter(|part| selected.contains(&part.id));
+        let outline = |part: &Part| upload(device, &box_edges(&part.bounds, SELECTED));
+        self.outlines = chosen.map(outline).collect();
     }
 
     fn new_picture(&mut self, old: Option<Picture>, size: [u32; 2]) -> Picture {
@@ -333,7 +341,7 @@ impl Painter {
         }
     }
 
-    fn write_settings(&self, camera: &Camera, size: [u32; 2], selected: Option<u32>) {
+    fn write_settings(&self, camera: &Camera, size: [u32; 2], selected: &[u32]) {
         let view = camera.matrix(f64::from(size[0]) / f64::from(size[1]));
         let eye = camera.eye().as_vec3();
         let write = |slot: usize, world: DMat4, tint: f32| {
@@ -352,11 +360,8 @@ impl Painter {
                 .write_buffer(&self.settings.buffer, offset, &bytes);
         };
         for (slot, part) in self.parts.iter().enumerate() {
-            write(
-                slot,
-                part.world,
-                if Some(part.id) == selected { 0.22 } else { 0.0 },
-            );
+            let chosen = selected.contains(&part.id);
+            write(slot, part.world, if chosen { 0.22 } else { 0.0 });
         }
         write(self.parts.len(), DMat4::IDENTITY, 0.0);
     }
@@ -391,7 +396,7 @@ impl Painter {
             });
             pass.set_pipeline(&self.lines);
             let lines = self.parts.len();
-            for corners in std::iter::once(&self.bed).chain(self.selection.iter().map(|(_, c)| c)) {
+            for corners in std::iter::once(&self.bed).chain(&self.outlines) {
                 set(&mut pass, &self.settings, lines, corners);
             }
             pass.set_pipeline(&self.surfaces);

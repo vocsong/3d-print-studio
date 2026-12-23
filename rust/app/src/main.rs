@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
+use serde_json::Value;
 use std::{
     cell::Cell,
     env, fs,
@@ -11,7 +12,7 @@ use std::{
 };
 use studio_app::{ChooseFile, Engine, StudioApp, TITLE};
 use studio_core::{Error, Store};
-use studio_import::{WORKER_FLAG, Worker, run_worker};
+use studio_worker::{Failure, Output, WORKER_FLAG, Worker, run_worker};
 
 /// Opens the window, waits until it has drawn, then closes it. Tests and installers use this
 /// to prove the app starts on a machine.
@@ -39,11 +40,11 @@ impl eframe::App for WindowCheck<'_> {
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = env::args_os().skip(1).collect();
-    // The app starts itself like this to read model files. See `studio_import`.
+    // The app starts itself like this for risky work. See `studio_worker`.
     if let [flag, folder] = &arguments[..]
         && flag == WORKER_FLAG
     {
-        return run_worker(Path::new(folder));
+        return run_worker(Path::new(folder), work);
     }
     let check = arguments.first().is_some_and(|flag| flag == CHECK_WINDOW);
     match show_window(check) {
@@ -52,6 +53,14 @@ fn main() -> ExitCode {
             eprintln!("{error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// What this program does as the worker.
+fn work(kind: &str, request: Value, folder: &Path, made: &mut Output) -> Result<Value, Failure> {
+    match kind {
+        studio_import::IMPORT => studio_import::work(request, folder, made),
+        _ => Err(Failure::refused("This Studio can't do that.")),
     }
 }
 

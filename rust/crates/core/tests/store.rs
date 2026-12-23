@@ -440,3 +440,111 @@ fn closing_puts_the_running_job_back_without_using_up_an_attempt() {
     let job = store.run_next_job(|job| job.check(), |_, ()| Ok(json!({})));
     assert_eq!(job.unwrap().unwrap().state, JobState::Completed);
 }
+
+/// The scenes are just numbers here, so each step is easy to follow.
+#[test]
+fn undo_and_redo_walk_through_the_changes_and_survive_a_restart() {
+    let folder = tempdir().unwrap();
+    let mut store = Store::open(folder.path()).unwrap();
+    let id = store
+        .save(|changes| changes.create_project("P", &json!(1), &json!({"operation": "create"})))
+        .unwrap();
+    let latest = |store: &Store| {
+        let project = store.project(id).unwrap();
+        let scene = store.revision(id, project.current_revision).unwrap().scene;
+        (project.current_revision, scene.as_i64().unwrap())
+    };
+    let edit = |store: &Store, scene: i64| {
+        let (now, _) = latest(store);
+        let operation = json!({"operation": "edit"});
+        store
+            .save(|changes| changes.revise(id, now, &json!(scene), &operation))
+            .unwrap();
+    };
+    let step = |store: &Store, undo: bool| {
+        let (now, _) = latest(store);
+        let moved = store.save(|changes| {
+            if undo {
+                changes.undo(id, now)
+            } else {
+                changes.redo(id, now)
+            }
+        });
+        moved.ok().map(|_| latest(store).1)
+    };
+    for scene in [2, 3, 4] {
+        edit(&store, scene);
+    }
+    let check = |store: &mut Store, steps: &[(bool, Option<i64>)]| {
+        for (number, (undo, expected)) in steps.iter().enumerate() {
+            assert_eq!(step(store, *undo), *expected, "step {number}");
+        }
+    };
+    const U: bool = true;
+    const R: bool = false;
+    check(
+        &mut store,
+        &[
+            (R, None),
+            (U, Some(3)),
+            (U, Some(2)),
+            (R, Some(3)),
+            (U, Some(2)),
+        ],
+    );
+    drop(store);
+    store = Store::open(folder.path()).unwrap();
+    check(
+        &mut store,
+        &[
+            (U, Some(1)),
+            (U, None),
+            (R, Some(2)),
+            (R, Some(3)),
+            (R, Some(4)),
+            (R, None),
+        ],
+    );
+    check(
+        &mut store,
+        &[(U, Some(3)), (R, Some(4)), (U, Some(3)), (U, Some(2))],
+    );
+    // A new change ends the chance to redo, but not to undo.
+    edit(&store, 5);
+    check(
+        &mut store,
+        &[
+            (R, None),
+            (U, Some(2)),
+            (U, Some(1)),
+            (R, Some(2)),
+            (R, Some(5)),
+            (R, None),
+        ],
+    );
+    // Going back to a version from the list can itself be undone.
+    let (now, _) = latest(&store);
+    store.save(|changes| changes.restore(id, now, 4)).unwrap();
+    assert_eq!(latest(&store).1, 4);
+    check(
+        &mut store,
+        &[
+            (U, Some(5)),
+            (U, Some(2)),
+            (R, Some(5)),
+            (R, Some(4)),
+            (R, None),
+        ],
+    );
+
+    let steps = store.steps(id).unwrap();
+    assert!(steps.undo.is_some() && steps.redo.is_none());
+    let versions = store.versions(id, 3).unwrap();
+    let (now, _) = latest(&store);
+    let numbers: Vec<_> = versions.iter().map(|version| version.number).collect();
+    assert_eq!(numbers, [now, now - 1, now - 2]);
+    assert_eq!(versions[0].operation["operation"], "redo");
+    // Based on an older version, so it's refused.
+    let late = store.save(|changes| changes.undo(id, now - 1));
+    assert!(matches!(late, Err(Error::Stale { .. })));
+}

@@ -7,10 +7,10 @@ mod pick;
 use camera::Camera;
 use draw::{Painter, pixels};
 use eframe::{
-    egui::{Color32, CursorIcon, Image, PointerButton, Sense, Ui, Vec2},
+    egui::{Color32, CursorIcon, Image, Key, PointerButton, Pos2, Response, Sense, Ui, Vec2},
     egui_wgpu::RenderState,
 };
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 pub use pick::Hit;
 use std::{collections::BTreeMap, sync::Arc};
 use studio_mesh::{Bounds, Colour, Mesh, Transform};
@@ -27,6 +27,7 @@ pub struct Item {
 }
 
 /// What colour each triangle is. Filaments win over colours that are only for show.
+#[derive(Clone, PartialEq)]
 pub struct Colours {
     base: [u8; 3],
     corners: BTreeMap<u32, [[u8; 3]; 3]>,
@@ -74,7 +75,33 @@ pub struct View {
     camera: Camera,
     /// Look at everything the next time it's drawn, when the size is known.
     fitting: bool,
+    dragging: Option<Dragging>,
 }
+
+/// Objects that follow the pointer across the bed.
+struct Dragging {
+    /// Where on the object it was picked up.
+    from: DVec3,
+    by: DVec2,
+}
+
+/// What the user did in the view.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Pointed {
+    /// A surface, or nothing. `add` is for picking several.
+    Clicked {
+        hit: Option<Hit>,
+        add: bool,
+    },
+    /// The selected objects are being dragged. In millimetres, from where they started.
+    Dragging([f64; 2]),
+    Dropped([f64; 2]),
+    /// The drag was cancelled.
+    LetGo,
+}
+
+/// Shorter drags are probably just an unsteady click.
+const SHORTEST_DRAG: f64 = 0.08;
 
 impl View {
     pub fn new(state: RenderState) -> Self {
@@ -83,23 +110,33 @@ impl View {
             items: Vec::new(),
             camera: Camera::bed(),
             fitting: true,
+            dragging: None,
         }
     }
 
-    /// Replaces what's on the bed and looks at all of it.
-    pub fn show_items(&mut self, items: Vec<Item>) {
+    /// Replaces what's on the bed. Looks at all of it if `fit` is true, or if it would all be out
+    /// of sight otherwise.
+    pub fn show_items(&mut self, items: Vec<Item>, fit: bool) {
         self.painter.show(&items);
         self.items = items;
-        self.fitting = true;
+        self.fitting |= fit || !self.sees_something();
+    }
+
+    fn sees_something(&self) -> bool {
+        // Roughly is enough, so this pretends the view is square.
+        let screen = self.camera.matrix(1.0);
+        self.items.is_empty()
+            || self.items.iter().any(|item| {
+                let middle = DVec3::from(item.bounds.min).midpoint(item.bounds.max.into());
+                let place = screen * middle.extend(1.0);
+                place.w > 0.0 && place.x.abs().max(place.y.abs()) < place.w
+            })
     }
 
     fn fit(&mut self, aspect: f64) {
         self.fitting = false;
         let boxes = self.items.iter().map(|item| item.bounds);
-        let all = boxes.reduce(|a, b| Bounds {
-            min: std::array::from_fn(|axis| a.min[axis].min(b.min[axis])),
-            max: std::array::from_fn(|axis| a.max[axis].max(b.max[axis])),
-        });
+        let all = boxes.reduce(|a, b| a.with(&b));
         self.camera = all.map_or_else(Camera::bed, |bounds| Camera::around(&bounds, aspect));
     }
 
@@ -120,8 +157,15 @@ impl View {
         }
     }
 
-    /// Draws the view and handles the pointer. Returns what was clicked: a surface, or nothing.
-    pub fn show(&mut self, ui: &mut Ui, size: Vec2, selected: Option<u32>) -> Option<Option<Hit>> {
+    /// Draws the view and handles the pointer. Dragging a selected object moves it if `movable`,
+    /// and dragging anything else turns the view.
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        size: Vec2,
+        selected: &[u32],
+        movable: bool,
+    ) -> Option<Pointed> {
         let size = size.max(Vec2::splat(40.0)).round();
         if self.fitting {
             self.fit(f64::from(size.x / size.y));
@@ -133,13 +177,69 @@ impl View {
             .alt_text("3D view")
             .bg_fill(Color32::BLACK)
             .sense(Sense::click_and_drag());
-        let response = ui.add(image).on_hover_cursor(CursorIcon::Grab);
-        let height = f64::from(size.y);
-        let part = |moved: Vec2| DVec2::new(f64::from(moved.x), f64::from(moved.y)) / height;
+        let response = ui.add(image);
+        let held = self.dragging.is_some();
+        let cursor = if held {
+            CursorIcon::Grabbing
+        } else {
+            CursorIcon::Grab
+        };
+        let response = response.on_hover_cursor(cursor);
+        let place = |at: Pos2| {
+            let at = at - response.rect.min;
+            DVec2::new(f64::from(at.x / size.x), f64::from(at.y / size.y))
+        };
 
+        let modifiers = ui.input(|input| input.modifiers);
+        if response.drag_started_by(PointerButton::Primary) && movable && !modifiers.shift {
+            let pressed = ui.input(|input| input.pointer.press_origin());
+            self.dragging = pressed.and_then(|at| self.pick_up(place(at), size, selected));
+        }
+        if let Some(dragging) = &self.dragging {
+            let from = dragging.from;
+            if ui.input(|input| input.key_pressed(Key::Escape)) {
+                self.dragging = None;
+                return Some(Pointed::LetGo);
+            }
+            let to = response
+                .interact_pointer_pos()
+                .and_then(|at| self.on_level(place(at), size, from.z));
+            let by = to.map_or(dragging.by, |to| (to - from).truncate());
+            if response.drag_stopped() {
+                self.dragging = None;
+                if by.length() < SHORTEST_DRAG {
+                    return Some(Pointed::LetGo);
+                }
+                // A hundredth of a millimetre is finer than any printer.
+                let rounded = (by * 100.0).round() / 100.0;
+                return Some(Pointed::Dropped(rounded.to_array()));
+            }
+            if response.dragged() {
+                self.dragging = Some(Dragging { from, by });
+                return Some(Pointed::Dragging(by.to_array()));
+            }
+            // The button came up somewhere this window couldn't see.
+            self.dragging = None;
+            return Some(Pointed::LetGo);
+        }
+
+        self.turn(ui, &response, size);
+        if !response.clicked() {
+            return None;
+        }
+        let at = place(response.interact_pointer_pos()?);
+        Some(Pointed::Clicked {
+            hit: self.hit(at, size),
+            add: modifiers.shift || modifiers.command,
+        })
+    }
+
+    /// Moves the camera.
+    fn turn(&mut self, ui: &Ui, response: &Response, size: Vec2) {
         let before = self.camera;
         let slide = ui.input(|input| input.modifiers.shift);
-        let moved = part(response.drag_delta());
+        let moved = response.drag_delta();
+        let moved = DVec2::new(f64::from(moved.x), f64::from(moved.y)) / f64::from(size.y);
         if response.dragged_by(PointerButton::Primary) && !slide {
             self.camera.orbit(moved);
         } else if response.dragged() {
@@ -157,14 +257,25 @@ impl View {
         if self.camera != before {
             ui.ctx().request_repaint();
         }
-        if !response.clicked() {
-            return None;
-        }
-        let at = response.interact_pointer_pos()? - response.rect.min;
-        Some(self.hit(
-            DVec2::new(f64::from(at.x / size.x), f64::from(at.y / size.y)),
-            size,
-        ))
+    }
+
+    fn pick_up(&self, at: DVec2, size: Vec2, selected: &[u32]) -> Option<Dragging> {
+        let hit = self.hit(at, size)?;
+        let ray = self.camera.ray(at, f64::from(size.x / size.y));
+        // Seen from the side, a small movement on the screen would be a huge one on the bed.
+        let steep = ray.direction.z.abs() > 0.1;
+        (steep && selected.contains(&hit.object)).then(|| Dragging {
+            from: ray.from + ray.direction * hit.distance,
+            by: DVec2::ZERO,
+        })
+    }
+
+    /// The point under the pointer at this height.
+    fn on_level(&self, at: DVec2, size: Vec2, height: f64) -> Option<DVec3> {
+        let ray = self.camera.ray(at, f64::from(size.x / size.y));
+        let away = (height - ray.from.z) / ray.direction.z;
+        // Above the horizon there's no such point.
+        (away > 0.0 && away.is_finite()).then(|| ray.from + ray.direction * away)
     }
 
     fn hit(&self, at: DVec2, size: Vec2) -> Option<Hit> {
@@ -176,7 +287,10 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui_wgpu::{WgpuSetup, WgpuSetupCreateNew, wgpu};
+    use eframe::{
+        egui::{Event, Modifiers, MouseWheelSource, MouseWheelUnit, TouchPhase},
+        egui_wgpu::{WgpuSetup, WgpuSetupCreateNew, wgpu},
+    };
     use egui_kittest::Harness;
     use std::{
         ops::{Deref, DerefMut},
@@ -191,15 +305,15 @@ mod tests {
 
     struct App {
         view: View,
-        selected: Option<u32>,
-        clicked: Option<Option<Hit>>,
+        selected: Vec<u32>,
+        pointed: Vec<Pointed>,
         state: RenderState,
     }
 
     impl eframe::App for App {
         fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
-            let clicked = self.view.show(ui, SIZE, self.selected);
-            self.clicked = clicked.or(self.clicked);
+            let pointed = self.view.show(ui, SIZE, &self.selected, true);
+            self.pointed.extend(pointed);
         }
     }
 
@@ -278,12 +392,12 @@ mod tests {
             .build_eframe(|context| {
                 let state = context.wgpu_render_state.clone().unwrap();
                 let mut view = View::new(state.clone());
-                view.show_items(items);
+                view.show_items(items, true);
                 view.fit(f64::from(SIZE.x / SIZE.y));
                 App {
                     view,
-                    selected: None,
-                    clicked: None,
+                    selected: Vec::new(),
+                    pointed: Vec::new(),
                     state,
                 }
             });
@@ -294,7 +408,7 @@ mod tests {
     }
 
     /// Reads the picture back from the graphics card.
-    fn picture(app: &mut App, camera: Camera, selected: Option<u32>) -> Vec<[u8; 4]> {
+    fn picture(app: &mut App, camera: Camera, selected: &[u32]) -> Vec<[u8; 4]> {
         let size = [SIZE.x as u32, SIZE.y as u32];
         app.view.painter.draw(camera, size, selected);
         let (device, queue) = (&app.state.device, &app.state.queue);
@@ -349,7 +463,7 @@ mod tests {
         close.pan(DVec2::new(0.1, 0.05));
         let usual = window.state().view.camera;
         for camera in [usual, usual.looking_down(), below, close] {
-            let picture = picture(window.state_mut(), camera, None);
+            let picture = picture(window.state_mut(), camera, &[]);
             window.state_mut().view.camera = camera;
             let (mut seen, mut differ) = ([0; 3], 0);
             for y in (2..SIZE.y as usize).step_by(9) {
@@ -395,8 +509,8 @@ mod tests {
     fn a_selected_object_stands_out_and_nothing_else_changes() {
         let mut window = window();
         let camera = window.state().view.camera;
-        let plain = picture(window.state_mut(), camera, None);
-        let chosen = picture(window.state_mut(), camera, Some(3));
+        let plain = picture(window.state_mut(), camera, &[]);
+        let chosen = picture(window.state_mut(), camera, &[3]);
         let mut changed = [0; 3];
         for (before, after) in plain.iter().zip(&chosen) {
             if before != after {
@@ -408,87 +522,143 @@ mod tests {
             changed[2] > 1000 && changed[0] > 50 && changed[1] < 400,
             "{changed:?}"
         );
-        assert_eq!(picture(window.state_mut(), camera, None), plain);
+        assert_eq!(picture(window.state_mut(), camera, &[]), plain);
+    }
+
+    /// Somewhere the pointer finds this object, or nothing.
+    fn spot(window: &Window, object: Option<u32>) -> Pos2 {
+        use egui_kittest::kittest::Queryable as _;
+        let corner = window.get_by_label("3D view").rect().min;
+        let mut spots =
+            (4..58).flat_map(|x| (4..38).map(move |y| Vec2::new(x as f32, y as f32) * 10.0));
+        let found = spots.find(|spot| {
+            // Away from edges, so rounding doesn't matter.
+            [(-6.0, -6.0), (6.0, 6.0), (0.0, 0.0)].iter().all(|(x, y)| {
+                let at = (*spot + Vec2::new(*x, *y)) / SIZE;
+                let at = DVec2::new(f64::from(at.x), f64::from(at.y));
+                window.state().view.hit(at, SIZE).map(|hit| hit.object) == object
+            })
+        });
+        corner + found.unwrap()
+    }
+
+    fn button(window: &mut Window, pos: Pos2, pressed: bool, modifiers: Modifiers) {
+        let event = Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers,
+        };
+        window.event_modifiers(event, modifiers);
+        window.run_steps(1);
+    }
+
+    fn drag(window: &mut Window, from: Pos2, by: Vec2, modifiers: Modifiers) {
+        window.event(Event::PointerMoved(from));
+        window.run_steps(1);
+        button(window, from, true, modifiers);
+        for part in 1..=4 {
+            let at = from + by * part as f32 / 4.0;
+            window.event_modifiers(Event::PointerMoved(at), modifiers);
+            window.run_steps(1);
+        }
+        button(window, from + by, false, modifiers);
     }
 
     #[test]
     fn the_pointer_selects_turns_slides_and_zooms() {
         let mut window = window();
         window.run_steps(2);
-        let find = |window: &Window, object: Option<u32>| {
-            let mut spots =
-                (10..60).flat_map(|x| (4..40).map(move |y| Vec2::new(x as f32, y as f32) * 10.0));
-            let hit = |spot: &Vec2| {
-                let at = DVec2::new(f64::from(spot.x / SIZE.x), f64::from(spot.y / SIZE.y));
-                window.state().view.hit(at, SIZE).map(|hit| hit.object) == object
+        for (object, modifiers, more) in [
+            (Some(7), Modifiers::NONE, false),
+            (Some(3), Modifiers::COMMAND, true),
+            (None, Modifiers::NONE, false),
+        ] {
+            let spot = spot(&window, object);
+            // A click has to be quick, so nothing happens in between.
+            window.event(Event::PointerMoved(spot));
+            button(&mut window, spot, true, modifiers);
+            button(&mut window, spot, false, modifiers);
+            let pointed = std::mem::take(&mut window.state_mut().pointed);
+            let [Pointed::Clicked { hit, add }] = pointed[..] else {
+                panic!("{pointed:?}");
             };
-            spots.find(hit).unwrap()
-        };
-        let corner = {
-            use egui_kittest::kittest::Queryable as _;
-            window.get_by_label("3D view").rect().min
-        };
-        for object in [Some(7), Some(3), None] {
-            let spot = corner + find(&window, object);
-            window.drag_at(spot);
-            window.run_steps(1);
-            window.drop_at(spot);
-            window.run_steps(2);
-            let clicked = window.state_mut().clicked.take().expect("a click");
-            assert_eq!(clicked.map(|hit| hit.object), object);
+            assert_eq!((hit.map(|hit| hit.object), add), (object, more));
         }
 
         let start = window.state().view.camera;
-        let drag = |window: &mut Window, modifiers| {
-            let from = corner + Vec2::new(300.0, 200.0);
-            window.event(eframe::egui::Event::PointerMoved(from));
-            window.run_steps(1);
-            window.event_modifiers(
-                eframe::egui::Event::PointerButton {
-                    pos: from,
-                    button: PointerButton::Primary,
-                    pressed: true,
-                    modifiers,
-                },
-                modifiers,
-            );
-            window.run_steps(1);
-            window.event_modifiers(
-                eframe::egui::Event::PointerMoved(from + Vec2::new(80.0, 40.0)),
-                modifiers,
-            );
-            window.run_steps(1);
-            window.event_modifiers(
-                eframe::egui::Event::PointerButton {
-                    pos: from + Vec2::new(80.0, 40.0),
-                    button: PointerButton::Primary,
-                    pressed: false,
-                    modifiers,
-                },
-                modifiers,
-            );
-            window.run_steps(1);
-        };
-        drag(&mut window, eframe::egui::Modifiers::NONE);
+        // Dragging an object that isn't selected turns the view too.
+        let from = spot(&window, Some(7));
+        drag(&mut window, from, Vec2::new(80.0, 40.0), Modifiers::NONE);
         let turned = window.state().view.camera;
         let mut expected = start;
         expected.orbit(DVec2::new(0.2, 0.1));
         assert!((turned.eye() - expected.eye()).length() < 1e-3);
-        assert_eq!(window.state().clicked, None);
-        drag(&mut window, eframe::egui::Modifiers::SHIFT);
+        drag(&mut window, from, Vec2::new(80.0, 40.0), Modifiers::SHIFT);
         let mut expected = turned;
         expected.pan(DVec2::new(0.2, 0.1));
         let slid = window.state().view.camera;
         assert!((slid.eye() - expected.eye()).length() < 1e-3);
-        window.event(eframe::egui::Event::MouseWheel {
-            unit: eframe::egui::MouseWheelUnit::Point,
+        assert_eq!(window.state().pointed, []);
+        window.event(Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
             delta: Vec2::new(0.0, 100.0),
-            phase: eframe::egui::TouchPhase::Move,
-            source: eframe::egui::MouseWheelSource::Wheel,
-            modifiers: eframe::egui::Modifiers::NONE,
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
         });
         window.run_steps(30);
         assert_ne!(window.state().view.camera, slid);
+    }
+
+    #[test]
+    fn a_selected_object_follows_the_pointer_across_the_bed() {
+        let mut window = window();
+        window.run_steps(2);
+        window.state_mut().selected = vec![7];
+        let from = spot(&window, Some(7));
+        let camera = window.state().view.camera;
+        drag(&mut window, from, Vec2::new(60.0, -20.0), Modifiers::NONE);
+        assert_eq!(window.state().view.camera, camera);
+        let pointed = std::mem::take(&mut window.state_mut().pointed);
+        let Some(Pointed::Dropped(by)) = pointed.last() else {
+            panic!("{pointed:?}");
+        };
+        assert!(matches!(pointed[0], Pointed::Dragging(_)));
+
+        // Put where it was dropped, the same point of the object is under the pointer again.
+        let view = &window.state().view;
+        let corner = {
+            use egui_kittest::kittest::Queryable as _;
+            window.get_by_label("3D view").rect().min
+        };
+        let at = |pos: Pos2| {
+            let at = (pos - corner) / SIZE;
+            DVec2::new(f64::from(at.x), f64::from(at.y))
+        };
+        let picked_up = view.pick_up(at(from), SIZE, &[7]).unwrap().from;
+        let now = view.on_level(at(from + Vec2::new(60.0, -20.0)), SIZE, picked_up.z);
+        let moved = now.unwrap() - picked_up;
+        assert!((moved.x - by[0]).abs() < 0.006 && (moved.y - by[1]).abs() < 0.006);
+
+        // Escape lets go without moving anything.
+        window.event(Event::PointerMoved(from));
+        window.run_steps(1);
+        button(&mut window, from, true, Modifiers::NONE);
+        window.event(Event::PointerMoved(from + Vec2::new(50.0, 0.0)));
+        window.run_steps(1);
+        window.key_press(Key::Escape);
+        window.run_steps(1);
+        button(
+            &mut window,
+            from + Vec2::new(50.0, 0.0),
+            false,
+            Modifiers::NONE,
+        );
+        window.run_steps(1);
+        let pointed = &window.state().pointed;
+        assert!(pointed.contains(&Pointed::LetGo), "{pointed:?}");
+        assert!(!pointed.iter().any(|p| matches!(p, Pointed::Dropped(_))));
     }
 
     /// A ring with as many triangles as the spec's test model.
@@ -536,7 +706,7 @@ mod tests {
         let app = window.state_mut();
         println!("graphics: {}", app.state.adapter.get_info().name);
         let started = std::time::Instant::now();
-        app.view.show_items(vec![ring()]);
+        app.view.show_items(vec![ring()], true);
         app.view.fit(4.0 / 3.0);
         println!("prepared in {:.0?}", started.elapsed());
         let mut camera = app.view.camera;
@@ -544,7 +714,7 @@ mod tests {
             .map(|_| {
                 camera.orbit(DVec2::new(0.01, 0.001));
                 let started = std::time::Instant::now();
-                app.view.painter.draw(camera, [1600, 1200], Some(1));
+                app.view.painter.draw(camera, [1600, 1200], &[1]);
                 let wait = wgpu::PollType::wait_indefinitely();
                 app.state.device.poll(wait).unwrap();
                 started.elapsed().as_secs_f64() * 1000.0

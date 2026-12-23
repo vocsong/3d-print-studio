@@ -1,10 +1,18 @@
-//! The worker process, and the side that starts it and waits for it.
+//! Runs risky work in a second copy of the program.
 //!
-//! The two share one folder. The app writes `request.json` and `input`. The worker writes the
-//! files it makes to `files`, and then `reply.json`.
+//! If a damaged file or an impossible shape crashes a C++ library, uses too much memory or never
+//! finishes, only that copy stops. It's a safety net, not a sandbox: it runs with the same rights
+//! as the app.
+//!
+//! The two sides share one folder. The app writes `task.json` and the input files. The worker
+//! writes what it makes to `files`, and then `reply.json`.
 
-use crate::read::{Output, ReadError, Request, read};
+mod files;
+
+pub use files::{Files, MAX_OUTPUT_BYTES, Output};
+
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 use std::{
     env, fs,
     io::{self, Read as _},
@@ -14,13 +22,12 @@ use std::{
     time::{Duration, Instant},
 };
 use studio_core::Error;
-use studio_scene::Scene;
 
 /// Start the program with this and a folder to make it the worker.
-pub const WORKER_FLAG: &str = "--import-worker";
+pub const WORKER_FLAG: &str = "--worker";
 
 const TOO_MUCH_MEMORY: u8 = 75;
-const MAX_REPLY_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
@@ -39,26 +46,57 @@ impl Default for Limits {
 
 #[derive(Serialize, Deserialize)]
 struct Task {
-    request: Request,
+    kind: String,
+    request: Value,
     memory_bytes: usize,
 }
 
 #[derive(Serialize, Deserialize)]
 enum Reply {
-    Made(Scene<String>),
+    Made(Value),
     Refused(String),
     DiskFull,
 }
+
+/// Why the worker couldn't do its task.
+#[derive(Debug)]
+pub enum Failure {
+    /// Something about the file or the request, in words for the user.
+    Refused(String),
+    Io(io::Error),
+}
+
+impl Failure {
+    pub fn refused(reason: impl ToString) -> Self {
+        Self::Refused(reason.to_string())
+    }
+}
+
+impl From<io::Error> for Failure {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl From<serde_json::Error> for Failure {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Io(error.into())
+    }
+}
+
+/// Does one kind of task. Gets the kind, the request, the folder with the input files, and a
+/// place for the files it makes.
+pub type Work = fn(&str, Value, &Path, &mut Output) -> Result<Value, Failure>;
 
 fn problem(message: &str) -> Error {
     Error::Job(message.to_owned())
 }
 
 pub(crate) fn nonsense() -> Error {
-    problem("The model reader gave an answer that doesn't make sense.")
+    problem("Studio's helper gave an answer that doesn't make sense.")
 }
 
-/// The program that reads model files.
+/// The program that does the work.
 #[derive(Debug, Clone)]
 pub struct Worker {
     pub program: PathBuf,
@@ -85,38 +123,38 @@ impl Worker {
         })
     }
 
-    /// Has the worker read `input`. Calls `check` often, and stops as soon as it fails.
-    ///
-    /// Returns the scene and the folder that holds its files.
-    pub(crate) fn run(
+    /// Does one task in `folder`, which must be empty. Calls `check` often, and stops as soon as
+    /// it fails.
+    pub fn run<T: DeserializeOwned>(
         &self,
-        request: Request,
-        input: &[u8],
+        kind: &str,
+        request: &impl Serialize,
+        inputs: &[(&str, &[u8])],
         folder: &Path,
         check: impl Fn() -> Result<(), Error>,
-    ) -> Result<(Scene<String>, PathBuf), Error> {
+    ) -> Result<(T, Files), Error> {
         let files = folder.join("files");
         fs::create_dir(&files)?;
         let place = files.canonicalize()?;
-        fs::write(folder.join("input"), input)?;
+        for (name, bytes) in inputs {
+            fs::write(folder.join(name), bytes)?;
+        }
         let task = Task {
-            request,
+            kind: kind.to_owned(),
+            request: serde_json::to_value(request)?,
             memory_bytes: self.limits.memory_bytes,
         };
-        fs::write(folder.join("request.json"), serde_json::to_vec(&task)?)?;
+        fs::write(folder.join("task.json"), serde_json::to_vec(&task)?)?;
 
         let mut command = Command::new(&self.program);
+        let kept = ["PATH", "SystemRoot"].into_iter();
         command
             .arg(WORKER_FLAG)
             .arg(folder)
             .current_dir(folder)
             // The worker reads files from strangers, so it doesn't get to see what the app knows.
             .env_clear()
-            .envs(
-                ["PATH", "SystemRoot"]
-                    .into_iter()
-                    .filter_map(|name| Some((name, env::var_os(name)?))),
-            )
+            .envs(kept.filter_map(|name| Some((name, env::var_os(name)?))))
             .envs(["TMP", "TEMP", "TMPDIR"].map(|name| (name, folder)))
             // The worker stops when this closes, so it can't outlive the app.
             .stdin(Stdio::piped())
@@ -131,14 +169,14 @@ impl Worker {
             }
             if Instant::now() >= deadline {
                 return Err(problem(
-                    "Reading the model took too long. Try a smaller or simpler one.",
+                    "This took too long. Try a smaller or simpler model.",
                 ));
             }
-            thread::sleep(Duration::from_millis(20));
+            thread::sleep(Duration::from_millis(10));
         };
         if status.code() == Some(TOO_MUCH_MEMORY.into()) {
             return Err(problem(
-                "The model needs too much memory. Split or simplify it first.",
+                "This needs too much memory. Split or simplify the model first.",
             ));
         }
         // The worker has ended, so nothing changes under us from here. It could still have
@@ -146,20 +184,18 @@ impl Worker {
         if files.canonicalize().ok() != Some(place) {
             return Err(nonsense());
         }
-        let reply = match load(&folder.join("reply.json"), MAX_REPLY_BYTES) {
+        let reply = match load(&folder.join("reply.json")) {
             Ok(reply) if status.success() => reply,
             _ => {
                 return Err(problem(
-                    "The model reader stopped before it finished. The file may be damaged.",
+                    "Studio's helper stopped before it finished. The model may be damaged.",
                 ));
             }
         };
         match reply {
-            Reply::Made(scene) => {
-                scene
-                    .check()
-                    .map_err(|error| Error::Job(error.to_string()))?;
-                Ok((scene, files))
+            Reply::Made(made) => {
+                let made = serde_json::from_value(made).map_err(|_| nonsense())?;
+                Ok((made, Files::new(files)))
             }
             Reply::Refused(reason) => Err(Error::Job(reason)),
             Reply::DiskFull => Err(Error::DiskFull),
@@ -167,56 +203,38 @@ impl Worker {
     }
 }
 
-fn load<T: DeserializeOwned>(path: &Path, limit: u64) -> io::Result<T> {
+fn load<T: DeserializeOwned>(path: &Path) -> io::Result<T> {
     // Opening anything but a plain file, such as a pipe, could wait forever.
     if !fs::symlink_metadata(path)?.is_file() {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let mut bytes = Vec::new();
     fs::File::open(path)?
-        .take(limit + 1)
+        .take(MAX_JSON_BYTES + 1)
         .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > limit {
+    if bytes.len() as u64 > MAX_JSON_BYTES {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-/// Opens a file the worker says it wrote, and gives its size. Its name must be one the worker could have chosen,
-/// so a worker that a hostile file took over can't point at anything else.
-pub(crate) fn open_output(folder: &Path, name: &str) -> Result<(fs::File, u64), Error> {
-    let (hash, kind) = name.split_once('.').ok_or_else(nonsense)?;
-    let good_hash =
-        hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    if !good_hash || !["stl", "brep", "png", "uv"].contains(&kind) {
-        return Err(nonsense());
-    }
-    let path = folder.join(name);
-    let found = fs::symlink_metadata(&path)?;
-    if !found.is_file() {
-        return Err(nonsense());
-    }
-    Ok((fs::File::open(path)?, found.len()))
-}
-
 /// What the worker process does. `main` returns this.
-pub fn run_worker(folder: &Path) -> ExitCode {
-    let work = || -> io::Result<()> {
-        let task: Task = load(&folder.join("request.json"), 1024 * 1024)?;
+pub fn run_worker(folder: &Path, work: Work) -> ExitCode {
+    let run = || -> io::Result<()> {
+        let task: Task = load(&folder.join("task.json"))?;
         guard_worker(task.memory_bytes);
-        let input = fs::read(folder.join("input"))?;
         let mut output = Output::new(folder.join("files"));
-        let reply = match read(&input, &task.request, &mut output) {
-            Ok(scene) => Reply::Made(scene),
-            Err(ReadError::Refused(reason)) => Reply::Refused(reason),
-            Err(ReadError::Io(error)) if is_disk_full(&error) => Reply::DiskFull,
-            Err(ReadError::Io(error)) => return Err(error),
+        let reply = match work(&task.kind, task.request, folder, &mut output) {
+            Ok(made) => Reply::Made(made),
+            Err(Failure::Refused(reason)) => Reply::Refused(reason),
+            Err(Failure::Io(error)) if is_disk_full(&error) => Reply::DiskFull,
+            Err(Failure::Io(error)) => return Err(error),
         };
         // An unfinished reply can't be mistaken for a whole one: it isn't complete JSON, and the
         // worker doesn't end well.
         fs::write(folder.join("reply.json"), serde_json::to_vec(&reply)?)
     };
-    match work() {
+    match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
     }

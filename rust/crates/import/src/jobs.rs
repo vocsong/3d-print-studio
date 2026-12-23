@@ -1,9 +1,8 @@
 //! Importing as a background job. The project and its files appear together at the end.
 
 use crate::{
-    Format, Worker,
-    read::{MAX_OUTPUT_BYTES, Request, title},
-    worker::{nonsense, open_output},
+    Format,
+    read::{INPUT, Request, title},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -11,9 +10,10 @@ use std::{
     collections::{BTreeMap, btree_map::Entry},
     io::Read,
 };
-use studio_core::{AssetId, Changes, Error, Job, JobId, RunningJob, StagedAsset, Store};
+use studio_core::{AssetId, Changes, Error, Job, JobId, ProjectId, RunningJob, StagedAsset, Store};
 use studio_mesh::Unit;
 use studio_scene::Scene;
+use studio_worker::Worker;
 
 /// The kind of job this is.
 pub const IMPORT: &str = "import";
@@ -22,6 +22,15 @@ pub const IMPORT: &str = "import";
 struct Payload {
     file: i64,
     unit: Unit,
+    into: Option<Place>,
+}
+
+/// Where in an existing project an import goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    pub project: i64,
+    /// For files that don't have several plates of their own.
+    pub plate: String,
 }
 
 /// What a finished import is waiting to save.
@@ -30,14 +39,17 @@ pub struct Imported {
     title: String,
     scene: Scene<String>,
     files: BTreeMap<String, StagedAsset>,
+    into: Option<Place>,
 }
 
-/// Keeps a copy of the file and queues a job to read it. `unit` only matters for STL files.
+/// Keeps a copy of the file and queues a job to read it. `unit` only matters for STL files. It
+/// becomes a new project unless `into` names one.
 pub fn queue_import(
     store: &Store,
     file: &mut dyn Read,
     file_name: &str,
     unit: Unit,
+    into: Option<Place>,
 ) -> Result<JobId, Error> {
     let format = Format::of(file_name).ok_or_else(unsupported)?;
     let limit = format.max_bytes();
@@ -52,6 +64,7 @@ pub fn queue_import(
         let payload = Payload {
             file: changes.add_asset(&staged)?.0,
             unit,
+            into,
         };
         changes.queue_job(IMPORT, &serde_json::to_value(payload)?)
     })
@@ -61,10 +74,25 @@ fn unsupported() -> Error {
     Error::Job("Studio opens STL, STEP, 3MF, GLB and glTF files.".to_owned())
 }
 
-/// The name of the file an import job reads.
-pub fn import_file_name(store: &Store, job: &Job) -> Result<String, Error> {
+/// What an import job was asked to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportRequest {
+    pub file_name: String,
+    pub into: Option<Place>,
+}
+
+impl ImportRequest {
+    pub fn into_project(&self) -> Option<ProjectId> {
+        Some(ProjectId(self.into.as_ref()?.project))
+    }
+}
+
+pub fn import_request(store: &Store, job: &Job) -> Result<ImportRequest, Error> {
     let payload: Payload = serde_json::from_value(job.payload.clone())?;
-    Ok(store.asset(AssetId(payload.file))?.filename)
+    Ok(ImportRequest {
+        file_name: store.asset(AssetId(payload.file))?.filename,
+        into: payload.into,
+    })
 }
 
 /// The slow part. Changes nothing in the library.
@@ -77,14 +105,19 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
         unit: payload.unit,
     };
     let input = store.read_asset(original.id)?;
-    let (mut scene, folder) = worker.run(request, &input, job.folder, || job.check())?;
+    let (mut scene, mut made): (Scene<String>, _) =
+        worker.run(IMPORT, &request, &[(INPUT, &input)], job.folder, || {
+            job.check()
+        })?;
+    scene
+        .check()
+        .map_err(|error| Error::Job(error.to_string()))?;
 
     // Only the library knows which file this was.
     for import in &mut scene.imports {
         import.file = None;
     }
     let mut files = BTreeMap::new();
-    let mut left = MAX_OUTPUT_BYTES;
     let scene = scene.map_files(|name| {
         job.check()?;
         if let Entry::Vacant(entry) = files.entry(name.clone()) {
@@ -94,10 +127,7 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
                 Some((_, "png")) => "texture",
                 _ => "texture corners",
             };
-            // The worker keeps to this limit too, but its word isn't enough.
-            let (file, size) = open_output(&folder, &name)?;
-            left = left.checked_sub(size).ok_or_else(nonsense)?;
-            entry.insert(store.stage(&mut file.take(size), &name, kind)?);
+            entry.insert(store.stage(&mut made.open(&name)?, &name, kind)?);
         }
         Ok::<_, Error>(name)
     })?;
@@ -106,10 +136,12 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
         title: title(&original.filename),
         scene,
         files,
+        into: payload.into,
     })
 }
 
-/// Saves the import as a new project. The result says which one.
+/// Saves the import as a new project, or adds it to the one it was meant for. The result says
+/// which.
 pub fn save_import(changes: &Changes<'_>, imported: Imported) -> Result<Value, Error> {
     let mut ids = BTreeMap::new();
     for (name, staged) in &imported.files {
@@ -122,7 +154,33 @@ pub fn save_import(changes: &Changes<'_>, imported: Imported) -> Result<Value, E
         import.file = Some(imported.original.0);
     }
     let operation = json!({ "operation": IMPORT, "file": imported.original.0 });
+    if let Some(place) = imported.into {
+        return add_to_project(changes, &place, scene, &operation);
+    }
     let project =
         changes.create_project(&imported.title, &serde_json::to_value(scene)?, &operation)?;
     Ok(json!({ "project": project.0 }))
+}
+
+/// Adding never undoes anything, so it's fine if the project changed while the file was read.
+fn add_to_project(
+    changes: &Changes<'_>,
+    place: &Place,
+    new: Scene<i64>,
+    operation: &Value,
+) -> Result<Value, Error> {
+    let id = ProjectId(place.project);
+    let project = changes.project(id)?;
+    let scene = changes.revision(id, project.current_revision)?.scene;
+    let mut scene: Scene<i64> = serde_json::from_value(scene)?;
+    // The plate may be gone by now.
+    let plate = scene
+        .plates
+        .iter()
+        .position(|plate| plate.id == place.plate);
+    scene.take_in(new, plate.unwrap_or(0));
+    studio_edit::check_limits(&scene).map_err(|error| Error::Job(error.to_string()))?;
+    let scene = serde_json::to_value(scene)?;
+    changes.revise(id, project.current_revision, &scene, operation)?;
+    Ok(json!({ "project": id.0, "added": true }))
 }

@@ -111,6 +111,116 @@ def record(path):
     return {**answer, "scene": scene}
 
 
+ALL = list(range(128))
+# A project changed step by step. Each step is an operation, the chosen objects by position, and
+# its settings. A refused step changes nothing. `ALL` means every object there is.
+CHAINS = {
+    "placing": ("overlapping-parts.3mf", [
+        ("move", [0], {"offset": [3, -4, 5.5]}),
+        ("rotate", [0], {"degrees": [10, 20, 30]}),
+        ("rotate", [1, 2], {"degrees": [0, -90, 45], "pivot": [50, 50, 0]}),
+        ("scale", [0], {"factors": [2, 1, 0.5]}),
+        ("scale", [1], {"factors": [1.5, 1.5, 1.5], "pivot": [0, 0, 0]}),
+        ("mirror", [0], {"axis": "x"}),
+        ("mirror", [1, 2], {"axis": "z", "pivot": [0, 0, 10]}),
+        ("setTransform", [2], {"matrix": [0, -2, 0, 10, 1, 0, 0, 20, 0, 0, 1.5, 0, 0, 0, 0, 1]}),
+        ("duplicate", [0, 1], {}),
+        ("duplicate", [2], {"offset": [0, 40, 1], "name": "Spare"}),
+        ("center", [0, 1], {}),
+        ("center", ALL, {"point": [128, 128]}),
+        ("dropToBed", [0, 1, 2], {}),
+        ("arrange", ALL, {"bedSize": [256, 256]}),
+        ("arrange", ALL, {"bedSize": [120, 200], "spacing": 5.5, "margin": 0}),
+        ("delete", [1, 4], {}),
+        ("arrange", ALL, {"bedSize": [30, 30]}),
+        ("arrange", [0], {"bedSize": [256, 256]}),
+        ("move", [0], {"offset": [1000000, 0, 0]}),
+        ("move", [0], {"offset": [1000001, 0, 0]}),
+        ("rotate", [0], {"degrees": [0, 0, 3601]}),
+        ("scale", [0], {"factors": [0, 1, 1]}),
+        ("scale", [0], {"factors": [1, 1, 1001]}),
+        ("scale", [0], {"factors": [1000, 1000, 1000]}),
+        ("scale", [0], {"factors": [1000, 1000, 1000]}),
+        ("setTransform", [0], {"matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]}),
+        ("move", [], {"offset": [1, 0, 0]}),
+    ]),
+    "plates": ("bambu-project.3mf", [
+        ("move", [0, 3, 6], {"offset": [1, 2, 3]}),
+        ("center", [0, 1, 2, 3], {"point": [100, 50]}),
+        ("arrange", [2, 3], {"bedSize": [256, 256]}),
+        ("arrange", [0, 2], {"bedSize": [256, 256]}),
+        ("duplicate", [0], {"plateId": "4"}),
+        ("duplicate", [0], {"plateId": "9"}),
+        ("delete", [0, 1, 6], {}),
+        ("delete", ALL, {}),
+    ]),
+}
+
+
+def describe_scene(scene, folder_of):
+    """What Rust should end up with. Python's IDs become positions."""
+    order = {item["objectId"]: position for position, item in enumerate(scene["objects"])}
+    filaments = {item["id"]: position for position, item in enumerate(scene["filaments"])}
+    objects = []
+    for item in scene["objects"]:
+        made = {key: item[key] for key in ("name", "kind", "matrix", "bounds", "geometryReport", "displayColor", "featureGraph") if key in item}
+        made["trianglesSha256"] = hashlib.sha256(triangles(folder_of(item["meshAssetId"]))).hexdigest()
+        if item.get("filamentId") is not None:
+            made["filament"] = filaments[item["filamentId"]]
+        paint = {key: value for key, value in item.get("annotations", {}).items() if key != "geometryRevision"}
+        if "faceFilaments" in paint:
+            paint["faceFilaments"] = {face: filaments[value] for face, value in paint["faceFilaments"].items()}
+        if paint:
+            made["paint"] = paint
+        lost = {}
+        for record in item.get("unresolvedAnnotations", []):
+            for layer, count in record["counts"].items():
+                lost[layer] = lost.get(layer, 0) + count
+        if lost:
+            made["lostPaint"] = lost
+        made["texture"] = "textureAssetId" in item
+        objects.append(made)
+    return {"objects": objects,
+            "plates": [{"id": plate["id"], "objects": [order[key] for key in plate["objectIds"]]} for plate in scene["plates"]],
+            "filaments": [{key: item[key] for key in ("material", "color", "name") if key in item} for item in scene["filaments"]]}
+
+
+def record_chain(name, model, steps):
+    recorded = []
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        files = {}
+        if model is None:
+            scene = {"schemaVersion": 1, "objects": [], "plates": [{"id": "1", "objectIds": []}], "filaments": []}
+        else:
+            path = HERE / "inputs" / model
+            scene = import_model(path, path.name, folder / "start", "mm")
+            files.update({key: folder / "start" / file for key, file in scene.pop("_files").items()})
+        for number, step in enumerate(steps):
+            operation, chosen, parameters, *faces = step
+            items = [item for position, item in enumerate(scene["objects"]) if position in chosen]
+            # Some operations depend on which object comes first.
+            items.sort(key=lambda item: chosen.index(scene["objects"].index(item)))
+            faces = [f"f:{face}" for face in faces[0]] if faces else []
+            picks = [{"objectId": item["objectId"], "geometryRevision": item["geometryRevision"],
+                      "kind": "face_set" if faces else "object", "elementIds": faces} for item in items]
+            command = {"commandId": f"{name}-{number}", "projectId": "reference", "expectedRevision": 1, "source": "user",
+                       "operation": operation, "selections": picks, "parameters": parameters}
+            entry = {"operation": operation, "parameters": parameters, "objects": [scene["objects"].index(item) for item in items]}
+            if faces:
+                entry["faces"] = step[3]
+            out = folder / str(number)
+            try:
+                result = edit_scene(scene, command, files, out)
+            except GeometryError as error:
+                recorded.append({**entry, "refused": str(error)})
+                continue
+            files.update({key: out / file for key, file in result.pop("_files").items()})
+            scene = {key: value for key, value in result.items() if key not in ("changes", "invalidated", "diagnostics", "measurements", "paletteReview")}
+            recorded.append({**entry, "scene": describe_scene(scene, files.__getitem__)})
+    return {"model": model, "steps": recorded}
+
+
 def record_edit(name, model, chosen, operation, parameters):
     answer = {"model": model, "objects": chosen, "operation": operation, "parameters": parameters}
     with tempfile.TemporaryDirectory() as folder:
@@ -151,6 +261,7 @@ def main():
         sys.exit("Two test models have the same name.")
     answers = {f"{p.name}.json": text(record(p)) for p in inputs}
     answers |= {f"edits/{edit[0]}.json": text(record_edit(*edit)) for edit in EDITS}
+    answers |= {f"chains/{name}.json": text(record_chain(name, *chain)) for name, chain in CHAINS.items()}
 
     expected = HERE / "expected"
     if check:
@@ -161,11 +272,13 @@ def main():
     else:
         for path in expected.rglob("*.json"):
             path.unlink()
-        (expected / "edits").mkdir(parents=True, exist_ok=True)
+        for folder in ("edits", "chains"):
+            (expected / folder).mkdir(parents=True, exist_ok=True)
         for name, answer in answers.items():
             (expected / name).write_text(answer, encoding="utf-8", newline="\n")
-    refused = sum('"refused"' in answer for answer in answers.values())
-    print(f"{len(inputs)} models and {len(EDITS)} edits, {refused} refused")
+    refused = sum(answer.count('"refused"') for answer in answers.values())
+    steps = sum(len(steps) for _, steps in CHAINS.values())
+    print(f"{len(inputs)} models, {len(EDITS)} edits and {steps} steps, {refused} refused")
 
 
 if __name__ == "__main__":

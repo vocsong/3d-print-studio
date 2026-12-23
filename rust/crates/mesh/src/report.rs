@@ -36,6 +36,14 @@ pub struct Bounds {
 }
 
 impl Bounds {
+    /// The smallest box around both.
+    pub fn with(&self, other: &Self) -> Self {
+        Self {
+            min: std::array::from_fn(|axis| self.min[axis].min(other.min[axis])),
+            max: std::array::from_fn(|axis| self.max[axis].max(other.max[axis])),
+        }
+    }
+
     pub fn size(&self) -> Point {
         std::array::from_fn(|axis| self.max[axis] - self.min[axis])
     }

@@ -1,4 +1,4 @@
-use eframe::egui;
+use eframe::egui::{self, accesskit::Role};
 use egui_kittest::{Harness, kittest::Queryable as _};
 use std::{
     ops::{Deref, DerefMut},
@@ -9,8 +9,8 @@ use std::{
 };
 use studio_app::{Engine, StudioApp, TITLE};
 use studio_core::{Error, Store};
-use studio_import::{Limits, Worker};
 use studio_reference::repository;
+use studio_worker::{Limits, Worker};
 
 /// Windows' own software renderer crashes when several windows draw at once, so the tests take
 /// turns.
@@ -79,10 +79,10 @@ fn wait_until(window: &mut Window, ready: impl Fn(&Window) -> bool) {
         if ready(window) {
             return;
         }
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "it never happened"
-        );
+        if started.elapsed() > Duration::from_secs(20) {
+            shot(window, "stuck");
+            panic!("it never happened");
+        }
         thread::sleep(Duration::from_millis(20));
     }
 }
@@ -93,17 +93,13 @@ fn click(window: &mut Window, label: &str) {
 }
 
 fn type_into(window: &mut Window, label: &str, text: &str) {
-    let find = |window: &Window| {
-        window
-            .get_by_role_and_label(egui::accesskit::Role::TextInput, label)
-            .focus()
-    };
+    let find = |window: &Window| window.get_by_role_and_label(Role::TextInput, label).focus();
     find(window);
     window.run_steps(2);
     window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
     window.run_steps(1);
     window
-        .get_by_role_and_label(egui::accesskit::Role::TextInput, label)
+        .get_by_role_and_label(Role::TextInput, label)
         .type_text(text);
     window.run_steps(3);
 }
@@ -199,7 +195,7 @@ fn a_model_can_be_imported_tagged_found_and_opened_again_after_a_restart() {
     window.get_by_label("From solid-bounds-cylinder.step");
     shot(&mut window, "selected");
     // Clicking its name again lets it go.
-    let row = window.get_by_role_and_label(egui::accesskit::Role::Button, "Solid 1");
+    let row = window.get_by_role_and_label(Role::Button, "Solid 1");
     row.click();
     window.run_steps(3);
     assert!(window.query_by_label("Exact CAD solid").is_none());
@@ -207,7 +203,7 @@ fn a_model_can_be_imported_tagged_found_and_opened_again_after_a_restart() {
     type_into(&mut window, "Search", "cube");
     click(&mut window, "Open cube-binary");
     window
-        .get_by_role_and_label(egui::accesskit::Role::Button, "cube-binary")
+        .get_by_role_and_label(Role::Button, "cube-binary")
         .click();
     window.run_steps(3);
     window.get_by_label("25.4 × 25.4 × 25.4 mm");
@@ -299,4 +295,215 @@ fn each_plate_shows_its_own_objects() {
     click(&mut window, "Body");
     window.get_by_label("Red PLA Basic");
     shot(&mut window, "plate-3");
+}
+
+/// Opens a project made from one of the recorded models.
+fn with_model(name: &str) -> (tempfile::TempDir, Window, Picked) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut window, picked) = open(folder.path());
+    window.run_steps(3);
+    *picked.lock().unwrap() = Some(repository().join("rust/reference/inputs").join(name));
+    click(&mut window, "Import model");
+    if name.ends_with(".stl") {
+        click(&mut window, "Import");
+    }
+    wait_for(&mut window, &format!("{name} is in your library."));
+    click(&mut window, "Open it");
+    wait_until(&mut window, |window| {
+        window
+            .query_by_label_contains("Reading the shapes")
+            .is_none()
+    });
+    (folder, window, picked)
+}
+
+fn press(window: &mut Window, label: &str) {
+    window.get_by_role_and_label(Role::Button, label).click();
+    window.run_steps(4);
+}
+
+/// For when several things have the same name.
+fn press_last(window: &mut Window, label: &str) {
+    let found = window.get_all_by_role_and_label(Role::Button, label);
+    found.last().unwrap().click();
+    window.run_steps(4);
+}
+
+/// Types into one of the number boxes, as after a double click on it.
+fn set_number(window: &mut Window, label: &str, value: &str) {
+    let find = |window: &Window| {
+        window
+            .get_by_role_and_label(Role::SpinButton, label)
+            .rect()
+            .center()
+    };
+    let at = find(window);
+    window.drag_at(at);
+    window.run_steps(1);
+    window.drop_at(at);
+    window.run_steps(2);
+    window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
+    window.run_steps(1);
+    window.event(egui::Event::Text(value.to_owned()));
+    window.run_steps(1);
+    window.key_press(egui::Key::Enter);
+    window.run_steps(4);
+}
+
+fn saved(folder: &Path) -> (i64, studio_scene::Scene<i64>) {
+    // The window has the library open, so this looks at a copy.
+    let copy = tempfile::tempdir().unwrap();
+    for name in ["studio.sqlite3", "studio.sqlite3-wal"] {
+        let from = folder.join(name);
+        if from.exists() {
+            std::fs::copy(from, copy.path().join(name)).unwrap();
+        }
+    }
+    let store = Store::open(copy.path()).unwrap();
+    let project = store.projects().unwrap().remove(0);
+    let scene = store
+        .revision(project.id, project.current_revision)
+        .unwrap()
+        .scene;
+    (
+        project.current_revision,
+        serde_json::from_value(scene).unwrap(),
+    )
+}
+
+#[test]
+fn parts_are_moved_resized_copied_and_undone() {
+    let (folder, mut window, picked) = with_model("cube-binary.stl");
+    // The cube is 1 mm wide and starts at the corner of the bed.
+    press(&mut window, "cube-binary");
+    set_number(&mut window, "Position X", "100");
+    let (version, scene) = saved(folder.path());
+    let object = &scene.objects[0];
+    assert_eq!(version, 2);
+    assert_eq!((object.bounds.min[0], object.bounds.max[0]), (99.5, 100.5));
+
+    // All sides grow together, from where it stands.
+    set_number(&mut window, "Size Z", "20");
+    let (_, scene) = saved(folder.path());
+    let near = |found: [f64; 3], expected: [f64; 3]| {
+        let close = found
+            .iter()
+            .zip(expected)
+            .all(|(a, b)| (a - b).abs() < 1e-9);
+        assert!(close, "{found:?} isn't {expected:?}");
+    };
+    near(scene.objects[0].bounds.size(), [20.0; 3]);
+    near(scene.objects[0].bounds.min, [90.0, -9.5, 0.0]);
+    click(&mut window, "Keep the proportions");
+    set_number(&mut window, "Size X", "40");
+    near(
+        saved(folder.path()).1.objects[0].bounds.size(),
+        [40.0, 20.0, 20.0],
+    );
+    click(&mut window, "Turn 90° around Y");
+    let turned = saved(folder.path()).1.objects[0].bounds;
+    near(turned.size(), [20.0, 20.0, 40.0]);
+    assert!(turned.min[2].abs() < 1e-9, "it's still on the bed");
+
+    click(&mut window, "Copy");
+    window.get_by_label("2 objects");
+    window.get_by_label("cube-binary copy");
+    // The copy is picked now, so this only deletes that.
+    window.key_press(egui::Key::Delete);
+    window.run_steps(4);
+    window.get_by_label("1 object");
+    click(&mut window, "Undo");
+    window.get_by_label("2 objects");
+    click(&mut window, "Redo");
+    window.get_by_label("1 object");
+    window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::Z]);
+    window.run_steps(4);
+    window.get_by_label("2 objects");
+    shot(&mut window, "edited");
+
+    // Undo still works after a restart.
+    drop(window);
+    let (mut window, picked_later) = open(folder.path());
+    drop(picked);
+    window.run_steps(3);
+    click(&mut window, "Open cube-binary");
+    click(&mut window, "Undo");
+    window.get_by_label("1 object");
+    click(&mut window, "Versions");
+    window.get_by_label("Turned an object");
+    shot(&mut window, "versions");
+    click(&mut window, "Go back to version 1");
+    near(saved(folder.path()).1.objects[0].bounds.max, [1.0; 3]);
+
+    *picked_later.lock().unwrap() =
+        Some(repository().join("tests/fixtures/solid-bounds-cylinder.step"));
+    click(&mut window, "Import here");
+    wait_for(&mut window, "2 objects");
+    window.get_by_label("Solid 1");
+    window.get_by_label("From solid-bounds-cylinder.step");
+}
+
+#[test]
+fn a_part_can_be_dragged_and_plates_keep_things_apart() {
+    let (folder, mut window, _) = with_model("overlapping-parts.3mf");
+    let before = saved(folder.path()).1;
+    click(&mut window, "From above");
+    // The lone cube is on the right. Its middle is easy to find from above.
+    let view = window.get_by_label("3D view").rect();
+    press_last(&mut window, "Object 1");
+    let start = saved(folder.path()).0;
+    let at = view.right_center() - egui::vec2(view.width() * 0.17, 0.0);
+    let events = [
+        egui::Event::PointerMoved(at),
+        egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        },
+        egui::Event::PointerMoved(at + egui::vec2(0.0, 40.0)),
+        egui::Event::PointerButton {
+            pos: at + egui::vec2(0.0, 40.0),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ];
+    for event in events {
+        window.event(event);
+        window.run_steps(2);
+    }
+    shot(&mut window, "dragged");
+    let (version, scene) = saved(folder.path());
+    assert_eq!(version, start + 1);
+    let moved = |position: usize| {
+        let (a, b) = (
+            before.objects[position].bounds.min,
+            scene.objects[position].bounds.min,
+        );
+        [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+    };
+    assert_eq!((moved(0), moved(1)), ([0.0; 3], [0.0; 3]));
+    // Down on the screen is towards the front of the bed.
+    let [x, y, z] = moved(2);
+    assert!(x.abs() < 0.5 && y < -5.0 && z == 0.0, "{:?}", moved(2));
+
+    click(&mut window, "Add plate");
+    window.get_by_label("No objects");
+    click(&mut window, "Rename plate");
+    type_into(&mut window, "Plate name", "Spares");
+    click(&mut window, "Rename");
+    window.get_by_label("Spares");
+    click(&mut window, "Plate 1");
+    press_last(&mut window, "Object 1");
+    click(&mut window, "Move to plate");
+    // The menu's entry comes after the tab with the same name.
+    window.get_all_by_label("Spares").last().unwrap().click();
+    window.run_steps(4);
+    window.get_by_label("2 objects");
+    click(&mut window, "Spares");
+    window.get_by_label("1 object");
+    let (_, scene) = saved(folder.path());
+    assert_eq!(scene.plates[1].name.as_deref(), Some("Spares"));
+    assert_eq!(scene.plates[1].objects.len(), 1);
 }

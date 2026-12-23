@@ -2,32 +2,22 @@
 
 use crate::{
     ChooseFile, Go,
-    engine::{Engine, RECENT_JOBS},
+    engine::Engine,
+    imports::Imports,
     text::{ago, file_size},
     theme::{self, chip, field, main_button},
 };
 use eframe::egui::{self, ComboBox, Id, Modal, RichText, Ui};
 use serde_json::json;
-use std::{collections::HashSet, path::PathBuf};
 use studio_core::{
-    Asset, AssetId, Details, Error, Filter, Job, JobId, JobState, Labels, MAX_COLLECTION,
-    MAX_TITLE, Project, ProjectId, Shelf,
+    Asset, AssetId, Details, Error, Filter, Labels, MAX_COLLECTION, MAX_TITLE, Project, ProjectId,
+    Shelf,
 };
-use studio_import::{Format, IMPORT, import_file_name};
-use studio_mesh::Unit;
 use studio_scene::Scene;
 
 const PAGE: usize = 48;
 const CARD_WIDTH: f32 = 250.0;
 const CARD_HEIGHT: f32 = 150.0;
-const UNITS: [(Unit, &str); 6] = [
-    (Unit::Millimetre, "Millimetres"),
-    (Unit::Centimetre, "Centimetres"),
-    (Unit::Metre, "Metres"),
-    (Unit::Micron, "Microns"),
-    (Unit::Inch, "Inches"),
-    (Unit::Foot, "Feet"),
-];
 
 #[derive(Default)]
 pub struct LibraryPage {
@@ -36,7 +26,6 @@ pub struct LibraryPage {
     pages: usize,
     loaded: Option<Loaded>,
     problem: Option<String>,
-    dismissed: HashSet<JobId>,
     dialog: Option<Dialog>,
 }
 
@@ -47,18 +36,12 @@ struct Loaded {
     pages: usize,
     shelf: Shelf,
     labels: Labels,
-    imports: Vec<(Job, String)>,
 }
 
 enum Dialog {
     NewProject {
         title: String,
         problem: Option<String>,
-    },
-    /// An STL file doesn't say which unit it uses.
-    Unit {
-        file: PathBuf,
-        unit: Unit,
     },
     Details(Box<DetailsForm>),
 }
@@ -111,18 +94,15 @@ impl LibraryPage {
         &mut self,
         ui: &mut Ui,
         engine: &Engine,
+        imports: &mut Imports,
         choose_file: &mut ChooseFile,
     ) -> Option<Go> {
         self.load(engine);
-        let mut go = None;
-
         ui.horizontal(|ui| {
             ui.heading("Model library");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if main_button(ui, "Import model").clicked()
-                    && let Some(file) = choose_file()
-                {
-                    self.chosen(engine, file);
+                if main_button(ui, "Import model").clicked() {
+                    imports.choose(engine, choose_file, None);
                 }
                 if ui.button("New project").clicked() {
                     self.dialog = Some(Dialog::NewProject {
@@ -139,10 +119,9 @@ impl LibraryPage {
         if let Some(problem) = &self.problem {
             ui.colored_label(theme::ERROR, problem);
         }
-        go = self.show_imports(ui, engine).or(go);
-        go = self.show_projects(ui, engine).or(go);
-        go = self.show_dialog(ui, engine).or(go);
-        go
+        let imported = imports.show(ui, engine, None);
+        let opened = self.show_projects(ui, engine);
+        self.show_dialog(ui, engine).or(opened).or(imported)
     }
 
     fn load(&mut self, engine: &Engine) {
@@ -154,21 +133,12 @@ impl LibraryPage {
             return;
         }
         let read = || -> Result<Loaded, Error> {
-            let store = &engine.store;
-            let mut imports = Vec::new();
-            for job in store.recent_jobs(RECENT_JOBS)? {
-                if job.kind == IMPORT && engine.is_news(job.id) {
-                    let name = import_file_name(store, &job)?;
-                    imports.push((job, name));
-                }
-            }
             Ok(Loaded {
                 changes,
                 filter: self.filter.clone(),
                 pages: self.pages,
-                shelf: store.library(&self.filter, self.pages * PAGE)?,
-                labels: store.labels()?,
-                imports,
+                shelf: engine.store.library(&self.filter, self.pages * PAGE)?,
+                labels: engine.store.labels()?,
             })
         };
         match read() {
@@ -185,18 +155,6 @@ impl LibraryPage {
                     loaded.pages = self.pages;
                 }
             }
-        }
-    }
-
-    fn chosen(&mut self, engine: &Engine, file: PathBuf) {
-        let name = file.file_name().unwrap_or_default().to_string_lossy();
-        if Format::of(&name) == Some(Format::Stl) {
-            self.dialog = Some(Dialog::Unit {
-                file,
-                unit: Unit::Millimetre,
-            });
-        } else {
-            engine.import(file, Unit::Millimetre);
         }
     }
 
@@ -217,56 +175,6 @@ impl LibraryPage {
         if self.filter != before {
             self.pages = 1;
         }
-    }
-
-    fn show_imports(&mut self, ui: &mut Ui, engine: &Engine) -> Option<Go> {
-        let mut go = None;
-        let imports = self.loaded.iter().flat_map(|loaded| &loaded.imports);
-        for (job, name) in imports {
-            if self.dismissed.contains(&job.id) {
-                continue;
-            }
-            theme::panel().show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| match job.state {
-                    JobState::Queued | JobState::Running => {
-                        if job.state == JobState::Running {
-                            ui.spinner();
-                            ui.label(format!("Reading {name}…"));
-                        } else {
-                            ui.label(format!("{name} is waiting its turn."));
-                        }
-                        if job.cancel_requested {
-                            ui.weak("Cancelling…");
-                        } else if ui.button("Cancel").clicked() {
-                            engine.cancel(job.id);
-                        }
-                    }
-                    JobState::Completed => {
-                        ui.label(format!("{name} is in your library."));
-                        let id = job.result.as_ref().and_then(|r| r["project"].as_i64());
-                        if let Some(id) = id
-                            && ui.button("Open it").clicked()
-                        {
-                            self.dismissed.insert(job.id);
-                            go = Some(Go::Project(ProjectId(id)));
-                        }
-                        if ui.button("Dismiss").clicked() {
-                            self.dismissed.insert(job.id);
-                        }
-                    }
-                    JobState::Failed | JobState::Cancelled => {
-                        let reason = job.error.as_deref().unwrap_or("The import was cancelled.");
-                        let text = format!("{name} wasn't imported. {reason}");
-                        ui.colored_label(theme::ERROR, text);
-                        if ui.button("Dismiss").clicked() {
-                            self.dismissed.insert(job.id);
-                        }
-                    }
-                });
-            });
-        }
-        go
     }
 
     fn show_projects(&mut self, ui: &mut Ui, engine: &Engine) -> Option<Go> {
@@ -319,8 +227,7 @@ impl LibraryPage {
     fn show_dialog(&mut self, ui: &mut Ui, engine: &Engine) -> Option<Go> {
         let mut dialog = self.dialog.take()?;
         let (mut close, mut go) = (false, None);
-        let modal = Modal::new(Id::unique("library dialog"))
-            .frame(theme::panel().inner_margin(egui::Margin::same(20)));
+        let modal = Modal::new(Id::unique("library dialog")).frame(theme::dialog());
         let shown = modal.show(ui.ctx(), |ui| {
             ui.set_width(440.0);
             match &mut dialog {
@@ -339,20 +246,6 @@ impl LibraryPage {
                             }
                         }
                         close = ui.button("Close").clicked();
-                    });
-                }
-                Dialog::Unit { file, unit } => {
-                    ui.strong("Which unit does this file use?");
-                    ui.weak("STL files don't say. Most 3D printing models use millimetres.");
-                    for (choice, name) in UNITS {
-                        ui.radio_value(unit, choice, name);
-                    }
-                    ui.horizontal(|ui| {
-                        if main_button(ui, "Import").clicked() {
-                            engine.import(file.clone(), *unit);
-                            close = true;
-                        }
-                        close |= ui.button("Close").clicked();
                     });
                 }
                 Dialog::Details(form) => {
@@ -424,27 +317,18 @@ fn show_card(ui: &mut Ui, project: &Project, go: &mut Option<Go>, details: &mut 
         }
     });
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), 32.0),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                // Screen readers need to know which project each button is for.
-                if named_button(ui, "Open", &format!("Open {}", project.title)) {
-                    *go = Some(Go::Project(project.id));
-                }
-                if named_button(ui, "Details", &format!("Details of {}", project.title)) {
-                    *details = Some(project.id);
-                }
-            },
-        );
+        let across = egui::Layout::left_to_right(egui::Align::Center);
+        let size = egui::vec2(ui.available_width(), 32.0);
+        ui.allocate_ui_with_layout(size, across, |ui| {
+            // Screen readers need to know which project each button is for.
+            if theme::named_button(ui, "Open", &format!("Open {}", project.title)) {
+                *go = Some(Go::Project(project.id));
+            }
+            if theme::named_button(ui, "Details", &format!("Details of {}", project.title)) {
+                *details = Some(project.id);
+            }
+        });
     });
-}
-
-fn named_button(ui: &mut Ui, text: &str, name: &str) -> bool {
-    let button = ui.button(text);
-    let enabled = ui.is_enabled();
-    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
-    button.clicked()
 }
 
 /// Says if it was saved, and if it was closed.
