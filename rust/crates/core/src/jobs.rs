@@ -3,7 +3,7 @@
 //! A job works in its own folder and changes nothing else. Its results and its "completed"
 //! mark are then saved together, so stopping at any moment leaves either all of it or none.
 
-use crate::{Changes, Error, JobId, Store, create_private_dir};
+use crate::{Changes, Error, JobId, Store, create_private_dir, read_json};
 use rusqlite::{Connection, OptionalExtension as _, Row};
 use serde_json::Value;
 use std::{
@@ -58,8 +58,12 @@ pub struct RunningJob<'a> {
 }
 
 impl RunningJob<'_> {
-    /// Call this often. It fails with [`Error::Cancelled`] once someone cancels the job.
+    /// Call this often. It fails with [`Error::Cancelled`] once someone cancels the job, or with
+    /// [`Error::Closing`] once Studio is closing.
     pub fn check(&self) -> Result<(), Error> {
+        if self.store.closing.load(Ordering::Acquire) {
+            return Err(Error::Closing);
+        }
         if self.store.job(self.job.id)?.cancel_requested {
             return Err(Error::Cancelled);
         }
@@ -70,15 +74,6 @@ impl RunningJob<'_> {
 const COLUMNS: &str = "id, kind, state, payload, result, error, cancel_requested, attempts";
 
 fn read_job(row: &Row<'_>) -> rusqlite::Result<Job> {
-    let json = |index, text: String| {
-        serde_json::from_str(&text).map_err(|error| {
-            rusqlite::Error::FromSqlConversionFailure(
-                index,
-                rusqlite::types::Type::Text,
-                Box::new(error),
-            )
-        })
-    };
     Ok(Job {
         id: JobId(row.get(0)?),
         kind: row.get(1)?,
@@ -90,10 +85,10 @@ fn read_job(row: &Row<'_>) -> rusqlite::Result<Job> {
             // The table only allows these five.
             _ => JobState::Failed,
         },
-        payload: json(3, row.get(3)?)?,
+        payload: read_json(3, &row.get::<_, String>(3)?)?,
         result: row
             .get::<_, Option<String>>(4)?
-            .map(|text| json(4, text))
+            .map(|text| read_json(4, &text))
             .transpose()?,
         error: row.get(5)?,
         cancel_requested: row.get(6)?,
@@ -198,6 +193,12 @@ impl Store {
         })
     }
 
+    /// Asks the running job to stop, and starts no more. It runs again the next time this data
+    /// folder opens, and closing doesn't count as one of its attempts.
+    pub fn close_jobs(&self) {
+        self.closing.store(true, Ordering::Release);
+    }
+
     /// Runs the oldest waiting job and returns how it ended, or `None` if there's nothing to do
     /// or a job is already running.
     ///
@@ -207,6 +208,9 @@ impl Store {
         work: impl FnOnce(&RunningJob<'_>) -> Result<T, Error>,
         publish: impl FnOnce(&Changes<'_>, T) -> Result<Value, Error>,
     ) -> Result<Option<Job>, Error> {
+        if self.closing.load(Ordering::Acquire) {
+            return Ok(None);
+        }
         if self.job_active.swap(true, Ordering::Acquire) {
             return Ok(None);
         }
@@ -223,6 +227,12 @@ impl Store {
                 let cancelled = find_job(&changes.tx, job.id)?.cancel_requested;
                 if cancelled {
                     finish(&changes.tx, job.id, JobState::Cancelled, None, None)
+                } else if matches!(error, Error::Closing) {
+                    changes.tx.execute(
+                        "UPDATE jobs SET attempts = attempts - 1 WHERE id = ?1",
+                        [job.id.0],
+                    )?;
+                    finish(&changes.tx, job.id, JobState::Queued, None, None)
                 } else {
                     let message = error.saved_message();
                     finish(&changes.tx, job.id, JobState::Failed, None, Some(&message))
@@ -238,6 +248,10 @@ impl Store {
         work: impl FnOnce(&RunningJob<'_>) -> Result<T, Error>,
         publish: impl FnOnce(&Changes<'_>, T) -> Result<Value, Error>,
     ) -> Result<(), Error> {
+        // Closing may have begun while this waited for the database.
+        if self.closing.load(Ordering::Acquire) {
+            return Err(Error::Closing);
+        }
         let folder = WorkFolder(self.root.join("work").join(job.id.0.to_string()));
         create_private_dir(&folder.0)?;
         let output = work(&RunningJob {

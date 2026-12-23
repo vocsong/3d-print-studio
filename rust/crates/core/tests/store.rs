@@ -383,3 +383,60 @@ fn printing_a_secret_hides_it() {
         "Secret(hidden) Some(Secret(hidden))"
     );
 }
+
+#[test]
+fn a_job_waiting_for_the_database_does_not_start_after_closing() {
+    let (_folder, store) = new_store();
+    let id = store
+        .save(|changes| changes.queue_job("slow", &json!({})))
+        .unwrap();
+    std::thread::scope(|scope| {
+        let runner = store.save(|_| {
+            // This change holds the database, so the runner can't get past taking the job.
+            let runner = scope.spawn(|| {
+                store.run_next_job(
+                    |_| -> Result<(), Error> { panic!("it ran") },
+                    |_, ()| Ok(json!({})),
+                )
+            });
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            store.close_jobs();
+            Ok(runner)
+        });
+        runner.unwrap().join().unwrap().unwrap();
+    });
+    let job = store.job(id).unwrap();
+    assert_eq!(
+        (job.state, job.attempts, job.error),
+        (JobState::Queued, 0, None)
+    );
+}
+
+#[test]
+fn closing_puts_the_running_job_back_without_using_up_an_attempt() {
+    let folder = tempdir().unwrap();
+    for _ in 0..5 {
+        let store = Store::open(folder.path()).unwrap();
+        if store.recent_jobs(1).unwrap().is_empty() {
+            store
+                .save(|changes| changes.queue_job("slow", &json!({})))
+                .unwrap();
+        }
+        let job = store.run_next_job(
+            |job| {
+                job.check()?;
+                store.close_jobs();
+                job.check()
+            },
+            |_, ()| Ok(json!({})),
+        );
+        let job = job.unwrap().unwrap();
+        assert_eq!((job.state, job.attempts), (JobState::Queued, 0));
+        // Nothing starts while closing.
+        let next = store.run_next_job(|_| Ok(()), |_, ()| Ok(json!({})));
+        assert_eq!(next.unwrap(), None);
+    }
+    let store = Store::open(folder.path()).unwrap();
+    let job = store.run_next_job(|job| job.check(), |_, ()| Ok(json!({})));
+    assert_eq!(job.unwrap().unwrap().state, JobState::Completed);
+}

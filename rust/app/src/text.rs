@@ -1,0 +1,102 @@
+//! Turns numbers and times into words.
+
+use std::{
+    ops::Range,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+/// How long ago a saved time such as `2026-12-23T08:15:30.123Z` was.
+pub fn ago(saved: &str) -> String {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    ago_from(saved, now.map_or(0, |time| time.as_secs() as i64))
+}
+
+fn ago_from(saved: &str, now: i64) -> String {
+    let day = saved.split('T').next().unwrap_or(saved);
+    let Some(then) = seconds(saved) else {
+        return day.to_owned();
+    };
+    let count = |number: i64, unit: &str| {
+        let plural = if number == 1 { "" } else { "s" };
+        format!("{number} {unit}{plural} ago")
+    };
+    // The clock may have been moved back since.
+    match (now - then).max(0) {
+        0..60 => "just now".to_owned(),
+        age @ 60..3600 => count(age / 60, "minute"),
+        age @ 3600..86_400 => count(age / 3600, "hour"),
+        age @ 86_400..2_592_000 => count(age / 86_400, "day"),
+        _ => format!("on {day}"),
+    }
+}
+
+/// Seconds since 1970.
+fn seconds(saved: &str) -> Option<i64> {
+    let number = |range: Range<usize>| saved.get(range)?.parse::<i64>().ok();
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let (hour, minute, second) = (number(11..13)?, number(14..16)?, number(17..19)?);
+    // Counts years from March, so a leap day comes last.
+    let year = if month <= 2 { year - 1 } else { year };
+    let days_before_month = (153 * ((month + 9) % 12) + 2) / 5;
+    let days = 365 * year + year / 4 - year / 100 + year / 400 + days_before_month + day - 719_469;
+    Some(((days * 24 + hour) * 60 + minute) * 60 + second)
+}
+
+pub fn file_size(bytes: u64) -> String {
+    match bytes {
+        0..1024 => format!("{bytes} bytes"),
+        1024..1_048_576 => format!("{:.0} KB", bytes as f64 / 1024.0),
+        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
+    }
+}
+
+/// `1234567` as `1,234,567`.
+pub fn count(number: usize) -> String {
+    let digits = number.to_string();
+    let mut text = String::new();
+    for (position, digit) in digits.chars().enumerate() {
+        if position > 0 && (digits.len() - position).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_are_told_in_words() {
+        assert_eq!(seconds("1970-01-01T00:00:00.000Z"), Some(0));
+        // Checked with Python's datetime.
+        assert_eq!(seconds("2024-02-29T23:59:59.999Z"), Some(1_709_251_199));
+        assert_eq!(seconds("2026-12-23T08:15:30.123Z"), Some(1_798_013_730));
+        let saved = "2026-12-23T08:15:30.123Z";
+        for (later, text) in [
+            (-100, "just now"),
+            (59, "just now"),
+            (60, "1 minute ago"),
+            (7_199, "1 hour ago"),
+            (7_200, "2 hours ago"),
+            (86_400 * 29, "29 days ago"),
+            (86_400 * 30, "on 2026-12-23"),
+        ] {
+            assert_eq!(ago_from(saved, 1_798_013_730 + later), text);
+        }
+        assert_eq!(ago_from("nonsense", 0), "nonsense");
+    }
+
+    #[test]
+    fn numbers_are_easy_to_read() {
+        assert_eq!(
+            [0, 999, 1000, 1_234_567].map(count),
+            ["0", "999", "1,000", "1,234,567"]
+        );
+        assert_eq!(
+            [12, 2048, 5_452_595].map(file_size),
+            ["12 bytes", "2 KB", "5.2 MB"]
+        );
+    }
+}
