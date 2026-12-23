@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use eframe::egui::{self, accesskit::Role};
 use egui_kittest::kittest::Queryable as _;
+use studio_mesh::Mesh;
 use studio_reference::repository;
 use studio_scene::{Base, EdgeKind};
 
@@ -224,6 +225,48 @@ fn clicking_the_part_says_where_a_hole_goes() {
     near(holes[1].start[2], 20.01);
 }
 
+/// The volume of a hole that's 4 mm wide. Its circle is a shape with 64 sides.
+fn hole(depth: f64) -> f64 {
+    let sides = 64.0;
+    sides / 2.0 * (std::f64::consts::TAU / sides).sin() * 4.0 * depth
+}
+
+#[test]
+fn holes_go_all_the_way_through_the_longest_part() {
+    let (folder, mut window, _) = new_project("Pole");
+    pick(&mut window, "Add", "Block");
+    set_number(&mut window, "Height", "10000");
+    ready(&mut window);
+    apply(&mut window);
+    let volume = || saved(folder.path()).1.objects[0].report.volume.unwrap();
+    let whole = 20.0 * 20.0 * 10_000.0;
+    assert_eq!(volume(), whole);
+
+    pick(&mut window, "Change shape", "Drill a hole");
+    ready(&mut window);
+    apply(&mut window);
+    let drilled = whole - hole(10_000.0);
+    assert!((volume() - drilled).abs() < 1.0, "{}", volume());
+    // It still has its dimensions.
+    assert!(saved(folder.path()).1.objects[0].recipe.is_some());
+
+    click(&mut window, "Undo");
+    pick(&mut window, "Change shape", "Cut an opening");
+    set_number(&mut window, "Size Z", "10000");
+    set_number(&mut window, "Corner Z", "0");
+    ready(&mut window);
+    apply(&mut window);
+    assert!((volume() - whole * 0.75).abs() < 1.0, "{}", volume());
+
+    // Anything longer is refused, instead of being drilled halfway.
+    click(&mut window, "Undo");
+    click(&mut window, "Keep the proportions");
+    set_number(&mut window, "Size Z", "10002");
+    pick(&mut window, "Change shape", "Drill a hole");
+    window.run_steps(3);
+    window.get_by_label("The other side is too far. A hole can be 10,000 mm deep.");
+}
+
 #[test]
 fn a_hole_in_a_stretched_part_goes_where_it_was_clicked() {
     let (folder, mut window, _) = new_project("Stretched");
@@ -418,13 +461,54 @@ fn many_pieces_can_be_looked_through() {
     assert_eq!(scene.objects[0].report.components, 29);
 }
 
+/// Scans often come with hundreds of specks around the part.
+#[test]
+fn only_the_largest_piece_can_be_kept() {
+    let cube = Mesh::from_stl(
+        &std::fs::read(repository().join("rust/reference/inputs/cube-binary.stl")).unwrap(),
+        studio_mesh::Unit::Millimetre,
+    )
+    .unwrap();
+    let (mut corners, mut triangles) = (Vec::new(), Vec::new());
+    for number in 0..300_u32 {
+        // The large one is somewhere in the middle.
+        let size = if number == 140 { 1.0 } else { 0.05 };
+        let place = [number % 20, number / 20].map(|step| f64::from(step) * 40.0);
+        let base = corners.len() as u32;
+        corners.extend(cube.vertices().iter().map(|vertex| {
+            let [x, y, z] = vertex.map(|value| f64::from(value) * size);
+            [x + place[0], y + place[1], z]
+        }));
+        let moved = cube.triangles().iter();
+        triangles.extend(moved.map(|triangle| triangle.map(|corner| corner + base)));
+    }
+    let scan = tempfile::tempdir().unwrap();
+    let path = scan.path().join("scan.stl");
+    std::fs::write(&path, Mesh::new(&corners, &triangles).unwrap().to_stl()).unwrap();
+
+    let (folder, mut window, _) = with_file(&path);
+    press(&mut window, "scan");
+    pick(&mut window, "Change shape", "Remove pieces");
+    wait_for(&mut window, "300 separate pieces");
+    click(&mut window, "Keep only the largest");
+    ready(&mut window);
+    shot(&mut window, "tool-largest-piece");
+    apply(&mut window);
+    let (_, scene) = saved(folder.path());
+    let report = &scene.objects[0].report;
+    assert_eq!(
+        (report.components, report.volume),
+        (1, cube.report().volume)
+    );
+}
+
 #[test]
 fn meshes_are_repaired_and_simplified() {
     let (folder, mut window, _) = with_model("ball-damaged.stl");
     press(&mut window, "ball-damaged");
     pick(&mut window, "Change shape", "Repair");
     // It has a stray triangle next to it.
-    set_number(&mut window, "Smallest piece, in triangles", "4");
+    set_number(&mut window, "Smallest piece", "4");
     ready(&mut window);
     shot(&mut window, "tool-repair");
     apply(&mut window);

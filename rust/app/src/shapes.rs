@@ -10,8 +10,8 @@ use studio_edit::Saved;
 use studio_mesh::{Image, Mesh, Unit};
 use studio_scene::{FileKind, Scene, Texture};
 
-/// Shapes that aren't in use any more are kept for undo, up to this many triangles in all.
-const KEPT_TRIANGLES: usize = 1_500_000;
+/// What isn't in use any more is kept for undo, until there's this much in memory.
+const KEPT_BYTES: usize = 128 * 1024 * 1024;
 
 #[derive(Default)]
 pub struct Shapes {
@@ -97,14 +97,20 @@ impl Shapes {
             .extend(places.map(|(file, places)| (*file, places.clone())));
     }
 
-    /// Lets go of what this scene doesn't use, once there's a lot of it.
+    fn bytes(&self) -> usize {
+        // A corner of a mesh is three numbers, and so is a triangle.
+        let mesh = |mesh: &Arc<Mesh>| 12 * (mesh.vertices().len() + mesh.triangles().len());
+        let meshes: usize = self.meshes.values().map(mesh).sum();
+        let images = self.images.values().flatten();
+        let places = self.places.values();
+        meshes
+            + images.map(|image| image.rgb.len()).sum::<usize>()
+            + places.map(|places| places.len()).sum::<usize>()
+    }
+
+    /// Lets go of what this scene doesn't use, once there's a lot in memory.
     pub fn tidy(&mut self, scene: &Scene<i64>) {
-        let kept: usize = self
-            .meshes
-            .values()
-            .map(|mesh| mesh.triangles().len())
-            .sum();
-        if kept > KEPT_TRIANGLES {
+        if self.bytes() > KEPT_BYTES {
             let used = used(scene);
             self.meshes
                 .retain(|file, _| used.contains(&(*file, FileKind::Mesh)));
@@ -134,5 +140,44 @@ impl Shapes {
             places,
             sampler: texture.sampler,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_that_are_not_used_do_not_pile_up() {
+        let scene = Scene {
+            format: 1,
+            objects: Vec::new(),
+            plates: Vec::new(),
+            filaments: Vec::new(),
+            imports: Vec::new(),
+        };
+        let mut shapes = Shapes::default();
+        let image = |side: u32| Image {
+            width: side,
+            height: side,
+            rgb: vec![0; (side * side * 3) as usize],
+        };
+        let mut most = 0;
+        for number in 0..40 {
+            shapes.images.insert(number, Some(Arc::new(image(2048))));
+            shapes.places.insert(number, Arc::new(vec![0; 1000]));
+            shapes.tidy(&scene);
+            most = most.max(shapes.images.len());
+            assert!(shapes.bytes() <= KEPT_BYTES);
+        }
+        // Undo still finds the last few.
+        assert!(most >= 8, "{most}");
+        // Small ones never add up to much.
+        let mut shapes = Shapes::default();
+        for number in 0..40 {
+            shapes.images.insert(number, Some(Arc::new(image(64))));
+            shapes.tidy(&scene);
+        }
+        assert_eq!(shapes.images.len(), 40);
     }
 }

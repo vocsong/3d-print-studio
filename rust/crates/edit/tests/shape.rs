@@ -499,6 +499,38 @@ fn a_sealed_hollow_stays_with_the_part_around_it() {
 }
 
 #[test]
+fn any_number_of_pieces_can_go_at_once() {
+    let dots = Edit::AddPicture {
+        rows: (0..20)
+            .map(|row| if row % 2 == 0 { "10" } else { "00" }.repeat(20))
+            .collect(),
+        put: Blocks {
+            onto: None,
+            sink: false,
+            at: [0.0; 3],
+            size: 1.5,
+            depth: 2.0,
+            name: None,
+            plate: None,
+        },
+    };
+    let dots = after(&Project::empty(), &[dots]);
+    assert_eq!(dots.scene.objects[0].report.components, 200);
+    let remove = |pieces: Vec<u32>| Edit::RemovePieces { object: 1, pieces };
+    let one = after(&dots, &[remove((0..200).filter(|n| *n != 77).collect())]);
+    assert_eq!(one.scene.objects[0].report.components, 1);
+    for (pieces, reason) in [
+        ((0..200).collect(), "remove everything"),
+        (vec![200], "Pick the pieces"),
+        (vec![3, 3], "Pick the pieces"),
+        (Vec::new(), "Pick the pieces"),
+    ] {
+        let error = dots.change(&remove(pieces)).map(|_| ()).unwrap_err();
+        assert!(error.to_string().contains(reason), "{error}");
+    }
+}
+
+#[test]
 fn paint_stays_on_triangles_that_are_still_there() {
     let mut project = Project::from_model("two-cubes.stl");
     let mut files = project.files.clone();
