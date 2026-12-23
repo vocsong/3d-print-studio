@@ -106,7 +106,7 @@ Each Rust area gets its own feature-map row, with formatting, `clippy` and tests
 | S4 | Reference-file generator and comparer | S1 | `rust/reference` | Python output is repeatable | L0 L1 |
 | S5 | Mesh crate: STL, 3MF, glTF, repair, booleans | S4 | `rust/crates/mesh` | A2 for the STL, 3MF and glTF fixtures | L0 L1 |
 | S6 | App shell, library, STEP file screening and import | S2, S3, S5 | `rust/app/library`, `rust/crates/import`, `rust/crates/scene` | A2 in full; import, tag and reopen a project | L0 L1 L2 |
-| S7 | 3D workspace, edits, parametric parts, painting, and exporting 3MF, STEP and STL | S6 | `rust/app/workspace`, `rust/crates/edit` | A3, A11 | L0 L1 L2 |
+| S7 | 3D workspace, edits, parametric parts, painting, and exporting 3MF, STEP, STL and GLB | S6 | `rust/app/project`, `rust/crates/edit`, `rust/crates/export` | A3, A11 | L0 L1 L2 |
 | S8 | Measurement and printability checks | S7 | `rust/crates/inspect` | Matches reference files | L0 L1 L2 |
 | S9 | Slicing, sandbox, Prepare | S7 | `rust/crates/slicer`, `rust/app/prepare` | A5 | L0 L1 L2 |
 | S10 | Layer preview and history | S9 | `rust/app/preview`, `rust/app/history` | Changed preview bytes are refused | L0 L1 L2 |
@@ -129,13 +129,15 @@ Edits that change shapes run in the same kind of second copy as imports, with th
 
 Paint covers whole triangles, as in the Python version, and a project can have 30,000 painted ones. Support and seam paint is kept in the project, but no slicer gets it until its mapping is checked. Painting that same model took 9 ms per frame (95th percentile).
 
+Exports also run in the second copy. A 3MF has the parts for other programs, with places, names, filaments and colours, and next to that Studio's own notes: plates, all paint, dimensions, and which filament is which. The notes carry the SHA-256 of the model they belong to. If another program changed the model, they're left out and the file is read like any other. Exact shapes and pictures aren't in a 3MF; STEP and GLB files keep those. On 2026-12-24 Bambu Studio 2.9.1 opened all 25 exported test projects. It only accepts ordinary parts, so supports and surfaces are written as such, and the notes remember what they were.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs
 - [x] S4 Reference files
 - [x] S5 Mesh crate
 - [x] S6 App shell and library
-- [ ] S7 3D workspace and edits
+- [x] S7 3D workspace and edits
 - [ ] S8 Measurement and checks
 - [ ] S9 Slicing and Prepare
 - [ ] S10 Preview and history

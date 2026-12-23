@@ -2,14 +2,15 @@
 
 use crate::{
     Assembly, Colour, Filament, Finding, MAX_COORDINATE, MAX_MODEL_TRIANGLES, MAX_OBJECTS,
-    MAX_PAINTED, MAX_TRIANGLES, Mesh, MeshError, Model, Object, Role, Source, Status, Step,
+    MAX_PAINTED, MAX_TRIANGLES, Mesh, MeshError, Model, Notes, Object, Role, Source, Status, Step,
     Transform,
     bambu::{self, Layout},
     model::clean_name,
-    package::{Package, bad, link, need},
+    package::{MAX_NOTES, Package, STUDIO_NOTES, bad, link, need},
     xml::{self, children, only, whole},
 };
 use roxmltree::Node;
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::Arc,
@@ -697,6 +698,14 @@ impl Model {
             plates[layout.plate_of(*build)].objects.push(position);
         }
         let objects: Vec<_> = placed.into_iter().map(|(_, object)| object).collect();
+        let notes = if package.contains(STUDIO_NOTES) {
+            Some(Notes {
+                json: package.read(STUDIO_NOTES, MAX_NOTES)?,
+                model: fingerprint(&package.read_model(&main)?),
+            })
+        } else {
+            None
+        };
         let unread_parts = package.unused();
         findings.extend(self::findings(&reader, &layout, &objects, &unread_parts));
         Ok(Self {
@@ -707,8 +716,15 @@ impl Model {
             source_unit: reader.source_unit,
             findings,
             unread_parts,
+            notes,
         })
     }
+}
+
+/// The SHA-256 of some bytes, as text.
+pub fn fingerprint(bytes: &[u8]) -> String {
+    let hash = Sha256::digest(bytes);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn findings(

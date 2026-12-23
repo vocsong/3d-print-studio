@@ -2,6 +2,7 @@
 //! so they can be reused without a window.
 
 mod engine;
+mod exports;
 mod imports;
 mod library;
 mod project;
@@ -20,10 +21,15 @@ use studio_core::{Error, ProjectId};
 pub const TITLE: &str = "Vocs 3D Studio";
 
 /// A kind of file to ask the user for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Choose {
     Model,
     Picture,
+    /// Where to save something. `name` is only a suggestion.
+    Save {
+        name: String,
+        ending: &'static str,
+    },
 }
 
 /// Asks the user for a file. Tests put their own in place of the system's window.
@@ -41,6 +47,7 @@ pub struct StudioApp {
     choose_file: ChooseFile,
     library: library::LibraryPage,
     imports: imports::Imports,
+    exports: exports::Exports,
     project: Option<project::ProjectPage>,
     problems: Vec<String>,
     /// For drawing in 3D. Some computers can't.
@@ -59,6 +66,7 @@ impl StudioApp {
             choose_file,
             library: library::LibraryPage::default(),
             imports: imports::Imports::default(),
+            exports: exports::Exports::default(),
             project: None,
             problems: Vec::new(),
             graphics: context.wgpu_render_state.clone(),
@@ -102,10 +110,13 @@ impl eframe::App for StudioApp {
                 }
                 ui.add_space(12.0);
                 let here = self.project.as_ref().map(|project| project.id);
-                let imports = &mut self.imports;
+                let (imports, exports) = (&mut self.imports, &mut self.exports);
                 let news = ScrollArea::vertical().max_height(ui.available_height() - 70.0);
-                let next = news.show(ui, |ui| imports.show(ui, engine, here)).inner;
-                go = next.or(go.take());
+                let next = news.show(ui, |ui| {
+                    exports.show(ui);
+                    imports.show(ui, engine, here)
+                });
+                go = next.inner.or(go.take());
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.small(RichText::new(concat!("Version ", env!("CARGO_PKG_VERSION"))).weak());
                     ui.small(RichText::new("Early build. Slicing and printing come later.").weak());
@@ -131,7 +142,7 @@ impl eframe::App for StudioApp {
             let (imports, choose) = (&mut self.imports, &mut self.choose_file);
             let next = match &mut self.project {
                 // Turning the wheel over the 3D view zooms, so this page doesn't scroll.
-                Some(project) => project.show(ui, engine, imports, choose),
+                Some(project) => project.show(ui, engine, imports, &mut self.exports, choose),
                 None => {
                     let library = &mut self.library;
                     let page = ScrollArea::vertical().auto_shrink(false);

@@ -61,6 +61,7 @@ fn work(kind: &str, request: Value, folder: &Path, made: &mut Output) -> Result<
     match kind {
         studio_import::IMPORT => studio_import::work(request, folder, made),
         studio_edit::EDIT => studio_edit::work(request, folder, made),
+        studio_export::EXPORT => studio_export::work(request, folder, made),
         _ => Err(Failure::refused("This Studio can't do that.")),
     }
 }
@@ -130,15 +131,21 @@ fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> Studi
     };
     let choose_file: ChooseFile = Box::new(|kind| {
         let window = rfd::FileDialog::new();
-        let window = match kind {
+        match kind {
             Choose::Model => window
                 .set_title("Import a model")
-                .add_filter("3D models", &["stl", "step", "stp", "3mf", "glb", "gltf"]),
+                .add_filter("3D models", &["stl", "step", "stp", "3mf", "glb", "gltf"])
+                .pick_file(),
             Choose::Picture => window
                 .set_title("Choose a picture")
-                .add_filter("Pictures", &["png", "jpg", "jpeg"]),
-        };
-        window.pick_file()
+                .add_filter("Pictures", &["png", "jpg", "jpeg"])
+                .pick_file(),
+            Choose::Save { name, ending } => window
+                .set_title("Export")
+                .add_filter(format!("{} file", ending.to_uppercase()), &[ending])
+                .set_file_name(name)
+                .save_file(),
+        }
     });
     StudioApp::new(context, engine(), choose_file)
 }

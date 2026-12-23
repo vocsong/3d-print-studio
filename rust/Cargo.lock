@@ -3461,6 +3461,7 @@ dependencies = [
  "serde_json",
  "studio-core",
  "studio-edit",
+ "studio-export",
  "studio-import",
  "studio-mesh",
  "studio-reference",
@@ -3501,6 +3502,25 @@ dependencies = [
  "studio-core",
  "studio-import",
  "studio-manifold",
+ "studio-mesh",
+ "studio-reference",
+ "studio-scene",
+ "studio-worker",
+ "tempfile",
+]
+
+[[package]]
+name = "studio-export"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "serde",
+ "serde_json",
+ "studio-cad",
+ "studio-core",
+ "studio-edit",
+ "studio-import",
  "studio-mesh",
  "studio-reference",
  "studio-scene",

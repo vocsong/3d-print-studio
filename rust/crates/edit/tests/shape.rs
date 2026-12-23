@@ -1078,33 +1078,29 @@ fn the_helper_does_the_same_from_files() {
 /// What goes to other CAD programs is the same part as what gets printed.
 #[test]
 fn every_part_is_the_same_with_exact_surfaces() {
-    let holes = |start: [f64; 3], direction: [f64; 3], count: u32, step: [f64; 3]| Holes {
+    let hole = |start: [f64; 3], direction: [f64; 3], diameter: f64| Holes {
         start,
         direction,
-        diameter: 3.0,
+        diameter,
         depth: 100.0,
-        count,
-        step,
+        count: 1,
+        step: [0.0; 3],
     };
     let mut recipes: Vec<_> = Base::all().into_iter().map(Recipe::new).collect();
     for base in Base::all() {
+        let [[left, front], [right, back]] = base.footprint();
+        let (x, y) = ((left + right) / 2.0, (front + back) / 2.0);
+        let half = base.height() / 2.0;
         let mut recipe = Recipe::new(base);
         if !recipe.takes_more_holes() {
             continue;
         }
-        let [[left, front], [right, back]] = base.footprint();
-        let middle = [(left + right) / 2.0, (front + back) / 2.0];
-        let [x, y] = middle;
-        // Off the middle, because some have a hole or a divider there already.
-        recipe.holes = vec![
-            holes(
-                [x - 4.0, y + 1.0, -1.0],
-                [0.0, 0.0, 2.0],
-                2,
-                [8.0, 0.5, 0.0],
-            ),
-            holes([left - 1.0, y - 2.0, 4.0], [1.0, 0.1, 0.05], 1, [0.0; 3]),
-        ];
+        // Two from below, off the middle because some have a hole or a divider there. And one
+        // along the front, where all of them have something.
+        let mut below = hole([x - 4.0, y + 1.0, -1.0], [0.0, 0.0, 2.0], 3.0);
+        (below.count, below.step) = (2, [8.0, 0.5, 0.0]);
+        let along = hole([left - 1.0, front + 1.0, half], [1.0, 0.0, 0.0], 1.0);
+        recipe.holes = vec![below, along];
         recipes.push(recipe);
     }
     for kind in [EdgeKind::Round, EdgeKind::Bevel] {
@@ -1114,18 +1110,15 @@ fn every_part_is_the_same_with_exact_surfaces() {
             height: 10.0,
         });
         recipe.edges = Some(Edges { kind, size: 4.0 });
-        recipe.holes = vec![holes(
-            [8.0, 10.0, 11.0],
-            [0.0, 0.0, -1.0],
-            2,
-            [14.0, 0.0, 0.0],
-        )];
+        recipe.holes = vec![hole([8.0, 10.0, 11.0], [0.0, 0.0, -1.0], 3.0)];
         recipes.push(recipe);
     }
     assert!(recipes.len() > 20);
     for recipe in recipes {
-        let mesh = studio_edit::build(&recipe).unwrap();
-        let solids = studio_edit::build_exact(&recipe).unwrap();
+        let failed = |error| panic!("{recipe:?}: {error}");
+        let mesh = studio_edit::build(&recipe).unwrap_or_else(failed);
+        let solids =
+            studio_edit::build_exact(&recipe).unwrap_or_else(|error| panic!("{recipe:?}: {error}"));
         let pieces = if matches!(recipe.base, Base::FitTest { .. }) {
             2
         } else {
@@ -1134,12 +1127,13 @@ fn every_part_is_the_same_with_exact_surfaces() {
         assert_eq!(solids.len(), pieces, "{recipe:?}");
         assert_eq!(mesh.report().components, pieces);
         let volume: f64 = solids.iter().map(studio_cad::Solid::volume).sum();
-        // Triangles cut corners, so what's round is a little smaller. A ball is round both ways.
+        // Triangles cut corners, so what's round is a little smaller, and so are round holes. A ball
+        // is round both ways.
         let ball = matches!(recipe.base, Base::Sphere { .. });
-        let smaller = if ball { 0.011 } else { 0.006 };
+        let least = if ball { 0.011 } else { 0.006 };
         let printed = mesh.report().volume.unwrap();
         assert!(
-            (0.0..smaller).contains(&(volume / printed - 1.0 + 1e-9)),
+            (volume / printed - 1.0).abs() < least,
             "{recipe:?}: {volume}, {printed}"
         );
         let bounds = mesh.bounds();

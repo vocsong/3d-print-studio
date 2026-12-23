@@ -10,6 +10,7 @@ mod versions;
 use crate::{
     Choose, ChooseFile, Go,
     engine::{Engine, Working},
+    exports::Exports,
     imports::Imports,
     shapes::Shapes,
     theme::{self, chip, field, main_button},
@@ -27,6 +28,7 @@ use form::Form;
 use std::{collections::BTreeSet, sync::Arc};
 use studio_core::{Error, Project, ProjectId, Steps, Version};
 use studio_edit::{Edit, File, Preview, Saved};
+use studio_export::Export;
 use studio_import::Place;
 use studio_mesh::Mesh;
 use studio_scene::{Object, Plate, Scene};
@@ -91,6 +93,12 @@ impl PartialEq for Same {
     }
 }
 
+/// What the user wants to do with files.
+enum Files {
+    Import,
+    Export(Export),
+}
+
 enum Dialog {
     Versions,
     Filaments(Vec<filaments::Row>),
@@ -135,6 +143,7 @@ impl ProjectPage {
         ui: &mut Ui,
         engine: &Engine,
         imports: &mut Imports,
+        exports: &mut Exports,
         choose_file: &mut ChooseFile,
     ) -> Option<Go> {
         // First, so the shapes it saved don't have to be read again.
@@ -150,7 +159,22 @@ impl ProjectPage {
         let mut act = None;
         match self.loaded.take() {
             Some(Ok(loaded)) => {
-                act = self.show_header(ui, engine, &loaded, imports, choose_file, &mut go);
+                let mut wish = None;
+                act = self.show_header(ui, &loaded, &mut wish, &mut go);
+                match wish {
+                    None => {}
+                    Some(Files::Import) => {
+                        let place = Place {
+                            project: self.id.0,
+                            plate: self.plate.clone(),
+                        };
+                        imports.choose(engine, choose_file, Some(place));
+                    }
+                    Some(Files::Export(what)) => {
+                        let name = self.export_name(&loaded, &what);
+                        exports.choose(engine, choose_file, &loaded.scene, what, &name);
+                    }
+                }
                 self.show_problem(ui);
                 act = self.show_plates(ui, &loaded.scene).or(act);
                 act = self.show_body(ui, engine, &loaded).or(act);
@@ -404,10 +428,8 @@ impl ProjectPage {
     fn show_header(
         &mut self,
         ui: &mut Ui,
-        engine: &Engine,
         loaded: &Loaded,
-        imports: &mut Imports,
-        choose_file: &mut ChooseFile,
+        files: &mut Option<Files>,
         go: &mut Option<Go>,
     ) -> Option<Act> {
         let mut act = None;
@@ -420,13 +442,12 @@ impl ProjectPage {
                     ui.disable();
                 }
                 if main_button(ui, "Import here").clicked() {
-                    let place = Place {
-                        project: self.id.0,
-                        plate: self.plate.clone(),
-                    };
-                    imports.choose(engine, choose_file, Some(place));
+                    *files = Some(Files::Import);
                 }
                 self.start = tool::show_add(ui).or(self.start.take());
+                let plate = find_plate(&loaded.scene, &self.plate);
+                let export = tool::show_export(ui, &loaded.scene, plate, &self.selected);
+                *files = export.map(Files::Export).or(files.take());
                 if ui.button("Versions").clicked() {
                     self.dialog = Some(Dialog::Versions);
                 }
@@ -454,6 +475,27 @@ impl ProjectPage {
             }
         });
         act
+    }
+
+    /// What to call the file, before the user has a say.
+    fn export_name(&self, loaded: &Loaded, what: &Export) -> String {
+        let (scene, title) = (&loaded.scene, &loaded.project.title);
+        match what {
+            Export::ThreeMf { plate: Some(id) } if scene.plates.len() > 1 => {
+                let mut plates = scene.plates.iter().enumerate();
+                let plate = plates.find(|(_, plate)| plate.id == *id);
+                let plate = plate.map(|(position, plate)| plate_name(plate, position));
+                format!("{title} - {}", plate.unwrap_or_default())
+            }
+            Export::Stl { objects } | Export::Step { objects } | Export::Glb { objects } => {
+                let one = scene
+                    .objects
+                    .iter()
+                    .find(|object| [object.id] == objects[..]);
+                one.map_or(title, |object| &object.name).clone()
+            }
+            Export::ThreeMf { .. } => title.clone(),
+        }
     }
 
     fn show_problem(&mut self, ui: &mut Ui) {

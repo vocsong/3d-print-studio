@@ -109,9 +109,7 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
         worker.run(IMPORT, &request, &[(INPUT, &input)], job.folder, || {
             job.check()
         })?;
-    scene
-        .check()
-        .map_err(|error| Error::Job(error.to_string()))?;
+    studio_edit::check_limits(&scene).map_err(|error| Error::Job(error.to_string()))?;
 
     // Only the library knows which file this was.
     for import in &mut scene.imports {

@@ -66,7 +66,7 @@ impl Transform {
     }
 
     /// Whether it turns things into their mirror image.
-    pub(crate) fn mirrors(&self) -> bool {
+    pub fn mirrors(&self) -> bool {
         self.determinant() < 0.0
     }
 

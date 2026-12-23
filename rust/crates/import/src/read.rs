@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     path::Path,
     sync::Arc,
@@ -13,7 +13,9 @@ use studio_mesh::{
     Bounds, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS, Mesh, Model, Role, Source, Status, Transform,
     Unit, clean_name,
 };
-use studio_scene::{FORMAT, Filament, Finding, Import, LostPaint, Object, Plate, Scene, Texture};
+use studio_scene::{
+    FORMAT, Filament, FileNotes, Finding, Import, LostPaint, Object, Plate, Scene, Texture,
+};
 use studio_worker::{Failure, Output};
 
 /// The largest model file. STEP files have a lower limit of their own.
@@ -74,7 +76,7 @@ fn read(bytes: &[u8], request: &Request, output: &mut Output) -> Result<Scene<St
     let mut scene = match request.format {
         Format::Stl => stl(bytes, request.unit, output)?,
         Format::Step => step(bytes, output)?,
-        Format::ThreeMf => several(Model::from_3mf(bytes).map_err(Failure::refused)?, output)?,
+        Format::ThreeMf => three_mf(Model::from_3mf(bytes).map_err(Failure::refused)?, output)?,
         Format::Glb => several(Model::from_glb(bytes).map_err(Failure::refused)?, output)?,
         Format::Gltf => several(Model::from_gltf(bytes).map_err(Failure::refused)?, output)?,
     };
@@ -258,6 +260,63 @@ fn step(bytes: &[u8], output: &mut Output) -> Result<Scene<String>, Failure> {
         ),
     ];
     Ok(on_one_plate(objects, "embedded", findings))
+}
+
+/// A 3MF file. If Studio wrote it, the project comes back as it was.
+fn three_mf(model: Model, output: &mut Output) -> Result<Scene<String>, Failure> {
+    let ours = model.notes.is_some();
+    let noted = noted(&model);
+    let mut scene = several(model, output)?;
+    let findings = &mut scene.imports[0].findings;
+    let Some(noted) = noted else {
+        if ours {
+            findings.push(finding(
+                "studioNotes",
+                Status::Unsupported,
+                "Another program changed this file, so what only Studio knew about it is left out.",
+            ));
+        }
+        return Ok(scene);
+    };
+    *findings = vec![finding(
+        "studioNotes",
+        Status::Retained,
+        "Studio wrote this file, so its plates, filaments and paint are back as they were.",
+    )];
+    let positions: Vec<_> = noted.objects.iter().map(|object| object.mesh).collect();
+    let files = noted.map_files(|_, position| {
+        let object = scene.objects.get(position);
+        object
+            .map(|object| object.mesh.clone())
+            .ok_or_else(|| Failure::refused("A shape is missing."))
+    });
+    let mut noted = files?;
+    for (object, position) in noted.objects.iter_mut().zip(positions) {
+        object.import = Some(0);
+        object.source = scene.objects[position].source.take();
+    }
+    noted.imports = scene.imports;
+    Ok(noted)
+}
+
+/// What Studio wrote about the project in this file, if it's still true.
+fn noted(model: &Model) -> Option<Scene<usize>> {
+    let notes = model.notes.as_ref()?;
+    let written: FileNotes = serde_json::from_slice(&notes.json).ok()?;
+    let scene = written.scene;
+    let mut left: BTreeSet<_> = (0..model.objects.len()).collect();
+    let fits = written.model == notes.model
+        && scene.imports.is_empty()
+        && scene.objects.iter().all(|object| {
+            // Each shape in the file belongs to one object.
+            left.remove(&object.mesh)
+                && object.solid.is_none()
+                && object.texture.is_none()
+                && object.describes(&model.objects[object.mesh].mesh)
+        })
+        && left.is_empty()
+        && scene.check().is_ok();
+    fits.then_some(scene)
 }
 
 /// Converts a file that can hold several objects.

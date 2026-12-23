@@ -4,9 +4,11 @@
 //! `F` is that name: a database number once the scene is saved, or a file name before that.
 
 mod filament;
+mod notes;
 mod recipe;
 
 pub use filament::{Filament, Force, LostPaint};
+pub use notes::FileNotes;
 pub use recipe::{Base, DIMENSIONS, EdgeKind, Edges, Holes, Recipe};
 
 use serde::{Deserialize, Serialize};

@@ -13,10 +13,14 @@ use std::{
 pub const MAX_3MF_BYTES: usize = 64 * 1024 * 1024;
 const MAX_ENTRIES: usize = 256;
 const MAX_DIRECTORY: usize = 1024 * 1024;
-const MAX_PART: usize = 48 * 1024 * 1024;
+/// One file inside, such as the model.
+pub const MAX_PART: usize = 48 * 1024 * 1024;
 const MAX_UNPACKED: usize = 112 * 1024 * 1024;
 /// For everything except the model itself.
 pub(crate) const MAX_CONFIG: usize = 2 * 1024 * 1024;
+/// What Studio adds to the 3MF files it writes. With much paint it's larger than other parts.
+pub const STUDIO_NOTES: &str = "Metadata/studio.v1.json";
+pub const MAX_NOTES: usize = 16 * 1024 * 1024;
 
 const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 const CONTENT_TYPES: &str = "http://schemas.openxmlformats.org/package/2006/content-types";

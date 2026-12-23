@@ -19,14 +19,16 @@ mod xml;
 pub use gltf::MAX_GLTF_BYTES;
 pub use model::{
     Assembly, Colour, CornerColours, Filament, Finding, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS,
-    MAX_PAINTED, Model, Object, Plate, Role, Sampler, Source, Status, Step, Texture, clean_name,
+    MAX_PAINTED, Model, Notes, Object, Plate, Role, Sampler, Source, Status, Step, Texture,
+    clean_name,
 };
-pub use package::MAX_3MF_BYTES;
+pub use package::{MAX_3MF_BYTES, MAX_NOTES, MAX_PART, STUDIO_NOTES};
 pub use repair::{Repair, Repaired};
 pub use report::{Bounds, Report};
 pub use solid::{Combine, Keep};
 pub use studio_manifold::Solid;
 pub use surface::Surface;
+pub use threemf::fingerprint;
 pub use transform::Transform;
 
 use std::fmt;

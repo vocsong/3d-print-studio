@@ -1,0 +1,185 @@
+//! Saving files for other programs: asking where, and showing how it went.
+
+use crate::{
+    Choose, ChooseFile,
+    engine::{Engine, Working},
+    theme,
+};
+use eframe::egui::Ui;
+use std::{
+    io,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use studio_export::{Export, Exported};
+use studio_scene::Scene;
+
+/// Files that are being written, and ones that have just been.
+#[derive(Default)]
+pub struct Exports(Vec<One>);
+
+struct One {
+    path: PathBuf,
+    state: State,
+}
+
+enum State {
+    Writing(Working<Exported>),
+    Done(Exported),
+    Failed(String),
+}
+
+impl Exports {
+    /// Lets the user pick a place, and starts writing. `name` is what it's about.
+    pub fn choose(
+        &mut self,
+        engine: &Engine,
+        choose_file: &mut ChooseFile,
+        scene: &Scene<i64>,
+        what: Export,
+        name: &str,
+    ) {
+        let ending = what.ending();
+        let name = format!("{}.{ending}", file_name(name));
+        let Some(path) = choose_file(Choose::Save { name, ending }) else {
+            return;
+        };
+        // Whoever opens it goes by this.
+        let right = path
+            .extension()
+            .is_some_and(|found| found.eq_ignore_ascii_case(ending));
+        let state = if right {
+            State::Writing(engine.export(scene.clone(), what, path.clone()))
+        } else {
+            State::Failed(format!("Its name has to end with .{ending}."))
+        };
+        // The one before it is out of date. If it's still being written, that stops.
+        self.0.retain(|one| one.path != path);
+        self.0.push(One { path, state });
+    }
+
+    /// Goes in the sidebar, like imports.
+    pub fn show(&mut self, ui: &mut Ui) {
+        self.0.retain_mut(|one| {
+            if let State::Writing(work) = &one.state
+                && let Some(answer) = work.answer()
+            {
+                one.state = answer.map_or_else(State::Failed, State::Done);
+            }
+            let frame = theme::card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                one.show(ui)
+            });
+            frame.inner
+        });
+    }
+}
+
+impl One {
+    /// Returns false once the user has seen it.
+    fn show(&mut self, ui: &mut Ui) -> bool {
+        let name = self.path.file_name().unwrap_or_default();
+        let name = name.to_string_lossy();
+        match &self.state {
+            State::Writing(_) => {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spinner();
+                    ui.label(format!("Writing {name}…"));
+                });
+                !ui.button("Cancel").clicked()
+            }
+            State::Failed(reason) => {
+                let text = format!("{name} wasn't saved. {reason}");
+                ui.colored_label(theme::ERROR, text);
+                !ui.button("Dismiss").clicked()
+            }
+            State::Done(Exported { notes }) => {
+                ui.label(format!("{name} is saved."));
+                for note in notes {
+                    ui.weak(note);
+                }
+                let (mut keep, mut problem) = (true, None);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Show in folder").clicked() {
+                        problem = reveal(&self.path).err();
+                    }
+                    keep = !ui.button("Dismiss").clicked();
+                });
+                if let Some(problem) = problem {
+                    let text = format!("The folder didn't open: {problem}");
+                    self.state = State::Failed(text);
+                }
+                keep
+            }
+        }
+    }
+}
+
+/// A name that every system takes for a file.
+fn file_name(name: &str) -> String {
+    let safe = name.chars().map(|letter| match letter {
+        '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+        letter if letter.is_control() => '-',
+        letter => letter,
+    });
+    let name: String = safe.take(80).collect();
+    // Windows drops these at the end, and hides nothing worse than a file that starts with a dot.
+    let name = name.trim_matches(['.', ' ']);
+    const TAKEN: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+    let upper = name.to_uppercase();
+    let port = |kind: &str| {
+        let number = upper.strip_prefix(kind);
+        number.is_some_and(|number| number.len() == 1 && number.as_bytes()[0].is_ascii_digit())
+    };
+    if name.is_empty() {
+        "Model".to_owned()
+    } else if TAKEN.contains(&upper.as_str()) || port("COM") || port("LPT") {
+        format!("{name}-")
+    } else {
+        name.to_owned()
+    }
+}
+
+/// Opens the system's file window with this file picked.
+fn reveal(path: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    let mut command = {
+        use std::os::windows::process::CommandExt as _;
+        let mut command = Command::new("explorer.exe");
+        // It has its own way of reading quotes. A path can't have any.
+        command.raw_arg(format!("/select,\"{}\"", path.display()));
+        command
+    };
+    #[cfg(not(windows))]
+    let mut command = {
+        let mut command = Command::new("open");
+        command.arg("-R").arg(path);
+        command
+    };
+    command.spawn().map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_suggested_name_works_on_every_system() {
+        for (name, file) in [
+            ("Lamp", "Lamp"),
+            ("Lamp - Plate 1", "Lamp - Plate 1"),
+            ("a/b\\c: \"d\" <e>|f?*", "a-b-c- -d- -e--f--"),
+            (" .hidden. ", "hidden"),
+            ("line\nbreak", "line-break"),
+            ("", "Model"),
+            ("...", "Model"),
+            ("nul", "nul-"),
+            ("COM1", "COM1-"),
+            ("COMB", "COMB"),
+            ("台灯", "台灯"),
+        ] {
+            assert_eq!(file_name(name), file, "{name:?}");
+        }
+        assert_eq!(file_name(&"x".repeat(500)).len(), 80);
+    }
+}

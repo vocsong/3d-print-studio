@@ -13,7 +13,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use studio_app::{Engine, StudioApp};
+use studio_app::{Choose, Engine, StudioApp};
 use studio_core::Store;
 use studio_reference::repository;
 use studio_worker::{Limits, Worker};
@@ -42,7 +42,8 @@ impl DerefMut for Window {
     }
 }
 
-/// The file the user will pick next.
+/// The file the user will pick next. For saving it can be a folder. Then the user goes along with
+/// the suggested name.
 pub type Picked = Arc<Mutex<Option<PathBuf>>>;
 
 pub fn open(folder: &Path) -> (Window, Picked) {
@@ -61,7 +62,13 @@ pub fn open(folder: &Path) -> (Window, Picked) {
                 };
                 Engine::start(store, worker, Arc::new(move || egui.request_repaint()))
             });
-            let choose = Box::new(move |_| choice.lock().unwrap().take());
+            let choose = Box::new(move |kind| {
+                let path = choice.lock().unwrap().take()?;
+                match kind {
+                    Choose::Save { name, .. } if path.is_dir() => Some(path.join(name)),
+                    _ => Some(path),
+                }
+            });
             StudioApp::new(context, engine, choose)
         });
     let window = Window {
