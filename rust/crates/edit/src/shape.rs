@@ -1,7 +1,7 @@
 //! Edits that change an object's shape, or make a new one.
 
 use crate::{
-    EditError, Editor, How, LONGEST, Result, SHORTEST, Side,
+    EditError, Editor, How, LONGEST, LONGEST_CUT, Result, SHORTEST, Side,
     build::{block, build, join, mesh_of, overlap, removed_something, rod, subtract},
     letters::{Rows, blocks},
     need, number_within,
@@ -51,6 +51,13 @@ fn usable_length(value: f64) -> Result<()> {
     need(
         number_within(value, SHORTEST, LONGEST),
         "Sizes must be between 0.02 and 10,000 mm.",
+    )
+}
+
+fn usable_cut(value: f64) -> Result<()> {
+    need(
+        number_within(value, SHORTEST, LONGEST_CUT),
+        "Cuts must be between 0.02 and 10,000 mm.",
     )
 }
 
@@ -332,7 +339,7 @@ impl<F: Clone> Editor<'_, F> {
         chosen.sort_unstable();
         chosen.dedup();
         need(
-            (1..=MAX_OBJECTS).contains(&pieces.len())
+            !pieces.is_empty()
                 && chosen.len() == pieces.len()
                 && chosen.iter().all(|piece| (*piece as usize) < bodies.len()),
             "Pick the pieces to remove again.",
@@ -342,7 +349,7 @@ impl<F: Clone> Editor<'_, F> {
             "That would remove everything. Delete the object instead.",
         )?;
         let left = bodies.iter().enumerate();
-        let left = left.filter(|(number, _)| !chosen.contains(&(*number as u32)));
+        let left = left.filter(|(number, _)| chosen.binary_search(&(*number as u32)).is_err());
         let mut left: Vec<u32> = left.flat_map(|(_, body)| body.iter().copied()).collect();
         // Triangles keep their order.
         left.sort_unstable();
@@ -421,7 +428,7 @@ impl<F: Clone> Editor<'_, F> {
         usable_place(&start)?;
         usable_place(&direction)?;
         usable_length(diameter)?;
-        usable_length(depth)?;
+        usable_cut(depth)?;
         need(
             direction.iter().any(|part| part.abs() > 1e-8),
             "The hole needs a direction.",
@@ -483,7 +490,7 @@ impl<F: Clone> Editor<'_, F> {
 
     pub fn cut_box(&mut self, object: u32, corner: [f64; 3], size: [f64; 3]) -> Result<()> {
         usable_place(&corner)?;
-        size.into_iter().try_for_each(usable_length)?;
+        size.into_iter().try_for_each(usable_cut)?;
         let position = self.only(object)?;
         let tool = block(corner, size)?;
         self.take_away(position, tool, "The opening doesn't touch the part.")

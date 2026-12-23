@@ -192,4 +192,18 @@ impl Mesh {
         }
         Ok(bounds)
     }
+
+    /// The size of only these triangles once placed. There must be at least one.
+    pub fn placed_bounds_of(&self, triangles: &[u32], transform: &Transform) -> Bounds {
+        let corners = triangles
+            .iter()
+            .flat_map(|triangle| self.triangles()[*triangle as usize])
+            .map(|corner| transform.apply(self.at(corner)));
+        let point = |place| Bounds {
+            min: place,
+            max: place,
+        };
+        let bounds = corners.map(point).reduce(|a, b| a.with(&b));
+        bounds.expect("a piece has triangles")
+    }
 }

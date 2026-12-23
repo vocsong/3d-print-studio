@@ -34,6 +34,8 @@ pub const MAX_GAP: f64 = 100.0;
 /// Of anything that's added or cut out, in millimetres.
 pub const SHORTEST: f64 = 0.02;
 pub const LONGEST: f64 = 10_000.0;
+/// Cuts can be a little longer, so they go all the way through the longest part.
+pub const LONGEST_CUT: f64 = LONGEST + 1.0;
 /// Edits in one [`Edit::Several`].
 const MAX_STEPS: usize = 32;
 
