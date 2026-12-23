@@ -293,6 +293,55 @@ fn hostile_nesting_and_sharing_stay_within_limits() {
     assert!(refusal(copies(129)).is_some());
 }
 
+/// One table of corners, shared by as many parts as the format allows. Going through the whole
+/// table for each part would take hours.
+#[test]
+fn sharing_a_large_table_does_not_multiply_the_work() {
+    let corners = 750_000;
+    let mut data = vec![0; corners * 12];
+    for (row, axis) in [(1, 0), (2, 1)] {
+        data[row * 12 + axis * 4..][..4].copy_from_slice(&0.01_f32.to_le_bytes());
+    }
+    let indices = data.len();
+    data.extend([0, 1, 2, 0]);
+    let file = |tables: usize, meshes: usize, parts: usize| {
+        let part = |i: usize| json!({"attributes": {"POSITION": i % tables + 1}, "indices": 0});
+        let mut accessors =
+            vec![json!({"bufferView": 1, "componentType": 5121, "count": 3, "type": "SCALAR"})];
+        let table =
+            json!({"bufferView": 0, "componentType": 5126, "count": corners, "type": "VEC3"});
+        accessors.resize(tables + 1, table);
+        let doc = json!({
+            "asset": {"version": "2.0"},
+            "nodes": [{"mesh": 0}],
+            "meshes": (0..meshes).map(|_| json!({"primitives": (0..parts).map(part).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+            "accessors": accessors,
+            "bufferViews": [
+                {"buffer": 0, "byteLength": indices},
+                {"buffer": 0, "byteOffset": indices, "byteLength": 4},
+            ],
+            "buffers": [{
+                "byteLength": data.len(),
+                "uri": format!("data:application/octet-stream;base64,{}", STANDARD.encode(&data)),
+            }],
+        });
+        Model::from_gltf(doc.to_string().as_bytes())
+    };
+    let shared = file(1, 128, 128).unwrap();
+    assert_eq!(shared.objects.len(), 128);
+    assert_eq!(shared.objects[127].mesh.vertices().len(), 3);
+    // The same data described again and again, to get around checking it once.
+    assert!(file(128, 1, 128).is_err());
+}
+
+#[test]
+fn a_description_over_the_limit_is_refused_as_in_python() {
+    // Three bytes each here, but six characters in the form that's measured.
+    let text = |count: usize| "\u{4e00}".repeat(count);
+    assert_eq!(refusal(|doc| doc["extras"] = text(690_000).into()), None);
+    assert!(refusal(|doc| doc["extras"] = text(700_000).into()).is_some());
+}
+
 #[test]
 fn loops_between_parts_are_refused() {
     let looped = |doc: &mut Value| {

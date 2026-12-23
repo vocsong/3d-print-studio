@@ -4,9 +4,9 @@
 //! refused; one that merely offers it is read, and a finding says what was left out.
 
 use crate::{
-    Colour, Finding, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS, MAX_PAINTED, MAX_TRIANGLES, Mesh,
-    MeshError, Model, Object, Sampler, Status, Texture, Transform, json, model::clean_name,
-    transform::multiply,
+    Colour, Finding, Image, MAX_COORDINATE, MAX_MODEL_TRIANGLES, MAX_OBJECTS, MAX_PAINTED,
+    MAX_TRIANGLES, Mesh, MeshError, Model, Object, Sampler, Status, Texture, Transform, json,
+    model::clean_name, transform::multiply,
 };
 use base64::{
     Engine as _,
@@ -30,6 +30,9 @@ const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_IMAGE_SIDE: u32 = 2048;
 const MAX_PIXELS: u32 = 16_777_216;
 const MAX_VIEWS: usize = 4096;
+/// Rows to check in all tables together. More than a 64 MiB file can hold without describing the
+/// same data over and over, which could otherwise keep us busy for hours.
+const MAX_ROWS: usize = 25_000_000;
 
 type Json = Map<String, Value>;
 type Result<T> = std::result::Result<T, MeshError>;
@@ -241,10 +244,10 @@ fn split_gltf(bytes: &[u8]) -> Result<(Value, Vec<u8>)> {
     }
     root.insert("bufferViews".into(), views.into());
     root["buffers"][0]["byteLength"] = data.len().into();
-    need(
-        doc.to_string().len() <= MAX_JSON,
-        "its description is too large",
-    )?;
+    // Counted with other letters written as \uXXXX, like the Python version does.
+    let escaped = |c: char| if c.is_ascii() { 1 } else { 6 * c.len_utf16() };
+    let size: usize = doc.to_string().chars().map(escaped).sum();
+    need(size <= MAX_JSON, "its description is too large")?;
     Ok((doc, data))
 }
 
@@ -674,11 +677,41 @@ struct Reader<'a> {
     materials: Vec<Material<'a>>,
     images: Images<'a>,
     triangles: usize,
+    /// Tables whose every row has been checked, and how many more rows we'll check.
+    checked: HashSet<u64>,
+    rows_left: usize,
     /// Something about the look of the model was left out.
     effects: bool,
 }
 
 impl Reader<'_> {
+    /// Checks every number in a table, used or not. Files often share one table between many
+    /// parts, so each is only checked once.
+    fn check_rows(
+        &mut self,
+        index: Option<&Value>,
+        table: &Accessor,
+        usable: impl Fn(f64) -> bool,
+        reason: &'static str,
+    ) -> Result<()> {
+        if !self
+            .checked
+            .insert(index.and_then(Value::as_u64).unwrap_or(u64::MAX))
+        {
+            return Ok(());
+        }
+        self.rows_left = self
+            .rows_left
+            .checked_sub(table.count)
+            .ok_or(bad("it describes the same data too many times"))?;
+        let mut values =
+            (0..table.count).flat_map(|row| (0..table.width).map(move |column| (row, column)));
+        need(
+            values.all(|(row, column)| usable(self.buffers.value(table, row, column))),
+            reason,
+        )
+    }
+
     fn part(&mut self, item: &Value) -> Result<Part> {
         let item = object(Some(item), "it has a malformed mesh")?;
         let triangles = item
@@ -726,14 +759,33 @@ impl Reader<'_> {
             self.triangles <= MAX_MODEL_TRIANGLES,
             "it has too many triangles",
         )?;
-        // From metres with Y up to millimetres with Z up.
-        let vertices: Vec<_> = (0..points.count)
-            .map(|row| {
-                let [x, y, z] = self.buffers.row::<3>(&points, row);
+        let usable = |metres: f64| (metres * 1000.0).abs() <= MAX_COORDINATE;
+        self.check_rows(
+            attributes.get("POSITION"),
+            &points,
+            usable,
+            "it has a part too far away",
+        )?;
+        need(
+            corners
+                .iter()
+                .all(|corner| (*corner as usize) < points.count),
+            "it refers to something that isn't there",
+        )?;
+        need(faces.len() <= MAX_TRIANGLES, "it has too many triangles")?;
+        // From metres with Y up to millimetres with Z up. Only the corners in use, because other
+        // parts may share the same table.
+        let vertices: Vec<_> = corners
+            .iter()
+            .map(|corner| {
+                let [x, y, z] = self.buffers.row::<3>(&points, *corner as usize);
                 [x * 1000.0, z * -1000.0, y * 1000.0]
             })
             .collect();
-        let mesh = Arc::new(Mesh::new(&vertices, faces)?);
+        let in_order: Vec<_> = (0..faces.len() as u32)
+            .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
+            .collect();
+        let mesh = Arc::new(Mesh::new(&vertices, &in_order)?);
 
         let material = match item.get("material") {
             None => None,
@@ -776,21 +828,22 @@ impl Reader<'_> {
             self.effects = true;
             return Ok(None);
         }
-        let mut colours = Vec::with_capacity(table.count);
-        for row in 0..table.count {
+        self.check_rows(
+            Some(index),
+            &table,
+            |value| (0.0..=1.0).contains(&(value / scale)),
+            malformed,
+        )?;
+        let colour = |corner: u32| {
             let mut colour = [1.0; 4];
             for column in 0..table.width {
-                let value = self.buffers.value(&table, row, column) / scale;
-                need((0.0..=1.0).contains(&value), malformed)?;
-                colour[column] = value * base[column];
+                colour[column] =
+                    self.buffers.value(&table, corner as usize, column) / scale * base[column];
             }
-            colours.push(to_srgb(colour));
-        }
+            to_srgb(colour)
+        };
         Ok(Some(Arc::new(
-            faces
-                .iter()
-                .map(|face| face.map(|corner| colours[corner as usize]))
-                .collect(),
+            faces.iter().map(|face| face.map(colour)).collect(),
         )))
     }
 }
@@ -968,6 +1021,8 @@ fn read(doc: &Value, data: Vec<u8>) -> Result<Model> {
         materials,
         images,
         triangles: 0,
+        checked: HashSet::new(),
+        rows_left: MAX_ROWS,
         effects,
     };
     let mut meshes = Vec::new();
