@@ -587,44 +587,146 @@ fn paint_stays_on_triangles_that_are_still_there() {
     );
 }
 
-/// A cube with one triangle missing, and a picture. The new triangle carries the picture on.
+/// A cube with one or two triangles missing, and a picture. Filling the hole carries the picture
+/// on, whether it's one piece all around or each side has its own part of it.
 #[test]
 fn filling_a_hole_keeps_the_picture() {
-    let mut project = Project::from_model("cube-open.stl");
-    let mut files = project.files.clone();
-    let object = &mut project.scene.objects[0];
-    let id = object.id;
-    let mesh = files.find(&object.mesh).unwrap();
-    // The picture lies flat on the cube, seen from a corner.
-    let place = |[x, y, z]: [f32; 3]| [x + 0.25 * z, y + 0.5 * z];
-    let places = |mesh: &Mesh| -> Vec<u8> {
-        let corners = mesh.corners().flatten().flat_map(place);
-        corners.flat_map(f32::to_le_bytes).collect()
-    };
     use studio_edit::Workshop as _;
-    object.texture = Some(studio_scene::Texture {
-        image: "picture".to_owned(),
-        corners: files.add_bytes(places(&mesh)).unwrap(),
-        sampler: Default::default(),
-    });
-    project.files = files;
-    let repair = Edit::Repair {
-        object: id,
-        fix_normals: true,
-        fill_small_holes: true,
-        smallest_piece: 1,
+    // One picture that lies across the whole cube.
+    let across = |_: usize, [x, y, z]: [f32; 3]| [x + 0.25 * z, y + 0.5 * z];
+    // Six pictures next to each other. Nothing fits along the edges between them.
+    let apart = |side: usize, [x, y, z]: [f32; 3]| {
+        let flat = [[y, z], [z, x], [x, y]][side % 3];
+        [side as f32 * 0.16 + flat[0] * 0.15, 0.05 + flat[1] * 0.9]
     };
-    let (repaired, notes) = project.change(&repair).unwrap();
-    assert_eq!(
-        notes,
-        ["Triangles removed: 0. Added: 1. Turned the right way: 0."]
-    );
-    let object = &repaired.scene.objects[0];
-    assert!(object.report.watertight);
-    let mut files = repaired.files.clone();
-    let mesh = files.mesh(&object.mesh).unwrap();
-    let texture = object.texture.as_ref().unwrap();
-    assert_eq!(files.bytes(&texture.corners).unwrap(), places(&mesh));
+    let side_of = |corners: [[f32; 3]; 3]| {
+        let same = |axis: usize| {
+            corners
+                .iter()
+                .all(|corner| corner[axis] == corners[0][axis])
+        };
+        let axis = (0..3).find(|axis| same(*axis)).unwrap();
+        axis + if corners[0][axis] > 0.5 { 3 } else { 0 }
+    };
+    type Lay<'a> = &'a dyn Fn(usize, [f32; 3]) -> [f32; 2];
+    let places = |mesh: &Mesh, lay: Lay<'_>| -> Vec<f32> {
+        let triangle = |corners: [[f32; 3]; 3]| {
+            let side = side_of(corners);
+            corners.map(|corner| lay(side, corner))
+        };
+        mesh.corners().flat_map(triangle).flatten().collect()
+    };
+    let whole = Project::from_model("cube-binary.stl");
+    let cube = whole.files.find(&whole.scene.objects[0].mesh).unwrap();
+    let lays: [(&str, Lay<'_>); 2] = [("across", &across), ("apart", &apart)];
+    for (name, lay) in lays {
+        for missing in (0..12).map(|n| vec![n]).chain([vec![0, 1], vec![6, 7]]) {
+            let left: Vec<u32> = (0..12).filter(|n| !missing.contains(n)).collect();
+            let mesh = cube.only(&left).unwrap();
+            let mut project = whole.clone();
+            let mut files = project.files.clone();
+            let object = &mut project.scene.objects[0];
+            let bytes = places(&mesh, lay).into_iter().flat_map(f32::to_le_bytes);
+            object.texture = Some(studio_scene::Texture {
+                image: "picture".to_owned(),
+                corners: files.add_bytes(bytes.collect()).unwrap(),
+                sampler: Default::default(),
+            });
+            object.report = mesh.report();
+            object.mesh = files.add_mesh(mesh).unwrap();
+            project.files = files;
+            let repair = Edit::Repair {
+                object: object.id,
+                fix_normals: true,
+                fill_small_holes: true,
+                smallest_piece: 1,
+            };
+            let (repaired, notes) = project.change(&repair).unwrap();
+            let added = missing.len();
+            let note = format!("Triangles removed: 0. Added: {added}. Turned the right way: 0.");
+            assert_eq!(notes, [note]);
+            let object = &repaired.scene.objects[0];
+            assert!(object.report.watertight, "{name} {missing:?}");
+            let mut files = repaired.files.clone();
+            let mesh = files.mesh(&object.mesh).unwrap();
+            let bytes = files
+                .bytes(&object.texture.as_ref().unwrap().corners)
+                .unwrap();
+            let found = bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b));
+            // A whole side that's gone has only other sides next to it, so its picture is theirs.
+            if name == "apart" && added == 2 {
+                assert_eq!(found.count(), 12 * 6);
+                continue;
+            }
+            for (found, expected) in found.zip(places(&mesh, lay)) {
+                assert!((found - expected).abs() < 1e-5, "{name} {missing:?}");
+            }
+        }
+    }
+}
+
+/// On a ball no two triangles are quite in line, but its picture has no gaps.
+#[test]
+fn filling_a_hole_in_a_round_part_leaves_no_seam() {
+    use studio_edit::Workshop as _;
+    let ball = Edit::Create {
+        recipe: Recipe::new(Base::Sphere { diameter: 20.0 }),
+        name: None,
+        at: [0.0; 3],
+        plate: "1".to_owned(),
+    };
+    let whole = after(&Project::empty(), &[ball]);
+    let ball = whole.files.find(&whole.scene.objects[0].mesh).unwrap();
+    // Like a map with the pole in the middle.
+    let place = |[x, y, z]: [f32; 3]| {
+        let down = ((z - 10.0) / 10.0).clamp(-1.0, 1.0).acos();
+        let out = x.hypot(y).max(1e-6);
+        [0.5 + 0.15 * down * x / out, 0.5 + 0.15 * down * y / out]
+    };
+    let count = ball.triangles().len() as u32;
+    for missing in (0..count).step_by(37) {
+        // The map is torn at the other pole, so there's nothing to compare with.
+        let corners = ball.corners().nth(missing as usize).unwrap();
+        if corners.iter().any(|corner| corner[2] < 3.0) {
+            continue;
+        }
+        let left: Vec<u32> = (0..count).filter(|n| *n != missing).collect();
+        let mesh = ball.only(&left).unwrap();
+        let mut project = whole.clone();
+        let mut files = project.files.clone();
+        let bytes = mesh.corners().flatten().flat_map(place);
+        let bytes = bytes.flat_map(f32::to_le_bytes).collect();
+        let object = &mut project.scene.objects[0];
+        object.recipe = None;
+        object.texture = Some(studio_scene::Texture {
+            image: "picture".to_owned(),
+            corners: files.add_bytes(bytes).unwrap(),
+            sampler: Default::default(),
+        });
+        object.report = mesh.report();
+        object.mesh = files.add_mesh(mesh).unwrap();
+        project.files = files;
+        let repair = Edit::Repair {
+            object: object.id,
+            fix_normals: true,
+            fill_small_holes: true,
+            smallest_piece: 1,
+        };
+        let repaired = after(&project, &[repair]);
+        let object = &repaired.scene.objects[0];
+        let mut files = repaired.files.clone();
+        let mesh = files.mesh(&object.mesh).unwrap();
+        let places = &object.texture.as_ref().unwrap().corners;
+        let bytes = files.bytes(places).unwrap();
+        let new = bytes[bytes.len() - 24..].as_chunks::<4>().0.iter();
+        let new: Vec<f32> = new.map(|bytes| f32::from_le_bytes(*bytes)).collect();
+        let corners = mesh.corners().last().unwrap();
+        assert_eq!(new, corners.map(place).concat(), "{missing}");
+    }
 }
 
 #[test]

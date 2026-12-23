@@ -4,6 +4,7 @@
 
 mod build;
 mod letters;
+mod patch;
 mod picture;
 mod place;
 mod plates;

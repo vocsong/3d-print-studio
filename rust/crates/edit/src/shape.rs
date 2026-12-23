@@ -4,9 +4,11 @@ use crate::{
     EditError, Editor, How, LONGEST, Result, SHORTEST, Side,
     build::{block, build, join, mesh_of, overlap, removed_something, rod, subtract},
     letters::{Rows, blocks},
-    need, number_within, usable_place,
+    need, number_within,
+    patch::carry_on,
+    usable_place,
 };
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 use studio_manifold::Solid;
 use studio_mesh::{Combine, Keep, MAX_OBJECTS, Mesh, Repair, Role, Transform, clean_name};
 use studio_scene::{Holes, LostPaint, Object, Recipe};
@@ -191,7 +193,7 @@ impl<F: Clone> Editor<'_, F> {
     }
 
     /// Moves the paint and picture along to the triangles that are left. The ones in `mesh` after
-    /// those are new. They have no paint, and carry the picture on from the edge they start at.
+    /// those are new. They have no paint, and carry on the picture next to them.
     fn keep_paint(&mut self, position: usize, kept: &Kept, mesh: &Mesh) -> Result<()> {
         let object = &mut self.scene.objects[position];
         let new = |old: &dyn Fn(u32) -> bool| -> Vec<(u32, u32, bool)> {
@@ -231,15 +233,12 @@ impl<F: Clone> Editor<'_, F> {
                 corners.extend(places.concat());
             }
             if triangles.len() > kept.len() {
-                let mut known: HashMap<u32, Vec<u8>> = HashMap::new();
-                let places = corners.chunks(CORNER);
-                for (corner, place) in triangles.iter().flatten().zip(places) {
-                    known.entry(*corner).or_insert_with(|| place.to_owned());
-                }
-                for corner in triangles[kept.len()..].iter().flatten() {
-                    let place = known.get(corner).map_or(&[0; CORNER][..], Vec::as_slice);
-                    corners.extend(place);
-                }
+                let numbers = corners.as_chunks::<4>().0.iter();
+                let numbers: Vec<f32> = numbers.map(|bytes| f32::from_le_bytes(*bytes)).collect();
+                let mut places = numbers.as_chunks::<2>().0.to_vec();
+                carry_on(mesh, &mut places);
+                let new = places[kept.len() * 3..].as_flattened();
+                corners.extend(new.iter().flat_map(|number| number.to_le_bytes()));
             }
             let corners = self.workshop.add_bytes(corners)?;
             if let Some(texture) = &mut self.scene.objects[position].texture {
