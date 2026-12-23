@@ -220,6 +220,8 @@ fn joining_subtracting_and_cutting_give_the_right_volume() {
     for (point, direction) in [
         ([0.0, 0.0, 10.0], [0.0, 0.0, 1.0]),
         ([f64::NAN, 0.0, 5.0], [0.0, 0.0, 1.0]),
+        ([1_000_001.0, 0.0, 5.0], [0.0, 0.0, 1.0]),
+        ([0.0, 0.0, 5.0], [0.0, 0.0, 1_000_001.0]),
         ([0.0, 0.0, 5.0], [0.0, 0.0, f64::INFINITY]),
         ([0.0, 0.0, 5.0], [0.0; 3]),
     ] {
@@ -365,4 +367,52 @@ fn most_triangles_decide_which_way_an_open_or_separate_piece_faces() {
         volume(&mesh.repair(Repair::default()).unwrap().mesh),
         2000.0
     );
+}
+
+#[test]
+fn pieces_to_remove_must_be_named_once_and_repairs_have_limits() {
+    let pair = Mesh::combine(
+        Combine::Join,
+        &[block([0.0; 3], [1.0; 3]), block([5.0; 3], [2.0; 3])],
+    )
+    .unwrap();
+    assert_eq!(volume(&pair.without_pieces(&[0]).unwrap()), 8.0);
+    assert_eq!(volume(&pair.without_pieces(&[1]).unwrap()), 1.0);
+    for bad in [&[][..], &[0, 0], &[0, 1], &[2], &[0; 129]] {
+        assert!(matches!(pair.without_pieces(bad), Err(MeshError::Edit(_))));
+    }
+    let smallest = |smallest_piece| {
+        pair.repair(Repair {
+            smallest_piece,
+            ..Repair::default()
+        })
+    };
+    assert!(smallest(1).is_ok() && smallest(12).is_ok());
+    for bad in [0, 13, 1001] {
+        assert!(smallest(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn holes_are_left_open_where_too_many_meet() {
+    // Pyramids without a base, all touching at one corner of the base.
+    let pyramids = |count: usize| {
+        let (mut corners, mut triangles) = (vec![[0.0; 3]], Vec::new());
+        for turn in 0..count {
+            let angle = std::f64::consts::TAU * turn as f64 / count as f64;
+            let at = |out: f64, side: f64, up: f64| {
+                let (sin, cos) = angle.sin_cos();
+                [out * cos - side * sin, out * sin + side * cos, up]
+            };
+            let first = corners.len() as u32;
+            corners.extend([at(10.0, -1.0, 0.0), at(10.0, 1.0, 0.0), at(7.0, 0.0, 5.0)]);
+            let [a, b, top] = [first, first + 1, first + 2];
+            triangles.extend([[0, a, top], [a, b, top], [b, 0, top]]);
+        }
+        (corners, triangles)
+    };
+    for (count, filled) in [(1, 1), (4, 4), (5, 0)] {
+        let (corners, triangles) = pyramids(count);
+        assert_eq!(fill(&corners, &triangles).1, filled, "{count}");
+    }
 }

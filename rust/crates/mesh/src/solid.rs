@@ -3,7 +3,7 @@
 //! Every result is checked again after rounding to the 32-bit coordinates that get stored.
 
 use crate::{
-    MAX_TRIANGLES, Mesh, MeshError, Transform,
+    MAX_COORDINATE, MAX_TRIANGLES, Mesh, MeshError, Transform,
     report::{dot, wide},
 };
 use studio_manifold::{Operation, Solid};
@@ -79,7 +79,8 @@ impl Mesh {
         keep: Keep,
     ) -> Result<Vec<Self>, MeshError> {
         let length = dot(direction, direction).sqrt();
-        if !length.is_finite() || length < 1e-8 || !point.iter().all(|value| value.is_finite()) {
+        let usable = |value: &f64| (-MAX_COORDINATE..=MAX_COORDINATE).contains(value);
+        if length < 1e-8 || !point.iter().chain(&direction).all(usable) {
             return Err(MeshError::Edit("the cut needs a position and a direction"));
         }
         let normal = direction.map(|value| value / length);

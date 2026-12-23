@@ -6,7 +6,7 @@ This is the version the Python app uses, so the two can be compared triangle by 
 
 ## What's here
 
-- `cpp/src` and `cpp/include/manifold` are unchanged copies. The 2D part (`cross_section`) is left out because it needs another library, and Studio doesn't use it.
+- `cpp/src` and `cpp/include/manifold` are unchanged copies. The CMake files aren't copied. The 2D part (`cross_section`) is left out because it needs another library, and Studio doesn't use it.
 - `src/shim.h`, `src/shim.cpp` and `src/lib.rs` are Studio's own bridge to Rust. C++ exceptions come back as errors.
 - `build.rs` compiles it with the options Manifold's CMake file uses for a release, without threads. Nothing is downloaded.
 
@@ -17,7 +17,7 @@ Some files carry their own notices, which must stay: `disjoint_sets.h`, `svd.h`,
 ## Updating
 
 1. Download the new source package from PyPI and compare it with the SHA-256 listed there.
-2. Replace `cpp/src`, `cpp/include/manifold` and `LICENSE`. Leave out `cross_section`.
+2. Replace `cpp/src`, `cpp/include/manifold` and `LICENSE`. Leave out `cross_section` and the CMake files.
 3. Compare `build.rs` with the flags and source list in the new CMake files.
 4. Update the version in `Cargo.toml` and the details above.
 5. Run the `studio-mesh` tests on Windows and macOS. A new version may split surfaces into different triangles, so check every changed reference answer.

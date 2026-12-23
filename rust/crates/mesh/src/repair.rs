@@ -17,7 +17,7 @@ pub struct Repair {
     pub fix_normals: bool,
     /// Fill holes with three or four sides.
     pub fill_small_holes: bool,
-    /// Remove pieces with fewer triangles than this.
+    /// Remove pieces with fewer triangles than this, from 1 to 1,000. 1 removes nothing.
     pub smallest_piece: usize,
 }
 
@@ -41,6 +41,11 @@ pub struct Repaired {
 impl Mesh {
     /// Removes triangles with no area and repeated triangles, then does what `options` asks.
     pub fn repair(&self, options: Repair) -> Result<Repaired, MeshError> {
+        if !(1..=1000).contains(&options.smallest_piece) {
+            return Err(MeshError::Edit(
+                "the smallest piece to keep must have 1 to 1,000 triangles",
+            ));
+        }
         let mut seen = HashSet::new();
         let mut triangles: Vec<[u32; 3]> = Vec::new();
         for (triangle, corners) in self.triangles().iter().zip(self.corners()) {
@@ -277,10 +282,12 @@ impl OpenEdges {
 
     /// Open edges that make a loop of this many sides, starting with this one.
     fn starting_at(&self, edge: usize, size: usize) -> Option<Vec<usize>> {
-        if self.edges[edge].closed {
+        let OpenEdge { from, to, closed } = self.edges[edge];
+        // Following the loop checks every corner except the one it starts from.
+        if closed || !self.at_corner.contains_key(&from) {
             return None;
         }
-        let mut corners = vec![self.edges[edge].from, self.edges[edge].to];
+        let mut corners = vec![from, to];
         let mut path = vec![edge];
         self.follow(&mut corners, &mut path, size).then_some(path)
     }

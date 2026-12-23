@@ -4,6 +4,7 @@ use crate::{
     MAX_OBJECTS, Mesh, MeshError,
     edges::{Pieces, sides},
 };
+use std::collections::HashSet;
 
 impl Mesh {
     /// The triangles of each separate piece. Pieces are in the order of their first triangle,
@@ -24,6 +25,10 @@ impl Mesh {
 
     /// The mesh without the pieces at these positions in [`Mesh::pieces`].
     pub fn without_pieces(&self, removed: &[usize]) -> Result<Self, MeshError> {
+        let chosen: HashSet<_> = removed.iter().copied().collect();
+        if !(1..=MAX_OBJECTS).contains(&removed.len()) || chosen.len() < removed.len() {
+            return Err(MeshError::Edit("it needs 1 to 128 different pieces"));
+        }
         let pieces = self.pieces();
         if removed.iter().any(|&piece| piece >= pieces.len()) {
             return Err(MeshError::Edit("one of the pieces doesn't exist"));
@@ -31,7 +36,7 @@ impl Mesh {
         let mut kept: Vec<u32> = pieces
             .into_iter()
             .enumerate()
-            .filter(|(position, _)| !removed.contains(position))
+            .filter(|(position, _)| !chosen.contains(position))
             .flat_map(|(_, piece)| piece)
             .collect();
         if kept.is_empty() {
