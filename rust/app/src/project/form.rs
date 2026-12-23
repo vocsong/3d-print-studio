@@ -69,11 +69,17 @@ impl Change {
     }
 }
 
-/// Whether a number only differs because its box doesn't show every digit.
+/// What a box says for a number: up to three decimals.
+fn shown(value: f64) -> String {
+    let text = format!("{value:.3}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    // Tiny negative numbers would leave a lone minus sign.
+    (if text == "-0" { "0" } else { text }).to_owned()
+}
+
+/// Whether a number only differs because its box didn't show every digit of the old one.
 fn is_rounding(new: f64, old: f64) -> bool {
-    let shown = (old * 1000.0).round() / 1000.0;
-    // Boxes show large numbers with about six digits.
-    (new - shown).abs() < 1e-9 || (new - old).abs() <= old.abs() * 2e-6
+    new == old || shown(old).parse() == Ok(new)
 }
 
 impl Form {
@@ -316,6 +322,7 @@ fn numbers(
                 // Otherwise it would change numbers that nobody touched.
                 .clamp_existing_to_range(false)
                 .max_decimals(3)
+                .custom_formatter(|value, _| shown(value))
                 .prefix(format!("{name} "))
                 .update_while_editing(false);
             let response = ui.add_sized([82.0, 28.0], number);
@@ -349,4 +356,36 @@ fn buttons(ui: &mut Ui, title: &str, name: impl Fn(&str) -> String) -> Option<(u
         }
     });
     clicked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_a_box_cannot_show_counts_as_rounding() {
+        for (value, text) in [
+            (20.0, "20"),
+            (0.5, "0.5"),
+            (100.0, "100"),
+            (-12.3456, "-12.346"),
+            (123_456.789, "123456.789"),
+            (-0.0001, "0"),
+            (1.0 / 3.0, "0.333"),
+        ] {
+            assert_eq!(shown(value), text);
+            // Clicking into a box and out again isn't a change.
+            assert!(is_rounding(text.parse().unwrap(), value), "{value}");
+            assert!(is_rounding(value, value));
+        }
+        // Everything else is, however small.
+        for (new, old) in [
+            (500.001, 500.0),
+            (0.0014, 0.001),
+            (0.3334, 1.0 / 3.0),
+            (999_999.999, 1_000_000.0),
+        ] {
+            assert!(!is_rounding(new, old), "{old} to {new}");
+        }
+    }
 }

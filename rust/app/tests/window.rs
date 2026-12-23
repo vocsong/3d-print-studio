@@ -581,16 +581,21 @@ fn a_number_dragged_back_to_where_it_was_changes_nothing() {
         // It isn't put down on the bed either.
         assert_eq!(scene.objects[0].bounds.min[2], 5.0, "{label}");
     }
+    // The smallest step a box can show is a change, however large the number.
+    set_number(&mut window, "Position Z", "500");
+    set_number(&mut window, "Position Z", "500.001");
+    let (version, scene) = saved(folder.path());
+    assert_eq!((version, scene.objects[0].bounds.min[2]), (4, 500.001));
     // The boxes show three decimals, but take more.
     set_number(&mut window, "Size X", "0.001");
     set_number(&mut window, "Size X", "0.0014");
     let (version, scene) = saved(folder.path());
-    assert_eq!(version, 4);
+    assert_eq!(version, 6);
     assert!((scene.objects[0].bounds.size()[0] - 0.0014).abs() < 1e-9);
     set_number(&mut window, "Size X", "0.001");
     assert_eq!(
         saved(folder.path()).0,
-        4,
+        6,
         "that's what the box already said"
     );
     // So it doesn't sneak in with the next change either.
@@ -598,7 +603,7 @@ fn a_number_dragged_back_to_where_it_was_changes_nothing() {
     set_number(&mut window, "Size Y", "0.5");
     let (version, scene) = saved(folder.path());
     let [x, y, _] = scene.objects[0].bounds.size();
-    assert_eq!(version, 5);
+    assert_eq!(version, 7);
     assert!(
         (x - 0.0014).abs() < 1e-9 && (y - 0.5).abs() < 1e-9,
         "{x} {y}"
