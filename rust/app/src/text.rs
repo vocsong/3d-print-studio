@@ -63,6 +63,28 @@ pub fn count(number: usize) -> String {
     text
 }
 
+/// A length in millimetres. What's rounded to zero never gets a minus.
+pub fn length(length: f64, decimals: usize) -> String {
+    format!("{} mm", fixed(length, decimals))
+}
+
+/// A place on the plate.
+pub fn place(point: [f64; 3], decimals: usize) -> String {
+    point.map(|part| fixed(part, decimals)).join(", ")
+}
+
+fn fixed(number: f64, decimals: usize) -> String {
+    let text = format!("{number:.decimals$}");
+    let zero = text
+        .bytes()
+        .all(|letter| matches!(letter, b'-' | b'0' | b'.'));
+    if zero {
+        text.trim_start_matches('-').to_owned()
+    } else {
+        text
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +108,13 @@ mod tests {
             assert_eq!(ago_from(saved, 1_798_013_730 + later), text);
         }
         assert_eq!(ago_from("nonsense", 0), "nonsense");
+    }
+
+    #[test]
+    fn nothing_is_called_minus_zero() {
+        assert_eq!(length(-0.001, 2), "0.00 mm");
+        assert_eq!(length(-0.006, 2), "-0.01 mm");
+        assert_eq!(place([-1e-9, 20.0, -3.456], 2), "0.00, 20.00, -3.46");
     }
 
     #[test]

@@ -68,6 +68,15 @@ pub struct Check {
     pub review: Value,
 }
 
+/// Exact numbers about the solid in a STEP file.
+#[derive(Debug, Clone)]
+pub struct Measured {
+    /// The name of the [`Case`].
+    pub model: String,
+    /// For each place it was put: its size there, and each of its flat sides.
+    pub places: Vec<Value>,
+}
+
 /// The top folder of the repository.
 pub fn repository() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -155,6 +164,20 @@ pub fn checks() -> io::Result<Vec<Check>> {
         })
     };
     records("expected/checks")?.into_iter().map(read).collect()
+}
+
+/// Every measured solid, in name order.
+pub fn measures() -> io::Result<Vec<Measured>> {
+    let read = |(path, mut record): (PathBuf, Map<String, Value>)| {
+        let bad = || io::Error::other(format!("{}: isn't a measured solid", path.display()));
+        let mut take = |key: &str| record.remove(key).ok_or_else(bad);
+        Ok(Measured {
+            model: serde_json::from_value(take("model")?)?,
+            places: serde_json::from_value(take("places")?)?,
+        })
+    };
+    let records = records("expected/measures")?.into_iter();
+    records.map(read).collect()
 }
 
 /// Every recorded model, in name order.

@@ -2,7 +2,7 @@
 //! geometry worked out by hand, never from this crate.
 
 use std::{collections::HashMap, f64::consts::PI};
-use studio_cad::{CadError, FaceKind, MAX_FILE_BYTES, Solid};
+use studio_cad::{CadError, FaceKind, MAX_FILE_BYTES, SideForm, Solid};
 
 /// Radius 20 mm, height 35 mm, based at (4, -3, 8).
 const CYLINDER: &[u8] = include_bytes!("../../../../tests/fixtures/solid-bounds-cylinder.step");
@@ -350,4 +350,48 @@ fn mesh_is_closed_and_faces_outward() {
         volume < exact && volume > exact * 0.99,
         "mesh volume {volume}, exact {exact}"
     );
+}
+
+/// Two blocks side by side with half a hole each, joined without cleaning up after it, are what many
+/// CAD programs write.
+#[test]
+fn pieces_of_one_side_count_together() {
+    let hole = |solid: Solid| {
+        let drill = Solid::cylinder([20.0, 10.0, -1.0], [0.0, 0.0, 12.0], 3.0).unwrap();
+        solid.cut(&drill).unwrap()
+    };
+    let left = hole(block([0.0, 0.0, 0.0], [20.0, 20.0, 10.0]));
+    let right = hole(block([20.0, 0.0, 0.0], [20.0, 20.0, 10.0]));
+    let joined = Solid::join(&[left, right]).unwrap().remove(0);
+    let kinds = |solid: &Solid, kind| solid.faces().iter().filter(|f| f.kind == kind).count();
+    let pieces = kinds(&joined, FaceKind::Cylinder);
+
+    let whole = hole(block([0.0, 0.0, 0.0], [40.0, 20.0, 10.0]));
+    for solid in [joined, whole] {
+        let mesh = solid.mesh().unwrap();
+        let mut found = [0; 2];
+        for triangle in &mesh.triangles {
+            let corners = triangle.map(|corner| mesh.vertices[corner]);
+            let side = solid.side_of(corners).unwrap();
+            match side.form {
+                SideForm::Round { radius, hollow, .. } => {
+                    assert!(hollow);
+                    close(radius, 3.0, 1e-9);
+                    close(side.area, 2.0 * PI * 3.0 * 10.0, 1e-6);
+                    found[0] += 1;
+                }
+                SideForm::Flat { facing } if facing[2] > 0.5 => {
+                    close(side.area, 800.0 - 9.0 * PI, 1e-6);
+                    assert_eq!(side.openings, 1);
+                    for (got, want) in side.middle.into_iter().zip([20.0, 10.0, 10.0]) {
+                        close(got, want, 1e-6);
+                    }
+                    found[1] += 1;
+                }
+                _ => {}
+            }
+        }
+        assert!(found[0] > 0 && found[1] > 0);
+    }
+    println!("the joined one has {pieces} round pieces");
 }

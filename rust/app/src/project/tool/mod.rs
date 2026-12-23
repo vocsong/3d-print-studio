@@ -207,6 +207,10 @@ impl Tool {
         safe
     }
 
+    pub fn is_asking(&self) -> bool {
+        self.leaving
+    }
+
     /// Picks up what got ready in the background. Gives back what was saved, once it is.
     pub fn receive(&mut self) -> Option<Saved> {
         if let Some(answer) = self.trying.as_ref().and_then(Working::answer) {
@@ -289,7 +293,8 @@ impl Tool {
 
     /// Asks whether work may be lost, if the user wants to leave. Returns true if it may.
     fn show_question(&mut self, ui: &mut Ui) -> bool {
-        let losing = self.form.losing().filter(|_| self.leaving);
+        let asking = self.leaving && self.saving.is_none();
+        let losing = self.form.losing().filter(|_| asking);
         let Some(losing) = losing else {
             self.leaving = false;
             return false;

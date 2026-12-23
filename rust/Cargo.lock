@@ -3575,10 +3575,12 @@ name = "studio-inspect"
 version = "0.1.0"
 dependencies = [
  "clipper2-rust",
+ "glam",
  "num-bigint 0.5.1",
  "robust",
  "serde",
  "serde_json",
+ "studio-cad",
  "studio-core",
  "studio-edit",
  "studio-manifold",
@@ -3586,6 +3588,7 @@ dependencies = [
  "studio-reference",
  "studio-scene",
  "studio-worker",
+ "tempfile",
 ]
 
 [[package]]

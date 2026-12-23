@@ -11,7 +11,10 @@ mod turn;
 pub use step::check_step;
 
 use cadrum::{DMat3, DQuat, DVec3, Step, SurfaceKind, Tessellation};
-use std::fmt;
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+};
 
 pub const MAX_FILE_BYTES: usize = 24 * 1024 * 1024;
 pub const MAX_FACES: usize = 4096;
@@ -80,6 +83,36 @@ pub enum FaceKind {
 pub struct Face {
     pub kind: FaceKind,
     pub area: f64,
+}
+
+/// One side of a solid.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Side {
+    pub form: SideForm,
+    pub area: f64,
+    /// Where it would balance if it were a sheet.
+    pub middle: [f64; 3],
+    /// How many holes are in it.
+    pub openings: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SideForm {
+    Flat {
+        /// Straight out from the solid. Its length is 1.
+        facing: [f64; 3],
+    },
+    /// Part of a cylinder, or all of it.
+    Round {
+        /// Along the middle. Its length is 1.
+        axis: [f64; 3],
+        /// A point on that line.
+        on: [f64; 3],
+        radius: f64,
+        /// A hole, and not a rod.
+        hollow: bool,
+    },
+    Other,
 }
 
 #[derive(Debug, Clone)]
@@ -313,6 +346,89 @@ impl Solid {
             .collect()
     }
 
+    /// The side that a triangle of this solid's mesh is on. `None` if it isn't on any.
+    pub fn side_of(&self, triangle: [[f64; 3]; 3]) -> Option<Side> {
+        /// Meshes are stored with rounded numbers.
+        const ROOM: f64 = 2e-3;
+        let _turn = turn::take();
+        let corners = triangle.map(DVec3::from_array);
+        if !corners.into_iter().all(usable_point) {
+            return None;
+        }
+        let [a, b, c] = corners;
+        let out = (b - a).cross(c - a).try_normalize()?;
+        let middle = (a + b + c) / 3.0;
+        // All its corners can be on the rim between two sides. Then it's on the one that faces the
+        // same way.
+        let mut best: Option<(f64, &cadrum::Face, DVec3)> = None;
+        for face in self.0.iter_face() {
+            let on_it = |corner: &DVec3| face.project(*corner).0.distance(*corner) <= ROOM;
+            if !corners.iter().all(on_it) {
+                continue;
+            }
+            let facing = face.project(middle).1;
+            let same = facing.dot(out).abs();
+            if best.is_none_or(|(most, ..)| same > most) {
+                best = Some((same, face, facing));
+            }
+        }
+        let (_, face, facing) = best?;
+        let kind = face.surface();
+        let form = match kind.map(|s| (s.kind, s.origin, s.axis_z)) {
+            Some((SurfaceKind::Plane, ..)) => SideForm::Flat {
+                facing: facing.try_normalize()?.to_array(),
+            },
+            Some((SurfaceKind::Cylinder { radius }, on, axis)) => {
+                let axis = axis.try_normalize()?;
+                SideForm::Round {
+                    axis: axis.to_array(),
+                    on: on.to_array(),
+                    radius,
+                    hollow: facing.dot((on - middle).reject_from_normalized(axis)) > 0.0,
+                }
+            }
+            _ => SideForm::Other,
+        };
+        let faces = self.same_side(face);
+        let area: f64 = faces.iter().map(|face| face.area()).sum();
+        let middle = faces.iter().map(|face| face.center() * face.area());
+        Some(Side {
+            form,
+            area,
+            middle: (middle.sum::<DVec3>() / area).to_array(),
+            openings: loops(&faces).saturating_sub(1),
+        })
+    }
+
+    /// CAD programs often cut one side in pieces, such as a hole in two halves. This finds them all.
+    fn same_side<'a>(&'a self, face: &'a cadrum::Face) -> Vec<&'a cadrum::Face> {
+        let mut found = vec![face];
+        let Some(surface) = face.surface() else {
+            return found;
+        };
+        let mut edges: HashSet<u64> = face.iter_edge().map(cadrum::Edge::id).collect();
+        let mut others: Vec<_> = self
+            .0
+            .iter_face()
+            .filter(|other| other.id() != face.id())
+            .filter(|other| other.surface().is_some_and(|s| same_surface(&surface, &s)))
+            .collect();
+        loop {
+            let touches = |other: &mut &cadrum::Face| {
+                other.iter_edge().any(|edge| edges.contains(&edge.id()))
+            };
+            let more: Vec<_> = others.extract_if(.., touches).collect();
+            if more.is_empty() {
+                return found;
+            }
+            edges.extend(
+                more.iter()
+                    .flat_map(|face| face.iter_edge().map(|e| e.id())),
+            );
+            found.extend(more);
+        }
+    }
+
     /// Triangles with the detail the Python version uses: 5% of each edge's size and 0.15 rad.
     /// Neighbouring faces don't share vertices.
     pub fn mesh(&self) -> Result<Mesh, CadError> {
@@ -328,4 +444,45 @@ impl Solid {
             triangles: mesh.indices.as_chunks().0.to_vec(),
         })
     }
+}
+
+/// Whether two flat or two round surfaces are one and the same.
+fn same_surface(one: &cadrum::Surface, other: &cadrum::Surface) -> bool {
+    const SAME: f64 = 1e-6;
+    let (axis, away) = (one.axis_z, other.origin - one.origin);
+    let turned = axis.cross(other.axis_z).length() > SAME;
+    match (one.kind, other.kind) {
+        (SurfaceKind::Plane, SurfaceKind::Plane) => !turned && away.dot(axis).abs() <= SAME,
+        (SurfaceKind::Cylinder { radius }, SurfaceKind::Cylinder { radius: wide }) => {
+            !turned
+                && (radius - wide).abs() <= SAME
+                && away.reject_from_normalized(axis).length() <= SAME
+        }
+        _ => false,
+    }
+}
+
+/// How many closed lines go around these faces. One goes around the outside, the others around
+/// holes.
+fn loops(faces: &[&cadrum::Face]) -> usize {
+    /// Edges that meet agree on where, up to this.
+    const SAME: f64 = 1e-4;
+    // An edge between two of them isn't on the outside of either.
+    let mut times: HashMap<u64, usize> = HashMap::new();
+    let edges = || faces.iter().flat_map(|face| face.iter_edge());
+    for edge in edges() {
+        *times.entry(edge.id()).or_default() += 1;
+    }
+    let mut loops: Vec<Vec<DVec3>> = Vec::new();
+    for edge in edges().filter(|edge| times[&edge.id()] == 1) {
+        let mut line = vec![edge.start_point(), edge.end_point()];
+        let meets = |other: &mut Vec<DVec3>| {
+            let near = |end: &DVec3| other.iter().any(|point| point.distance(*end) <= SAME);
+            line.iter().any(near)
+        };
+        let joined: Vec<_> = loops.extract_if(.., meets).flatten().collect();
+        line.extend(joined);
+        loops.push(line);
+    }
+    loops.len()
 }

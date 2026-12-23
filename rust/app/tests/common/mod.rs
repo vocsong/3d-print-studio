@@ -241,3 +241,17 @@ pub fn hold(window: &mut Window, at: egui::Pos2, pressed: bool) {
     });
     window.run_steps(2);
 }
+
+/// The middle of the 3D view.
+pub fn middle(window: &Window) -> egui::Pos2 {
+    window.get_by_label("3D view").rect().center()
+}
+
+pub fn click_at(window: &mut Window, at: egui::Pos2) {
+    window.event(egui::Event::PointerMoved(at));
+    window.run_steps(1);
+    window.drag_at(at);
+    window.run_steps(1);
+    window.drop_at(at);
+    window.run_steps(3);
+}

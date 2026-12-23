@@ -1,6 +1,6 @@
 //! Looking a plate over for things that often go wrong when it's printed.
 
-use super::{Shapes, find_plate, plate_name, short};
+use super::{Shapes, facts::off_the_bed, find_plate, plate_name, short};
 use crate::{
     engine::{Engine, Working},
     text::count,
@@ -323,6 +323,17 @@ fn find_pair(pair: &PairReport, one: &Part<'_>, other: &Part<'_>) -> Option<Find
 
 fn find_part(part: &Part<'_>, report: &PartReport, line: f64, found: &mut Vec<Find>) {
     let (name, trouble) = (&part.name, &report.trouble);
+    for problem in off_the_bed(&part.object.bounds) {
+        // Such as "It isn't completely over the bed."
+        let text = format!("{name}: {}{}", problem[..1].to_lowercase(), &problem[1..]);
+        let mut find = part.find(
+            text,
+            "Move it. Arrange puts everything on the bed.",
+            Vec::new(),
+        );
+        find.marks = Mark::block(&part.object.bounds);
+        found.push(find);
+    }
     let faces = |pairs: &[[u32; 2]]| part.mark(pairs.iter().flatten().copied());
     if !trouble.crossing.is_empty() {
         let places = places(trouble.crossing.len(), trouble);

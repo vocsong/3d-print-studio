@@ -100,6 +100,11 @@ impl Camera {
         self.target = target.clamp(DVec3::splat(-FURTHEST), DVec3::splat(FURTHEST));
     }
 
+    /// How wide a pixel is at this distance, in a view this many pixels high.
+    pub fn pixel(&self, distance: f64, height: f64) -> f64 {
+        2.0 * distance * (FIELD_OF_VIEW / 2.0).tan() / height
+    }
+
     /// Above 1 comes closer.
     pub fn zoom(&mut self, factor: f64) {
         self.distance = (self.distance / factor).clamp(NEAREST, FURTHEST);

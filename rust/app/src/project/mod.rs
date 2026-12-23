@@ -5,6 +5,7 @@ mod checks;
 mod facts;
 mod filaments;
 mod form;
+mod measure;
 mod tool;
 mod versions;
 
@@ -27,7 +28,8 @@ use eframe::{
 };
 use filaments::Wish;
 use form::Form;
-use std::{collections::BTreeSet, sync::Arc};
+use measure::Measure;
+use std::{collections::BTreeSet, mem, sync::Arc};
 use studio_core::{Error, Project, ProjectId, Steps, Version};
 use studio_edit::{Edit, File, Preview, Saved};
 use studio_export::Export;
@@ -64,8 +66,12 @@ pub struct ProjectPage {
     tool: Option<Tool>,
     /// What to open next.
     start: Option<Start>,
+    /// The user just closed a tool although that lost work.
+    gave_up: bool,
     /// What the checks found, while that's open.
     checks: Option<Checks>,
+    /// Open instead of the checks.
+    measure: Option<Measure>,
     problem: Option<String>,
     form: Form,
     dialog: Option<Dialog>,
@@ -136,7 +142,9 @@ impl ProjectPage {
             draft: None,
             tool: None,
             start: None,
+            gave_up: false,
             checks: None,
+            measure: None,
             problem: None,
             form: Form::default(),
             dialog: None,
@@ -145,7 +153,15 @@ impl ProjectPage {
 
     /// Whether this page can close without losing work. If not, it asks the user about that.
     pub fn may_leave(&mut self) -> bool {
-        self.tool.as_mut().is_none_or(Tool::may_leave)
+        // Without a project to show there's no tool on the page, so no question either.
+        let readable = matches!(self.loaded, Some(Ok(_)));
+        !readable || self.tool.as_mut().is_none_or(Tool::may_leave)
+    }
+
+    /// Whether the user just said that work may be lost. `None` while the page is asking.
+    pub fn answered(&mut self) -> Option<bool> {
+        let asking = self.tool.as_ref().is_some_and(Tool::is_asking);
+        (!asking).then(|| mem::take(&mut self.gave_up))
     }
 
     pub(crate) fn show(
@@ -562,6 +578,12 @@ impl ProjectPage {
             if !plate.objects.is_empty() && ui.button("Check").clicked() {
                 let revision = loaded.project.current_revision;
                 self.checks = Some(Checks::start(engine, scene, revision, &self.plate));
+                self.measure = None;
+            }
+            if !plate.objects.is_empty() && self.view.is_some() && ui.button("Measure").clicked() {
+                let revision = loaded.project.current_revision;
+                self.measure = Some(Measure::new(&self.plate, revision));
+                self.checks = None;
             }
         });
         if self
@@ -571,6 +593,7 @@ impl ProjectPage {
         {
             self.checks = None;
         }
+        self.measure = self.measure.take().filter(|m| m.plate == self.plate);
         if self.plate != before {
             self.selected.clear();
             self.draft = None;
@@ -597,6 +620,11 @@ impl ProjectPage {
                 }
                 // It stays in sight while the parts it's about are being changed.
                 self.show_checks(ui, engine, loaded);
+                let revision = loaded.project.current_revision;
+                let mut measure = self.measure.take();
+                if measure.as_mut().is_some_and(|open| open.show(ui, revision)) {
+                    self.measure = measure;
+                }
                 let side = ScrollArea::vertical().auto_shrink(false);
                 side.show(ui, |ui| {
                     facts::show_list(ui, scene, plate, &mut self.selected);
@@ -648,7 +676,9 @@ impl ProjectPage {
         let Some(mut tool) = self.tool.take() else {
             return false;
         };
-        if !tool.show(ui, &self.context(engine, loaded)) {
+        if tool.show(ui, &self.context(engine, loaded)) {
+            self.gave_up = tool.is_asking();
+        } else {
             self.tool = Some(tool);
         }
         true
@@ -677,8 +707,9 @@ impl ProjectPage {
         let marks = tool
             .as_ref()
             .map(|t| t.marks(&self.context(engine, loaded)));
-        let found = self.checks.as_ref().map(Checks::marks);
-        let marks = marks.or(found.map(<[_]>::to_vec)).unwrap_or_default();
+        let found = self.checks.as_ref().map(|checks| checks.marks().to_vec());
+        let measured = self.measure.as_ref().map(Measure::marks);
+        let marks = marks.or(found).or(measured).unwrap_or_default();
         let Some(view) = &mut self.view else {
             self.tool = tool;
             theme::panel().show(ui, |ui| {
@@ -707,6 +738,7 @@ impl ProjectPage {
         let size = vec2(ui.available_width(), ui.available_height() - hint);
         let drag = match &tool {
             Some(tool) if tool.paints() => Drag::Paint,
+            None if self.measure.is_some() && self.loading.is_none() => Drag::Point,
             None if self.loading.is_none() => Drag::Move,
             _ => Drag::Turn,
         };
@@ -714,10 +746,14 @@ impl ProjectPage {
         let bright = match (&tool, preview) {
             (Some(tool), _) if tool.about_colours() => &[],
             (_, Some(preview)) => preview.changed(),
+            (None, None) if self.measure.is_some() => &[],
             (_, None) => &self.selected[..],
         };
         let pointed = view.show(ui, size, bright, drag, &marks);
         let hint = match &tool {
+            None if self.measure.is_some() => {
+                "Click two places. Near a corner or an edge, it takes that. Drag to turn."
+            }
             None => "Click a part to pick it, then drag it to move it. Drag anywhere else to turn.",
             Some(tool) => tool.click_hint().unwrap_or("Drag to turn."),
         };
@@ -731,6 +767,28 @@ impl ProjectPage {
             }
             self.tool = tool;
             return None;
+        }
+
+        if let Some(mut measure) = self.measure.take() {
+            let hit = match &pointed {
+                Some(Pointed::Over(hit) | Pointed::Clicked { hit, .. }) => *hit,
+                _ => None,
+            };
+            let pixel = hit.map_or(0.0, |hit| view.pixel(hit.distance));
+            let context = self.context(engine, loaded);
+            let changed = match (pointed, hit) {
+                (Some(Pointed::Over(_)), hit) => measure.hover(hit, pixel, &context),
+                (Some(Pointed::Clicked { .. }), Some(hit)) => {
+                    measure.click(hit, pixel, &context);
+                    true
+                }
+                _ => false,
+            };
+            if changed {
+                ui.ctx().request_repaint();
+            }
+            self.measure = Some(measure);
+            return act;
         }
 
         let slide = |[x, y]: [f64; 2]| Edit::Move {
@@ -824,7 +882,11 @@ impl ProjectPage {
                 .clone_from(&find_plate(scene, &self.plate).objects);
         }
         if pressed(Modifiers::NONE, Key::Escape) {
-            self.selected.clear();
+            if self.measure.is_none() {
+                self.selected.clear();
+            } else if !self.measure.as_mut().is_some_and(Measure::clear) {
+                self.measure = None;
+            }
         }
         if self.selected.is_empty() {
             return None;
@@ -938,4 +1000,41 @@ fn short(name: &str, limit: usize) -> String {
         text.push('…');
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tool with a lot of work in it.
+    struct Work;
+
+    impl tool::Form for Work {
+        fn title(&self) -> &str {
+            "Work"
+        }
+
+        fn objects(&self) -> &[u32] {
+            &[]
+        }
+
+        fn show(&mut self, _: &mut Ui, _: &Context<'_>) {}
+
+        fn edit(&self, _: &Context<'_>) -> Result<Edit, String> {
+            Ok(Edit::AddPlate)
+        }
+
+        fn losing(&self) -> Option<String> {
+            Some("A lot.".to_owned())
+        }
+    }
+
+    /// The page only shows the problem then, so nobody could answer a question about the tool.
+    #[test]
+    fn a_project_that_cannot_be_read_can_be_left() {
+        let mut page = ProjectPage::new(ProjectId(1), None);
+        page.tool = Some(Tool::new(Box::new(Work)));
+        page.loaded = Some(Err("It's damaged.".to_owned()));
+        assert!(page.may_leave() && page.answered() == Some(false));
+    }
 }

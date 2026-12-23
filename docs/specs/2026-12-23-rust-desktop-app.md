@@ -135,6 +135,8 @@ Projects that Bambu Studio saved come in better than in the Python version. Copi
 
 Checks of a plate match the Python version's reviews of 31 recorded models. They look for the same things but don't stop early: every place is listed instead of the first one, a part can have several pieces, and there's no limit of 60,000 triangles. On 2026-12-24 a 161,604-triangle model took one second. Whether two triangles cross, lie on each other or only touch is decided exactly, so parts side by side are never mistaken for overlapping ones. Until Prepare exists, the checks assume lines of 0.42 mm and a first layer of 0.2 mm.
 
+Measuring takes one or two clicks. A click near a corner or an edge takes that. It tells what kind of side is there, with its area, and for a round one how wide and deep it is. Two clicks give the distance, also between two level sides or from the middle of one hole to the next. For CAD shapes and parts made from dimensions the numbers come from the exact shape, and match the Python version's to nine digits. Python only measures CAD shapes with straight edges or plain cylinders, and has no hole widths. It can also add up the area of triangles picked one by one, which a click on the side replaces. On 2026-12-24 a click on a side of 160,000 triangles took a quarter of a second at most.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs
@@ -142,7 +144,7 @@ Checks of a plate match the Python version's reviews of 31 recorded models. They
 - [x] S5 Mesh crate
 - [x] S6 App shell and library
 - [x] S7 3D workspace and edits
-- [ ] S8 Measurement and checks
+- [x] S8 Measurement and checks
 - [ ] S9 Slicing and Prepare
 - [ ] S10 Preview and history
 - [ ] S11 Printer

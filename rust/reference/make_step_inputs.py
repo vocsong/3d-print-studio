@@ -15,7 +15,11 @@ def main():
     # The outside of a box as a surface. It looks solid, but the file doesn't say that it is.
     surface = cq.Solid.makeBox(10, 10, 10).Shells()[0]
     mixed = cq.Compound.makeCompound([cq.Solid.makeBox(10, 10, 10), cq.Solid.makeBox(5, 5, 5, cq.Vector(30, 0, 0)).Shells()[0]])
-    for name, shape in {"refused-surface-only.step": surface, "solid-and-surface.step": mixed}.items():
+    # A frame with one slanted side, so its sides have different sizes and two have a hole.
+    outside = cq.Workplane().polyline([(0, 0), (40, 0), (40, 20), (25, 30), (0, 30)]).close().extrude(8)
+    window = outside.cut(cq.Workplane(obj=cq.Solid.makeBox(10, 8, 10, cq.Vector(8, 9, -1)))).val()
+    models = {"refused-surface-only.step": surface, "solid-and-surface.step": mixed, "window.step": window}
+    for name, shape in models.items():
         path = OUT / name
         shape.exportStep(str(path))
         text = path.read_text(encoding="ascii")
