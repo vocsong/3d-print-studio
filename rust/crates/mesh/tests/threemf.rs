@@ -398,6 +398,149 @@ fn nested_copies_stay_within_limits() {
     assert!(nested(25, 1).is_err());
 }
 
+/// A project as Bambu Studio writes it: `items` are the parts of each object, `plates` the objects
+/// on each plate, and `settings` what it knows about the printer.
+fn bambu(model: &str, layout: &str, settings: &str) -> Result<Model, MeshError> {
+    read(&[
+        part("3D/3dmodel.model", model),
+        part("Metadata/model_settings.config", layout),
+        part("Metadata/project_settings.config", settings),
+    ])
+}
+
+fn plate(number: usize, objects: &[usize]) -> String {
+    let objects: String = objects
+        .iter()
+        .map(|id| {
+            format!(r#"<model_instance><metadata key="object_id" value="{id}"/></model_instance>"#)
+        })
+        .collect();
+    format!(r#"<plate><metadata key="plater_id" value="{number}"/>{objects}</plate>"#)
+}
+
+/// Copying a part inside an object gives both the same number.
+#[test]
+fn copies_of_a_part_keep_their_own_names_filaments_and_roles() {
+    let model = MODEL
+        .replace(
+            "</resources>",
+            r#"<object id="2"><components><component objectid="1"/><component objectid="1" transform="1 0 0 0 1 0 0 0 1 30 0 0"/><component objectid="1" transform="1 0 0 0 1 0 0 0 1 60 0 0"/></components></object></resources>"#,
+        )
+        .replace(r#"<item objectid="1"/>"#, r#"<item objectid="2"/>"#);
+    let part = |name: &str, kind: &str, filament: &str| {
+        format!(
+            r#"<part id="1" subtype="{kind}"><metadata key="name" value="{name}"/><metadata key="extruder" value="{filament}"/></part>"#
+        )
+    };
+    let settings =
+        r##"{"filament_colour": ["#FF0000", "#00FF00"], "filament_type": ["PLA", "PETG"]}"##;
+    let read = |parts: &[String]| {
+        let layout = format!(
+            r#"<config><object id="2"><metadata key="name" value="Lamp"/>{}</object>{}</config>"#,
+            parts.concat(),
+            plate(1, &[2])
+        );
+        let model = bambu(&model, &layout, settings).unwrap();
+        let objects = model.objects.into_iter();
+        objects
+            .map(|object| {
+                (
+                    object.name,
+                    object.filament,
+                    object.vendor_role,
+                    object.printable,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let named = |name: &str, filament: usize| (name.to_owned(), Some(filament), None, true);
+    let hole = "negative_part".to_owned();
+    assert_eq!(
+        read(&[
+            part("Foot", "normal_part", "1"),
+            part("Foot_2", "normal_part", "2"),
+            part("Hole", "negative_part", "1"),
+        ]),
+        [
+            named("Foot", 0),
+            named("Foot_2", 1),
+            ("Hole".to_owned(), Some(0), Some(hole), false),
+        ]
+    );
+    // One entry is about all copies.
+    assert_eq!(
+        read(&[part("Foot", "normal_part", "2")]),
+        vec![named("Foot", 1); 3]
+    );
+}
+
+/// Bambu Studio shows plates next to each other, 1.2 beds apart, and saves places that way.
+#[test]
+fn parts_are_where_they_are_on_their_own_plate() {
+    // Three plates are laid out as two and one.
+    let places = [[10.0, 20.0], [240.0 + 11.0, 21.0], [12.0, -240.0 + 22.0]];
+    // The parts of each plate, in the order of the file.
+    let ordered = |places: &[[f64; 2]], plates: &[(usize, &[usize])], bed: &str| {
+        let shape = MODEL
+            .split_once("<mesh>")
+            .unwrap()
+            .1
+            .split_once("</mesh>")
+            .unwrap()
+            .0;
+        let object = |id: usize| format!(r#"<object id="{id}"><mesh>{shape}</mesh></object>"#);
+        let item = |(place, id): (&[f64; 2], usize)| {
+            let [x, y] = place;
+            format!(r#"<item objectid="{id}" transform="1 0 0 0 1 0 0 0 1 {x} {y} 0"/>"#)
+        };
+        let start = MODEL.split_once("<object").unwrap().0;
+        let model = format!(
+            "{start}{}</resources><build>{}</build></model>",
+            (1..=places.len()).map(object).collect::<String>(),
+            places.iter().zip(1..).map(item).collect::<String>()
+        );
+        let plates = plates.iter().map(|(number, parts)| plate(*number, parts));
+        let layout = format!("<config>{}</config>", plates.collect::<String>());
+        let settings = format!(r#"{{"printable_area": {bed}}}"#);
+        let model = bambu(&model, &layout, &settings).unwrap();
+        let place = |object: &studio_mesh::Object| {
+            let rows = object.transform.rows();
+            [rows[0][3], rows[1][3]]
+        };
+        model.objects.iter().map(place).collect::<Vec<_>>()
+    };
+    let read = |places: [[f64; 2]; 3], bed: &str| {
+        ordered(&places, &[(1, &[1]), (2, &[2]), (3, &[3])], bed)
+    };
+    let bed = r#"["0x0", "200x0", "200x200", "0x200"]"#;
+    assert_eq!(
+        read(places, bed),
+        [[10.0, 20.0], [11.0, 21.0], [12.0, 22.0]]
+    );
+    // Nothing to go by, or laid out by a program that does it another way.
+    for bed in [
+        "[]",
+        r#"["-100x-100", "100x100"]"#,
+        r#"["0x0", "wide"]"#,
+        "7",
+    ] {
+        assert_eq!(read(places, bed), places, "{bed}");
+    }
+    let on_top = [[10.0, 20.0], [11.0, 21.0], [12.0, 22.0]];
+    assert_eq!(read(on_top, bed), on_top);
+
+    // One part that's parked beside its plate doesn't change what the others say.
+    let parts: &[(usize, &[usize])] = &[(1, &[1]), (2, &[2, 3, 4])];
+    let parked = [[10.0, 20.0], [100.0, 50.0], [120.0, 50.0], [330.0, 100.0]];
+    assert_eq!(ordered(&parked, parts, bed), parked);
+    let beside = [[10.0, 20.0], [300.0, 50.0], [340.0, 50.0], [90.0, 100.0]];
+    let back = [[10.0, 20.0], [60.0, 50.0], [100.0, 50.0], [-150.0, 100.0]];
+    assert_eq!(ordered(&beside, parts, bed), back);
+    // Plates are laid out by their numbers, not by their order in the file.
+    let mixed: &[(usize, &[usize])] = &[(3, &[3]), (1, &[1]), (2, &[2])];
+    assert_eq!(ordered(&places, mixed, bed), read(places, bed));
+}
+
 /// The same zip with its numbers in 64-bit fields, as older slicers write it.
 fn zip64(parts: &[Part], tamper: fn(&mut Vec<u8>, usize)) -> Vec<u8> {
     let plain = zip(parts);

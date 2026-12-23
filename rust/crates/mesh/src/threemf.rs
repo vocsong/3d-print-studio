@@ -1,9 +1,9 @@
 //! Reads the shapes, parts, colours and filaments in a 3MF file.
 
 use crate::{
-    Assembly, Colour, Filament, Finding, MAX_COORDINATE, MAX_MODEL_TRIANGLES, MAX_OBJECTS,
-    MAX_PAINTED, MAX_TRIANGLES, Mesh, MeshError, Model, Notes, Object, Role, Source, Status, Step,
-    Transform,
+    Assembly, Bounds, Colour, Filament, Finding, MAX_COORDINATE, MAX_MODEL_TRIANGLES, MAX_OBJECTS,
+    MAX_PAINTED, MAX_TRIANGLES, Mesh, MeshError, Model, Notes, Object, Plate, Role, Source, Status,
+    Step, Transform,
     bambu::{self, Layout},
     model::clean_name,
     package::{MAX_NOTES, Package, STUDIO_NOTES, bad, link, need},
@@ -34,7 +34,8 @@ const PAINT: [&str; 6] = [
 pub(crate) const MAX_FILAMENTS: usize = 256;
 const MAX_RESOURCES: usize = 1024;
 const MAX_COMPONENTS: usize = 4096;
-const MAX_MODEL_FILES: usize = 32;
+/// Bambu Studio gives each different part a file of its own.
+const MAX_MODEL_FILES: usize = MAX_OBJECTS + 8;
 const MAX_NESTING: usize = 24;
 const ID_LIMIT: usize = i32::MAX as usize;
 
@@ -594,6 +595,7 @@ impl Reader {
         let (mut objects, mut triangles, mut painted) = (Vec::new(), 0, 0);
         for (number, build) in self.build.iter().enumerate() {
             let root = self.find(&build.target)?;
+            let mut copies: HashMap<usize, usize> = HashMap::new();
             let mut waiting = vec![(root, build.transform, Vec::new())];
             while let Some((resource, transform, path)) = waiting.pop() {
                 let shape = match &resource.content {
@@ -622,7 +624,9 @@ impl Reader {
                 )?;
                 shape.mesh.placed_bounds(&transform)?;
 
-                let own = layout.part(root.id, resource.id, path.is_empty());
+                let copy = copies.entry(resource.id).or_default();
+                let own = layout.part(root.id, resource.id, *copy, path.is_empty());
+                *copy += 1;
                 let assembly = Assembly {
                     build: number,
                     root_id: root.id,
@@ -697,7 +701,8 @@ impl Model {
         for (position, (build, _)) in placed.iter().enumerate() {
             plates[layout.plate_of(*build)].objects.push(position);
         }
-        let objects: Vec<_> = placed.into_iter().map(|(_, object)| object).collect();
+        let mut objects: Vec<_> = placed.into_iter().map(|(_, object)| object).collect();
+        put_on_their_plates(&mut objects, &plates, &layout)?;
         let notes = if package.contains(STUDIO_NOTES) {
             Some(Notes {
                 json: package.read(STUDIO_NOTES, MAX_NOTES)?,
@@ -719,6 +724,48 @@ impl Model {
             notes,
         })
     }
+}
+
+/// Takes off what the slicer added to show its plates next to each other, so everything is where
+/// it is on its own plate.
+fn put_on_their_plates(objects: &mut [Object], plates: &[Plate], layout: &Layout) -> Result<()> {
+    // Other programs that write such files may not lay plates out like this. A part here or there
+    // can be parked beside its plate, so all of them together decide.
+    let (mut laid_out, mut on_top) = (0, 0);
+    let mut moves = Vec::new();
+    for (number, plate) in plates.iter().enumerate() {
+        let cell = layout.cell(number);
+        let Some(cell) = cell.filter(|cell| cell.away != [0.0; 2]) else {
+            continue;
+        };
+        for position in &plate.objects {
+            let object = &objects[*position];
+            let Bounds { min, max } = object.mesh.placed_bounds(&object.transform)?;
+            let middle = [0, 1].map(|axis| f64::midpoint(min[axis], max[axis]));
+            if cell.is_nearer(middle) {
+                laid_out += 1;
+            } else {
+                on_top += 1;
+            }
+        }
+        moves.push((plate, cell.away));
+    }
+    if laid_out <= on_top {
+        return Ok(());
+    }
+    for (plate, [x, y]) in moves {
+        let back = [
+            [1.0, 0.0, 0.0, -x],
+            [0.0, 1.0, 0.0, -y],
+            [0.0, 0.0, 1.0, 0.0],
+        ];
+        let back = Transform::new(back)?;
+        for position in &plate.objects {
+            let object = &mut objects[*position];
+            object.transform = back.after(&object.transform)?;
+        }
+    }
+    Ok(())
 }
 
 /// The SHA-256 of some bytes, as text.
