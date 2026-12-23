@@ -42,6 +42,7 @@ pub struct Printers {
 
 struct Shared {
     store: Arc<Store>,
+    secrets: Arc<dyn Secrets>,
     clock: Clock,
     connect: Connect,
     news: News,
@@ -139,25 +140,28 @@ impl View {
 impl Printers {
     pub fn open(
         store: Arc<Store>,
+        secrets: Arc<dyn Secrets>,
         connect: Connect,
         clock: Clock,
         news: News,
     ) -> Result<Self, Error> {
-        Self::start(store, connect, clock, news, false)
+        Self::start(store, secrets, connect, clock, news, false)
     }
 
     /// The same, but nothing happens until somebody calls [`Printers::tick`].
     pub fn open_without_threads(
         store: Arc<Store>,
+        secrets: Arc<dyn Secrets>,
         connect: Connect,
         clock: Clock,
         news: News,
     ) -> Result<Self, Error> {
-        Self::start(store, connect, clock, news, true)
+        Self::start(store, secrets, connect, clock, news, true)
     }
 
     fn start(
         store: Arc<Store>,
+        secrets: Arc<dyn Secrets>,
         connect: Connect,
         clock: Clock,
         news: News,
@@ -176,6 +180,7 @@ impl Printers {
         let printers = Self {
             shared: Arc::new(Shared {
                 store,
+                secrets,
                 clock,
                 connect,
                 news,
@@ -201,20 +206,31 @@ impl Printers {
             return;
         }
         let shared = self.shared.clone();
+        let line = lock(&shared.lines).get(&id).cloned();
         let thread = thread::spawn(move || {
-            while !shared.closing.load(Ordering::Acquire) {
-                let Some(more) = shared.tick(id) else { break };
+            // Until there's another line, with a thread of its own.
+            while !shared.closing.load(Ordering::Acquire)
+                && let Some(line) = &line
+            {
+                let Some(more) = shared.tick(id, line) else {
+                    break;
+                };
                 if !more {
                     shared.wait();
                 }
             }
         });
-        lock(&self.threads).push(thread);
+        let mut threads = lock(&self.threads);
+        threads.retain(|thread| !thread.is_finished());
+        threads.push(thread);
     }
 
     /// Looks at a printer once, and does one thing that's waiting for it.
     pub fn tick(&self, id: RecordId) {
-        self.shared.tick(id);
+        let line = lock(&self.shared.lines).get(&id).cloned();
+        if let Some(line) = line {
+            self.shared.tick(id, &line);
+        }
     }
 
     /// Goes up whenever there's something new to show.
@@ -318,6 +334,95 @@ impl Printers {
         self.add(name, Kind::Simulator, serial)
     }
 
+    /// Adds a P2S that the user already checked: the fingerprint is the one of their own printer.
+    pub fn add_p2s(
+        &self,
+        name: &str,
+        serial: &str,
+        host: &str,
+        fingerprint: &str,
+        code: &Secret,
+    ) -> Result<RecordId, Obstacle> {
+        let serial = serial.trim().to_uppercase();
+        let plain = |b: u8| b.is_ascii_alphanumeric() || b"_-".contains(&b);
+        if !(1..=64).contains(&serial.len()) || !serial.bytes().all(plain) {
+            return Err(Obstacle::Serial);
+        }
+        let known = self.list().iter().any(|view| view.record.serial == serial);
+        if known {
+            return Err(Obstacle::KnownPrinter);
+        }
+        let name = clean_name(name)?;
+        let address = self.keep_address(host, fingerprint, code)?;
+        let secret = address.secret.clone();
+        let added = self.add(&name, Kind::P2s(address), serial);
+        if added.is_err() {
+            self.forget(&secret);
+        }
+        added
+    }
+
+    /// Reaches a P2S at another place, with another code or another certificate.
+    pub fn set_address(
+        &self,
+        id: RecordId,
+        host: &str,
+        fingerprint: &str,
+        code: &Secret,
+    ) -> Result<(), Obstacle> {
+        let address = self.keep_address(host, fingerprint, code)?;
+        let new = address.secret.clone();
+        let old = self.with(id, |device, store, _| {
+            let Kind::P2s(old) = device.record.kind.clone() else {
+                return Err(Obstacle::NotNow);
+            };
+            device.set_address(store, address)?;
+            Ok(old.secret)
+        });
+        match old {
+            Ok(old) => {
+                self.forget(&old);
+                self.listen_to(id);
+                Ok(())
+            }
+            Err(problem) => {
+                self.forget(&new);
+                Err(problem)
+            }
+        }
+    }
+
+    /// Checks an address, and puts the code into the system's password store.
+    fn keep_address(
+        &self,
+        host: &str,
+        fingerprint: &str,
+        code: &Secret,
+    ) -> Result<Address, Obstacle> {
+        let host = host.trim().to_lowercase();
+        if !p2s::is_usable(&host) {
+            return Err(Obstacle::Address);
+        }
+        let fingerprint = p2s::clean_fingerprint(fingerprint).ok_or(Obstacle::Fingerprint)?;
+        let length = code.reveal().chars().count();
+        if !(1..=128).contains(&length) || code.reveal().chars().any(char::is_control) {
+            return Err(Obstacle::Code);
+        }
+        let secret = format!("printer-{}", new_name());
+        let kept = self.shared.secrets.set(&secret, code);
+        kept.map_err(|problem| Obstacle::Store(problem.to_string()))?;
+        Ok(Address {
+            host,
+            fingerprint,
+            secret,
+        })
+    }
+
+    /// A code that nothing uses any more. If the store refuses, it's only a leftover.
+    fn forget(&self, secret: &str) {
+        let _ = self.shared.secrets.delete(secret);
+    }
+
     fn add(&self, name: &str, kind: Kind, serial: String) -> Result<RecordId, Obstacle> {
         let record = PrinterRecord {
             name: clean_name(name)?,
@@ -351,7 +456,7 @@ impl Printers {
 
     /// Takes a printer away. What it printed stays in the history.
     pub fn remove(&self, id: RecordId) -> Result<(), Obstacle> {
-        self.with(id, |device, store, _| {
+        let kind = self.with(id, |device, store, _| {
             let print = device.prints.values().any(|print| {
                 matches!(
                     print.body.stage,
@@ -363,8 +468,12 @@ impl Printers {
             }
             let mut record = device.record.clone();
             record.removed = true;
-            device.save_record(store, record)
+            device.save_record(store, record)?;
+            Ok(device.record.kind.clone())
         })?;
+        if let Kind::P2s(address) = kind {
+            self.forget(&address.secret);
+        }
         lock(&self.shared.lines).remove(&id);
         Ok(())
     }
@@ -640,11 +749,10 @@ impl Shared {
     }
 
     /// `None` once the printer is gone. Otherwise whether there may be more to do.
-    fn tick(&self, id: RecordId) -> Option<bool> {
-        let line = lock(&self.lines).get(&id).cloned()?;
+    fn tick(&self, id: RecordId, line: &Line) -> Option<bool> {
         let mut link = lock(&line.link);
         link.listen();
-        self.look(id, &line, &mut **link)?;
+        self.look(id, line, &mut **link)?;
         if self.closing.load(Ordering::Acquire) {
             return None;
         }
@@ -655,9 +763,9 @@ impl Shared {
         };
         // Stop matters more than the next print.
         if let Some(order) = order {
-            self.send_order(id, order, &line, &mut **link);
+            self.send_order(id, order, line, &mut **link);
         } else if let Some(print) = print {
-            self.send_print(id, print, &line, &mut **link);
+            self.send_print(id, print, line, &mut **link);
         }
         Some(order.is_some() || print.is_some())
     }
