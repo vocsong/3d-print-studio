@@ -12,7 +12,7 @@ use crate::{
 };
 use eframe::egui::Ui;
 use studio_edit::Edit;
-use studio_scene::{Base, EdgeKind, Edges, Holes, MAX_HOLE_PATTERNS, Object, Recipe};
+use studio_scene::{Base, EdgeKind, Edges, Holes, Object, Recipe};
 
 pub struct Part {
     /// The part to change, or `None` for a new one.
@@ -79,9 +79,7 @@ impl Form for Part {
         if let Base::Block { width, depth, .. } = base {
             show_edges(ui, &mut self.recipe.edges, width.min(depth));
         }
-        if !matches!(base, Base::FitTest { .. }) {
-            show_holes(ui, &mut self.recipe.holes, &base);
-        }
+        show_holes(ui, &mut self.recipe);
     }
 
     fn edit(&self, context: &Context<'_>) -> Result<Edit, String> {
@@ -239,9 +237,9 @@ fn show_edges(ui: &mut Ui, edges: &mut Option<Edges>, narrowest: f64) {
     }
 }
 
-fn show_holes(ui: &mut Ui, holes: &mut Vec<Holes>, base: &Base) {
+fn show_holes(ui: &mut Ui, recipe: &mut Recipe) {
     let mut removed = None;
-    for (number, holes) in holes.iter_mut().enumerate() {
+    for (number, holes) in recipe.holes.iter_mut().enumerate() {
         let name = format!("Hole {}", number + 1);
         ui.separator();
         ui.horizontal(|ui| {
@@ -253,12 +251,12 @@ fn show_holes(ui: &mut Ui, holes: &mut Vec<Holes>, base: &Base) {
         show_hole(ui, &name, holes);
     }
     if let Some(number) = removed {
-        holes.remove(number);
+        recipe.holes.remove(number);
     }
-    if holes.len() < MAX_HOLE_PATTERNS && ui.button("Add a hole").clicked() {
-        let [min, max] = base.footprint();
-        let height = base.height();
-        holes.push(Holes {
+    if recipe.takes_more_holes() && ui.button("Add a hole").clicked() {
+        let [min, max] = recipe.base.footprint();
+        let height = recipe.base.height();
+        recipe.holes.push(Holes {
             start: [
                 f64::midpoint(min[0], max[0]),
                 f64::midpoint(min[1], max[1]),
