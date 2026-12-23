@@ -6,16 +6,19 @@
 mod assets;
 mod error;
 mod jobs;
+mod library;
 mod projects;
 mod secrets;
 
 pub use assets::{Asset, MAX_ASSET_BYTES, StagedAsset};
 pub use error::Error;
 pub use jobs::{Job, JobState, MAX_ATTEMPTS, RunningJob};
+pub use library::{Details, Filter, Labels, MAX_COLLECTION, MAX_TAG, MAX_TAGS, MAX_TITLE, Shelf};
 pub use projects::{Project, Revision};
 pub use secrets::{MemorySecrets, Secret, SecretError, Secrets, SystemSecrets};
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
+use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, TryLockError},
@@ -27,7 +30,10 @@ use std::{
     thread::{self, ThreadId},
 };
 
-const MIGRATIONS: &[(&str, &str)] = &[("001_core", include_str!("../migrations/001_core.sql"))];
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("001_core", include_str!("../migrations/001_core.sql")),
+    ("002_library", include_str!("../migrations/002_library.sql")),
+];
 
 macro_rules! ids {
     ($($name:ident),*) => {$(
@@ -171,6 +177,17 @@ fn migrate(db: &mut Connection, migrations: &[(&str, &str)]) -> Result<(), Error
     Ok(())
 }
 
+/// Reads JSON from a column. `index` is only for the error.
+fn read_json<T: DeserializeOwned>(index: usize, text: &str) -> rusqlite::Result<T> {
+    serde_json::from_str(text).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(
+            index,
+            rusqlite::types::Type::Text,
+            Box::new(error),
+        )
+    })
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -225,6 +242,25 @@ mod tests {
         assert_eq!(setting("synchronous").unwrap(), 2);
         assert_eq!(setting("fullfsync").unwrap(), 1);
         assert_eq!(setting("checkpoint_fullfsync").unwrap(), 1);
+    }
+
+    #[test]
+    fn projects_from_before_the_library_are_kept() {
+        let mut db = Connection::open_in_memory().unwrap();
+        migrate(&mut db, &MIGRATIONS[..1]).unwrap();
+        db.execute_batch("INSERT INTO projects (title, current_revision) VALUES ('Old', 1)")
+            .unwrap();
+        migrate(&mut db, MIGRATIONS).unwrap();
+        let read =
+            |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?));
+        let kept: (String, Option<String>, String, i64) = db
+            .query_row(
+                "SELECT title, collection, tags, details_version FROM projects",
+                [],
+                read,
+            )
+            .unwrap();
+        assert_eq!(kept, ("Old".to_owned(), None, "[]".to_owned(), 1));
     }
 
     #[test]

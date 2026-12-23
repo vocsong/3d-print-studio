@@ -1,6 +1,6 @@
 //! Projects are a chain of revisions. Every change, including undo, adds one.
 
-use crate::{Changes, Error, ProjectId, Store};
+use crate::{Changes, Error, ProjectId, Store, library::clean_title, read_json};
 use rusqlite::{Connection, OptionalExtension as _, Row};
 use serde_json::Value;
 
@@ -9,6 +9,13 @@ pub struct Project {
     pub id: ProjectId,
     pub title: String,
     pub current_revision: i64,
+    pub collection: Option<String>,
+    /// In alphabetical order.
+    pub tags: Vec<String>,
+    /// Goes up each time the title, collection or tags change.
+    pub details_version: i64,
+    /// Such as `2026-12-23T08:15:30.123Z`.
+    pub updated_at: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -19,17 +26,24 @@ pub struct Revision {
     pub operation: Value,
 }
 
-fn read_project(row: &Row<'_>) -> rusqlite::Result<Project> {
+pub(crate) const COLUMNS: &str =
+    "id, title, current_revision, collection, tags, details_version, updated_at";
+
+pub(crate) fn read_project(row: &Row<'_>) -> rusqlite::Result<Project> {
     Ok(Project {
         id: ProjectId(row.get(0)?),
         title: row.get(1)?,
         current_revision: row.get(2)?,
+        collection: row.get(3)?,
+        tags: read_json(4, &row.get::<_, String>(4)?)?,
+        details_version: row.get(5)?,
+        updated_at: row.get(6)?,
     })
 }
 
-fn find_project(db: &Connection, id: ProjectId) -> Result<Project, Error> {
+pub(crate) fn find_project(db: &Connection, id: ProjectId) -> Result<Project, Error> {
     db.query_row(
-        "SELECT id, title, current_revision FROM projects WHERE id = ?1",
+        &format!("SELECT {COLUMNS} FROM projects WHERE id = ?1"),
         [id.0],
         read_project,
     )
@@ -68,9 +82,9 @@ impl Store {
     /// Most recently changed first.
     pub fn projects(&self) -> Result<Vec<Project>, Error> {
         let db = self.db()?;
-        let mut query = db.prepare(
-            "SELECT id, title, current_revision FROM projects ORDER BY updated_at DESC, id DESC",
-        )?;
+        let mut query = db.prepare(&format!(
+            "SELECT {COLUMNS} FROM projects ORDER BY updated_at DESC, id DESC"
+        ))?;
         let projects = query
             .query_map([], read_project)?
             .collect::<Result<_, _>>()?;
@@ -99,7 +113,7 @@ impl Changes<'_> {
     ) -> Result<ProjectId, Error> {
         self.tx.execute(
             "INSERT INTO projects (title, current_revision) VALUES (?1, 1)",
-            [title],
+            [clean_title(title)?],
         )?;
         let id = ProjectId(self.tx.last_insert_rowid());
         self.insert_revision(id, 1, None, scene, operation)?;

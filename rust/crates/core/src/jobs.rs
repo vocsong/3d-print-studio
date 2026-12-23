@@ -3,7 +3,7 @@
 //! A job works in its own folder and changes nothing else. Its results and its "completed"
 //! mark are then saved together, so stopping at any moment leaves either all of it or none.
 
-use crate::{Changes, Error, JobId, Store, create_private_dir};
+use crate::{Changes, Error, JobId, Store, create_private_dir, read_json};
 use rusqlite::{Connection, OptionalExtension as _, Row};
 use serde_json::Value;
 use std::{
@@ -70,15 +70,6 @@ impl RunningJob<'_> {
 const COLUMNS: &str = "id, kind, state, payload, result, error, cancel_requested, attempts";
 
 fn read_job(row: &Row<'_>) -> rusqlite::Result<Job> {
-    let json = |index, text: String| {
-        serde_json::from_str(&text).map_err(|error| {
-            rusqlite::Error::FromSqlConversionFailure(
-                index,
-                rusqlite::types::Type::Text,
-                Box::new(error),
-            )
-        })
-    };
     Ok(Job {
         id: JobId(row.get(0)?),
         kind: row.get(1)?,
@@ -90,10 +81,10 @@ fn read_job(row: &Row<'_>) -> rusqlite::Result<Job> {
             // The table only allows these five.
             _ => JobState::Failed,
         },
-        payload: json(3, row.get(3)?)?,
+        payload: read_json(3, &row.get::<_, String>(3)?)?,
         result: row
             .get::<_, Option<String>>(4)?
-            .map(|text| json(4, text))
+            .map(|text| read_json(4, &text))
             .transpose()?,
         error: row.get(5)?,
         cancel_requested: row.get(6)?,

@@ -15,6 +15,8 @@ pub enum Error {
     },
     EmptyFile,
     TooLarge,
+    /// Something typed in can't be used. Says why.
+    Invalid(&'static str),
     /// A stored file is missing or no longer matches its fingerprint.
     Damaged,
     DiskFull,
@@ -44,6 +46,7 @@ impl fmt::Display for Error {
             Self::Stale { .. } => write!(f, "The project changed. Preview again before applying."),
             Self::EmptyFile => write!(f, "The file is empty."),
             Self::TooLarge => write!(f, "The file is larger than 1 GiB."),
+            Self::Invalid(reason) => write!(f, "{reason}"),
             Self::Damaged => write!(f, "A stored file is missing or damaged. Restore a backup."),
             Self::DiskFull => write!(f, "The disk is full. Free some space and try again."),
             Self::Cancelled => write!(f, "The job was cancelled."),
