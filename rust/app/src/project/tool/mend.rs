@@ -160,7 +160,10 @@ impl Form for Pieces {
         });
         let mut switched = None;
         let list = ScrollArea::vertical().max_height(220.0);
-        list.show_rows(ui, 26.0, pieces.len(), |ui, rows| {
+        // There can be thousands, so only the rows in sight are drawn.
+        const ROW: f32 = 26.0;
+        ui.spacing_mut().interact_size.y = ROW;
+        list.show_rows(ui, ROW, pieces.len(), |ui, rows| {
             ui.set_width(ui.available_width());
             for row in rows {
                 let piece = &pieces[row];

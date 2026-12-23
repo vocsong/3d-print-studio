@@ -392,6 +392,32 @@ fn parts_are_combined_and_taken_apart_again() {
     near(scene.objects[0].report.volume.unwrap(), 8000.0 - 1000.0);
 }
 
+/// A row of dots, as text. The list only draws the rows in sight.
+#[test]
+fn many_pieces_can_be_looked_through() {
+    let (folder, mut window, _) = new_project("Dots");
+    pick(&mut window, "Add", "Text");
+    type_into(&mut window, "Text", &".".repeat(30));
+    ready(&mut window);
+    apply(&mut window);
+    pick(&mut window, "Change shape", "Remove pieces");
+    wait_for(&mut window, "30 separate pieces");
+    assert!(window.query_by_label_contains("30: ").is_none());
+    window.get_by_label_contains("1: 2.9 × 2.9 × 2.0 mm");
+    for _ in 0..12 {
+        let row = window.query_all_by_label_contains(" × 2.0 mm").next();
+        row.unwrap().scroll_down();
+        window.run_steps(3);
+    }
+    window.get_by_label_contains("30: ").click();
+    window.run_steps(3);
+    ready(&mut window);
+    shot(&mut window, "tool-many-pieces");
+    apply(&mut window);
+    let (_, scene) = saved(folder.path());
+    assert_eq!(scene.objects[0].report.components, 29);
+}
+
 #[test]
 fn meshes_are_repaired_and_simplified() {
     let (folder, mut window, _) = with_model("ball-damaged.stl");
