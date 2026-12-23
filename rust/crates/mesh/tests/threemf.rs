@@ -36,8 +36,11 @@ fn every_recorded_3mf_matches_python() {
 #[derive(Clone)]
 struct Part {
     name: Vec<u8>,
-    /// The name in the file's own header, when it should differ from the list of contents.
-    hidden_name: Option<Vec<u8>>,
+    /// Changes the entry's own header, so that it differs from the list of contents.
+    header: fn(&mut [u8]),
+    /// Bytes after the data.
+    after: Vec<u8>,
+    extra: Vec<u8>,
     data: Vec<u8>,
     crc: u32,
     size: u32,
@@ -51,7 +54,9 @@ fn part(name: &str, text: &str) -> Part {
     let data = text.as_bytes().to_vec();
     Part {
         name: name.into(),
-        hidden_name: None,
+        header: |_| (),
+        after: Vec::new(),
+        extra: Vec::new(),
         crc: crc32fast::hash(&data),
         size: data.len() as u32,
         data,
@@ -74,13 +79,15 @@ fn zip(parts: &[Part]) -> Vec<u8> {
                 out.extend(value.to_le_bytes());
             }
             out.extend((name.len() as u16).to_le_bytes());
-            out.extend(0_u16.to_le_bytes());
+            out.extend((part.extra.len() as u16).to_le_bytes());
         };
-        let inside = part.hidden_name.as_ref().unwrap_or(&part.name);
         out.extend(b"PK\x03\x04");
-        fields(&mut out, inside);
-        out.extend(inside);
+        fields(&mut out, &part.name);
+        out.extend(&part.name);
+        out.extend(&part.extra);
+        (part.header)(&mut out[start as usize..]);
         out.extend(&part.data);
+        out.extend(&part.after);
         list.extend(b"PK\x01\x02\x14");
         list.push(if part.unix { 3 } else { 0 });
         fields(&mut list, &part.name);
@@ -88,6 +95,7 @@ fn zip(parts: &[Part]) -> Vec<u8> {
         list.extend(part.attributes.to_le_bytes());
         list.extend(start.to_le_bytes());
         list.extend(&part.name);
+        list.extend(&part.extra);
     }
     let start = out.len() as u32;
     out.extend(&list);
@@ -130,10 +138,29 @@ fn a_zip_that_could_mean_two_things_is_refused() {
         read(&[model.clone(), note])
     };
     type Edit = fn(&mut Part);
-    let edits: [(&str, Edit); 12] = [
+    let edits: [(&str, Edit); 19] = [
         ("listed under another name", |part| {
-            part.hidden_name = Some(b"Metadata/evil.txt".to_vec())
+            part.header = |header| header[30] = b'X'
         }),
+        ("packed another way in its own header", |part| {
+            part.header = |header| header[8] = 8
+        }),
+        ("another size in its own header", |part| {
+            part.header = |header| header[22] += 1
+        }),
+        ("another checksum in its own header", |part| {
+            part.header = |header| header[14] ^= 1
+        }),
+        ("a second name", |part| {
+            part.extra = b"\x75\x70\x09\0\x01\0\0\0\0x.sh".to_vec()
+        }),
+        ("bytes hidden after it", |part| {
+            part.after = b"hidden".to_vec()
+        }),
+        ("a trailer that disagrees", |part| {
+            (part.flags, part.after) = (8, vec![0; 12])
+        }),
+        ("a patch for another file", |part| part.flags = 0x20),
         ("the same name in capitals", |part| {
             part.name = b"3d/3DMODEL.model".to_vec()
         }),
@@ -163,6 +190,20 @@ fn a_zip_that_could_mean_two_things_is_refused() {
     for (name, edit) in edits {
         assert!(changed(edit).is_err(), "{name} should be refused");
     }
+    // Sizes and checksum after the data, as Bambu Studio writes them.
+    assert!(
+        changed(|part| {
+            part.flags = 8;
+            part.header = |header| header[14..26].fill(0);
+            part.after = b"PK\x07\x08".to_vec();
+            for value in [part.crc, part.size, part.size] {
+                part.after.extend(value.to_le_bytes());
+            }
+        })
+        .is_ok()
+    );
+    let twins = ["Metadata/Stra\u{df}e.txt", "Metadata/STRASSE.txt"].map(|name| part(name, ""));
+    assert!(read(&[model.clone(), twins[0].clone(), twins[1].clone()]).is_err());
     // An old-style accented name isn't harmful.
     assert!(changed(|part| part.name = b"Metadata/caf\x82.txt".to_vec()).is_ok());
 
@@ -265,6 +306,23 @@ fn xml_that_reaches_outside_or_never_ends_is_refused() {
             "quoted nesting",
             MODEL.replace("<resources>", &format!("{quoted}<resources>")),
         ),
+        (
+            "an empty element too deep",
+            MODEL.replace(
+                "<resources>",
+                &format!("{}<b/>{}<resources>", "<a>".repeat(39), "</a>".repeat(39)),
+            ),
+        ),
+        ("a million attributes", {
+            let many: String = (0..1_000_000).map(|i| format!(" a{i}=\"\"")).collect();
+            MODEL.replace("<resources>", &format!("<resources{many}>"))
+        }),
+        ("many namespaces", {
+            let many: String = (0..100_000)
+                .map(|i| format!("<a xmlns:n{i}=\"x\"/>"))
+                .collect();
+            MODEL.replace("<resources>", &format!("{many}<resources>"))
+        }),
         ("too many attributes", {
             let many: String = (0..40).map(|i| format!(" a{i}=\"\"")).collect();
             MODEL.replace("<resources>", &format!("<resources{many}>"))

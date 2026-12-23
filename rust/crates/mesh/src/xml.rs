@@ -11,6 +11,9 @@ const MAX_ELEMENTS: usize = 1_250_000;
 /// Elements, and the text and comments between them.
 const MAX_NODES: u32 = 4_000_000;
 const MAX_DEPTH: usize = 40;
+const MAX_ATTRIBUTES: usize = 32;
+const MAX_NAMESPACES: usize = 256;
+const MAX_NAME: usize = 400;
 const DAMAGED: &str = "its description is damaged";
 const TOO_COMPLEX: &str = "its description is too complex";
 
@@ -19,7 +22,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Document<'_>, MeshError> {
     let text = str::from_utf8(bytes).map_err(|_| bad(DAMAGED))?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     check_header(text)?;
-    check_depth(text)?;
+    check_size(text)?;
     let options = ParsingOptions {
         allow_dtd: false,
         nodes_limit: MAX_NODES,
@@ -32,21 +35,21 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Document<'_>, MeshError> {
         namespaces.len() <= 32 && namespaces.clone().all(|n| n.uri().chars().count() <= 256),
         TOO_COMPLEX,
     )?;
-    let mut elements = 0;
+    // A name counts with its namespace, written as {namespace}name.
+    let short = |space: Option<&str>, name: &str| {
+        space.map_or(0, |space| space.chars().count() + 2) + name.chars().count() <= MAX_NAME
+    };
     for element in document.descendants().filter(Node::is_element) {
-        elements += 1;
         let mut attributes = element.attributes();
+        need(attributes.len() <= MAX_ATTRIBUTES, TOO_COMPLEX)?;
         need(
-            elements <= MAX_ELEMENTS && attributes.len() <= 32,
+            short(element.tag_name().namespace(), element.tag_name().name()),
             TOO_COMPLEX,
         )?;
-        need(element.tag_name().name().len() <= 400, TOO_COMPLEX)?;
         let plain = attributes.all(|attribute| {
-            let elsewhere =
-                attribute.name() == "base" && attribute.namespace() == Some(roxmltree::NS_XML_URI);
-            !elsewhere
-                && attribute.name().len() <= 400
-                && attribute.value().chars().count() <= 16_384
+            let (space, name) = (attribute.namespace(), attribute.name());
+            let elsewhere = name == "base" && space == Some(roxmltree::NS_XML_URI);
+            !elsewhere && short(space, name) && attribute.value().chars().count() <= 16_384
         });
         need(plain, TOO_COMPLEX)?;
     }
@@ -85,9 +88,11 @@ fn check_header(text: &str) -> Result<(), MeshError> {
     )
 }
 
-/// Checked before parsing, because very deep nesting can exhaust a parser.
-fn check_depth(text: &str) -> Result<(), MeshError> {
-    let mut depth = 0_usize;
+/// Checked before parsing, because the parser itself slows down or runs out of memory on very deep
+/// nesting, very many attributes, or many namespaces.
+fn check_size(text: &str) -> Result<(), MeshError> {
+    need(text.matches("xmlns").count() <= MAX_NAMESPACES, TOO_COMPLEX)?;
+    let (mut depth, mut elements) = (0_usize, 0);
     let bytes = text.as_bytes();
     let mut at = 0;
     while let Some(found) = bytes[at..].iter().position(|byte| *byte == b'<') {
@@ -106,21 +111,27 @@ fn check_depth(text: &str) -> Result<(), MeshError> {
             None => {}
             Some(_) => {
                 // Quotes may hold `>`, so skip over them to find where the tag really ends.
-                let (mut quote, mut last) = (None, 0);
+                let (mut quote, mut last, mut values) = (None, 0, 0);
                 let end = bytes[at..].iter().position(|&byte| {
                     match quote {
                         Some(open) if byte == open => quote = None,
                         Some(_) => {}
                         None if byte == b'>' => return true,
-                        None if matches!(byte, b'"' | b'\'') => quote = Some(byte),
+                        None if matches!(byte, b'"' | b'\'') => {
+                            quote = Some(byte);
+                            values += 1;
+                        }
                         None => {}
                     }
                     last = byte;
                     false
                 });
                 at += end.ok_or(bad(DAMAGED))?;
+                elements += 1;
+                let small = depth < MAX_DEPTH && elements <= MAX_ELEMENTS;
+                // Namespaces look like attributes here. The exact limit is checked later.
+                need(small && values <= MAX_ATTRIBUTES + 32, TOO_COMPLEX)?;
                 depth += usize::from(last != b'/');
-                need(depth <= MAX_DEPTH, TOO_COMPLEX)?;
             }
         }
     }

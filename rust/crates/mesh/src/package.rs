@@ -90,6 +90,8 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<usize> {
 
 struct Record<'a> {
     name: &'a [u8],
+    /// The version of the zip format needed to read it, times ten.
+    version: u8,
     made_on_unix: bool,
     flags: usize,
     method: usize,
@@ -153,15 +155,19 @@ fn directory_place(bytes: &[u8]) -> Option<(usize, usize, usize)> {
     fits.then_some((start, list_end, count))
 }
 
-/// Fills in the numbers that an entry keeps in its 64-bit field, in their fixed order.
-fn widen(extra: &[u8], numbers: [&mut usize; 3]) -> Option<()> {
+/// Reads an entry's extra fields. Fills in the numbers it keeps in its 64-bit field, in their
+/// fixed order, and refuses a second name that differs from `name`.
+fn widen<const N: usize>(extra: &[u8], name: &[u8], numbers: [&mut usize; N]) -> Option<()> {
+    const WIDE: usize = 1;
+    const OTHER_NAME: usize = 0x7075;
     let mut wide = None;
     let mut rest = extra;
-    while rest.len() >= 4 {
+    while !rest.is_empty() {
         let (kind, size) = (u16_at(rest, 0)?, u16_at(rest, 2)?);
         let data = rest.get(4..4 + size)?;
         // Twice would be ambiguous.
-        if kind == 1 && wide.replace(data).is_some() {
+        let again = kind == WIDE && wide.replace(data).is_some();
+        if again || (kind == OTHER_NAME && data.get(5..)? != name) {
             return None;
         }
         rest = &rest[4 + size..];
@@ -199,9 +205,14 @@ fn directory(bytes: &[u8]) -> Option<(Vec<Record<'_>>, usize)> {
             u32_at(bytes, at + 42)?,
         );
         let extras = bytes.get(at + 46 + name..at + 46 + name + extra)?;
-        widen(extras, [&mut size, &mut packed, &mut header])?;
+        widen(
+            extras,
+            bytes.get(at + 46..at + 46 + name)?,
+            [&mut size, &mut packed, &mut header],
+        )?;
         records.push(Record {
             name: bytes.get(at + 46..at + 46 + name)?,
+            version: bytes[at + 6],
             made_on_unix: bytes[at + 5] == 3,
             flags: u16_at(bytes, at + 8)?,
             method: u16_at(bytes, at + 10)?,
@@ -216,14 +227,64 @@ fn directory(bytes: &[u8]) -> Option<(Vec<Record<'_>>, usize)> {
     (at == end).then_some((records, start))
 }
 
-/// Where an entry's data starts, if its own header agrees with the list of contents.
-fn data_start(bytes: &[u8], record: &Record<'_>, limit: usize) -> Option<usize> {
-    let header = bytes.get(record.header..)?;
+/// The sizes and checksum follow the data instead of coming before it.
+const TRAILER: usize = 1 << 3;
+/// Encrypted, a patch for another file, strongly encrypted.
+const UNREADABLE: usize = 1 | 1 << 5 | 1 << 6;
+
+/// Where an entry's data starts. A zip describes each entry twice: in its list of contents, and
+/// just before the data. Programs differ in which they believe, so the two must agree, and
+/// nothing may be hidden between this entry and `next`.
+fn data_start(bytes: &[u8], record: &Record<'_>, next: usize) -> Option<usize> {
+    let header = bytes.get(record.header..next)?;
     let (name, extra) = (u16_at(header, 26)?, u16_at(header, 28)?);
-    let same_name = header.get(30..30 + name)? == record.name;
-    let start = record.header + 30 + name + extra;
-    let fits = start.checked_add(record.packed)? <= limit;
-    (header.starts_with(b"PK\x03\x04") && same_name && fits).then_some(start)
+    let start = 30 + name + extra;
+    let after = header.get(start.checked_add(record.packed)?..)?;
+    let same = header.starts_with(b"PK\x03\x04")
+        && header.get(30..30 + name)? == record.name
+        && u16_at(header, 6)? == record.flags
+        && u16_at(header, 8)? == record.method;
+    let (mut packed, mut size) = (u32_at(header, 18)?, u32_at(header, 22)?);
+    let trailer = record.flags & TRAILER != 0;
+    // Slicers leave the 64-bit field empty when the sizes come later.
+    widen(
+        header.get(30 + name..start)?,
+        record.name,
+        [&mut size, &mut packed],
+    )?;
+    let early = (u32_at(header, 14)?, packed, size);
+    let facts = (record.crc as usize, record.packed, record.size);
+    let agree = if trailer {
+        early == (0, 0, 0) || early == facts
+    } else {
+        early == facts
+    };
+
+    let short = |at| {
+        Some((
+            u32_at(after, at)?,
+            u32_at(after, at + 4)?,
+            u32_at(after, at + 8)?,
+        ))
+    };
+    let long = |at| {
+        Some((
+            u32_at(after, at)?,
+            u64_at(after, at + 4)?,
+            u64_at(after, at + 12)?,
+        ))
+    };
+    // With or without a mark at the start.
+    let marked = after.starts_with(b"PK\x07\x08");
+    let ends = match after.len() {
+        0 => !trailer,
+        12 => trailer && short(0) == Some(facts),
+        16 => trailer && marked && short(4) == Some(facts),
+        20 => trailer && long(0) == Some(facts),
+        24 => trailer && marked && long(4) == Some(facts),
+        _ => false,
+    };
+    (same && agree && ends).then_some(record.header + start)
 }
 
 impl<'a> Package<'a> {
@@ -236,6 +297,7 @@ impl<'a> Package<'a> {
             .chain([directory])
             .collect();
         starts.sort_unstable();
+        need(starts[0] == 0, DAMAGED)?;
 
         let (mut entries, mut names, mut total) = (BTreeMap::new(), HashSet::new(), 0);
         for record in records {
@@ -245,7 +307,8 @@ impl<'a> Package<'a> {
             let name = part_name(Some(name.strip_suffix('/').unwrap_or(&name)))?;
             // Windows and macOS treat these as the same file, so they'd be ambiguous.
             need(
-                names.insert(name.to_lowercase()),
+                // Upper case first, so that ß and ss count as the same too.
+                names.insert(name.to_uppercase().to_lowercase()),
                 "it contains the same file twice",
             )?;
             let kind = if record.made_on_unix {
@@ -253,13 +316,19 @@ impl<'a> Package<'a> {
             } else {
                 0
             };
-            let encrypted = record.flags & 1 != 0;
+            let readable = record.flags & UNREADABLE == 0 && record.version <= 63;
             let link = !matches!(kind, 0 | 4 | 8) || record.attributes & 0x400 != 0;
             need(
-                !encrypted && !link && matches!(record.method, 0 | 8),
+                readable && !link && matches!(record.method, 0 | 8),
                 "it is packed in an unsupported way",
             )?;
             need(folder == (kind == 4) || kind == 0, DAMAGED)?;
+            // An entry may not reach into the next one: that's how one small block of data can
+            // pretend to be many large files.
+            let next = starts[starts
+                .partition_point(|start| *start <= record.header)
+                .min(starts.len() - 1)];
+            let start = data_start(bytes, &record, next).ok_or(bad(DAMAGED))?;
             if folder {
                 need(record.size == 0, DAMAGED)?;
                 continue;
@@ -272,12 +341,6 @@ impl<'a> Package<'a> {
             need(record.size <= MAX_PART && plausible, TOO_LARGE)?;
             total += record.size;
             need(total <= MAX_UNPACKED, TOO_LARGE)?;
-            // An entry may not reach into the next one: that's how one small block of data can
-            // pretend to be many large files.
-            let next = starts[starts
-                .partition_point(|start| *start <= record.header)
-                .min(starts.len() - 1)];
-            let start = data_start(bytes, &record, next).ok_or(bad(DAMAGED))?;
             let compressed = record.method == 8;
             let entry = Entry {
                 compressed,
