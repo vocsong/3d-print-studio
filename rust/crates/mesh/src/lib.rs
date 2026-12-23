@@ -1,11 +1,15 @@
 //! Triangle meshes, in millimetres, and the files they come in.
 
 mod bambu;
+mod edges;
 mod gltf;
 mod json;
 mod model;
 mod package;
+mod pieces;
+mod repair;
 mod report;
+mod solid;
 mod stl;
 mod threemf;
 mod transform;
@@ -17,7 +21,9 @@ pub use model::{
     MAX_PAINTED, Model, Object, Plate, Role, Sampler, Source, Status, Step, Texture,
 };
 pub use package::MAX_3MF_BYTES;
+pub use repair::{Repair, Repaired};
 pub use report::{Bounds, Report};
+pub use solid::{Combine, Keep};
 pub use transform::Transform;
 
 use std::fmt;
@@ -43,6 +49,8 @@ pub enum MeshError {
     Gltf(&'static str),
     /// The same, for a 3MF file.
     ThreeMf(&'static str),
+    /// The change can't be made. Completes the sentence "This can't be done: …".
+    Edit(&'static str),
 }
 
 impl fmt::Display for MeshError {
@@ -50,6 +58,7 @@ impl fmt::Display for MeshError {
         f.write_str(match self {
             Self::Gltf(reason) => return write!(f, "This glTF file can't be used: {reason}."),
             Self::ThreeMf(reason) => return write!(f, "This 3MF file can't be used: {reason}."),
+            Self::Edit(reason) => return write!(f, "This can't be done: {reason}."),
             Self::NoTriangles => "The model has no triangles.",
             Self::TooManyTriangles => "The model has more than 250,000 triangles.",
             Self::BadCoordinate => "The model has a coordinate that isn't usable.",
@@ -149,6 +158,12 @@ impl Mesh {
             return Err(MeshError::Flat);
         }
         Ok(mesh)
+    }
+
+    /// The same corners with other triangles.
+    pub(crate) fn with_triangles(&self, triangles: &[[u32; 3]]) -> Result<Self, MeshError> {
+        let vertices: Vec<_> = self.vertices.iter().map(|v| v.map(f64::from)).collect();
+        Self::new(&vertices, triangles)
     }
 
     pub fn vertices(&self) -> &[[f32; 3]] {

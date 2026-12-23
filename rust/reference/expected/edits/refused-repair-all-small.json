@@ -1,0 +1,11 @@
+{
+ "model": "cube-binary.stl",
+ "objects": [
+  0
+ ],
+ "operation": "repair",
+ "parameters": {
+  "minComponentFaces": 13
+ },
+ "refused": "Cleanup would remove every component"
+}

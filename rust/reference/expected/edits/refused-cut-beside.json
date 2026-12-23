@@ -1,0 +1,20 @@
+{
+ "model": "overlapping-parts.3mf",
+ "objects": [
+  1
+ ],
+ "operation": "planeCut",
+ "parameters": {
+  "normal": [
+   1,
+   2,
+   3
+  ],
+  "point": [
+   90,
+   90,
+   90
+  ]
+ },
+ "refused": "Cut plane must intersect the interior"
+}

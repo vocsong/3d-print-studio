@@ -1,0 +1,13 @@
+[package]
+name = "studio-manifold"
+version = "3.4.1"
+edition = "2024"
+description = "Studio's bridge to its copy of the Manifold C++ library. See STUDIO.md."
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+cxx = "1"
+
+[build-dependencies]
+cxx-build = "1"

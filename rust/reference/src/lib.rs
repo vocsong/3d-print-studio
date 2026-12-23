@@ -1,6 +1,6 @@
-//! What the Python version made of each test model, and a way to compare against it.
+//! What the Python version made of each test model and edit, and a way to compare against it.
 //!
-//! `record.py` writes the answers. Tests of the Rust importers load them from here.
+//! `record.py` writes the answers. Tests of the Rust importers and edits load them from here.
 
 use serde_json::{Map, Value};
 use std::{
@@ -26,23 +26,67 @@ pub enum Answer {
     Refused(String),
 }
 
+/// A change made to one of the test models.
+#[derive(Debug, Clone)]
+pub struct Edit {
+    pub name: String,
+    /// The name of the [`Case`] it starts from.
+    pub model: String,
+    /// The objects it was given, by position.
+    pub objects: Vec<usize>,
+    pub operation: String,
+    pub parameters: Value,
+    /// Everything else that was recorded: either `refused`, or `made` with the new objects.
+    pub answer: Value,
+}
+
 /// The top folder of the repository.
 pub fn repository() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-/// Every recorded model, in name order.
-pub fn cases() -> io::Result<Vec<Case>> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("expected");
-    let mut cases = Vec::new();
-    for entry in fs::read_dir(folder)? {
+/// The recorded files in this folder.
+fn records(folder: &str) -> io::Result<Vec<(PathBuf, Map<String, Value>)>> {
+    let mut records = Vec::new();
+    for entry in fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(folder))? {
         let path = entry?.path();
         // Finder, for one, leaves its own files in folders.
-        if path.extension().is_none_or(|kind| kind != "json") {
-            continue;
+        if path.extension().is_some_and(|kind| kind == "json") {
+            let record = serde_json::from_slice(&fs::read(&path)?)?;
+            records.push((path, record));
         }
+    }
+    records.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(records)
+}
+
+/// Every recorded edit, in name order.
+pub fn edits() -> io::Result<Vec<Edit>> {
+    let read = |(path, mut record): (PathBuf, Map<String, Value>)| {
+        let bad = || io::Error::other(format!("{}: isn't a recorded edit", path.display()));
+        let mut take = |key: &str| record.remove(key).ok_or_else(bad);
+        let text = |value: Value| value.as_str().map(str::to_owned).ok_or_else(bad);
+        let edit = Edit {
+            name: path.file_stem().unwrap_or_default().display().to_string(),
+            model: text(take("model")?)?,
+            objects: serde_json::from_value(take("objects")?)?,
+            operation: text(take("operation")?)?,
+            parameters: take("parameters")?,
+            answer: record.into(),
+        };
+        if edit.answer["made"].is_array() == edit.answer["refused"].is_string() {
+            return Err(bad());
+        }
+        Ok(edit)
+    };
+    records("expected/edits")?.into_iter().map(read).collect()
+}
+
+/// Every recorded model, in name order.
+pub fn cases() -> io::Result<Vec<Case>> {
+    let mut cases = Vec::new();
+    for (path, mut record) in records("expected")? {
         let bad = |what: &str| io::Error::other(format!("{}: {what}", path.display()));
-        let mut record: Map<String, Value> = serde_json::from_slice(&fs::read(&path)?)?;
         let mut text = |key: &str| match record.remove(key) {
             Some(Value::String(text)) => Ok(text),
             _ => Err(bad(&format!("no {key}"))),

@@ -1,0 +1,12 @@
+{
+ "model": "overlapping-parts.3mf",
+ "objects": [
+  0,
+  2
+ ],
+ "operation": "boolean",
+ "parameters": {
+  "type": "intersection"
+ },
+ "refused": "Operation yielded empty or invalid geometry"
+}

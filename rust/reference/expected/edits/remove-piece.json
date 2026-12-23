@@ -1,0 +1,68 @@
+{
+ "addedFaces": 0,
+ "made": [
+  {
+   "bounds": [
+    [
+     2.0,
+     0.0,
+     0.0
+    ],
+    [
+     3.0,
+     1.0,
+     1.0
+    ]
+   ],
+   "dimensions": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "geometryReport": {
+    "boundaryEdges": 0,
+    "components": 1,
+    "degenerateFaces": 0,
+    "nonManifoldEdges": 0,
+    "selfIntersections": "notTested",
+    "supportNeeds": "notTested",
+    "thinFeatures": "notTested",
+    "triangles": 12,
+    "vertices": 8,
+    "volumeMm3": 1.0,
+    "watertight": true,
+    "windingConsistent": true
+   },
+   "matrix": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "trianglesSha256": "b4c40c5918f0640fe0aa30f65af472229d9f15650ca94945102c197a826e2a59"
+  }
+ ],
+ "model": "two-cubes.stl",
+ "objects": [
+  0
+ ],
+ "operation": "removeComponents",
+ "parameters": {
+  "componentIds": [
+   "c:0"
+  ]
+ },
+ "removedFaces": 12
+}

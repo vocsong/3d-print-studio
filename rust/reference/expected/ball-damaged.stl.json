@@ -1,0 +1,97 @@
+{
+ "input": "rust/reference/inputs/ball-damaged.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      -10.0,
+      -10.0,
+      -10.0
+     ],
+     [
+      21.0,
+      10.0,
+      10.0
+     ]
+    ],
+    "dimensions": [
+     31.0,
+     20.0,
+     20.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 11,
+     "components": 2,
+     "degenerateFaces": 1,
+     "nonManifoldEdges": 4,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 168,
+     "vertices": 89,
+     "volumeMm3": null,
+     "watertight": false,
+     "windingConsistent": false
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "ball-damaged",
+    "objectId": "obj-979c8cdc4df62b3a3d45-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "ecf8e3405b5e2227f9ec70da76d7671bd1020ec7eb5edaf1b8a3de656cc28d90"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-979c8cdc4df62b3a3d45-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    },
+    {
+     "detail": "Source defects are reported, not automatically repaired.",
+     "feature": "meshDefects",
+     "status": "retained"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "ball-damaged.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "7951fbb711e901571b77f487e28965c46cf6600df86063322f2e9b6d42547d0b",
+ "units": "mm"
+}

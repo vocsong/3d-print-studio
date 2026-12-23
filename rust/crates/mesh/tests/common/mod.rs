@@ -51,7 +51,7 @@ fn hex(colour: &[u8]) -> String {
         .fold("#".to_owned(), |text, part| format!("{text}{part:02X}"))
 }
 
-fn matrix(transform: &Transform) -> Value {
+pub fn matrix(transform: &Transform) -> Value {
     transform
         .rows()
         .iter()

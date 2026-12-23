@@ -1,0 +1,292 @@
+{
+ "input": "rust/reference/inputs/overlapping-parts.3mf",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "assembly": {
+     "buildKey": "95c5c54520086c513326-build-1",
+     "path": [],
+     "rootMatrix": [
+      0.8,
+      -0.6,
+      0.0,
+      5.0,
+      0.6,
+      0.8,
+      0.0,
+      3.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Object 1",
+     "sourceObjectId": "1"
+    },
+    "bounds": [
+     [
+      -7.0,
+      3.0,
+      0.0
+     ],
+     [
+      21.0,
+      31.0,
+      20.0
+     ]
+    ],
+    "dimensions": [
+     28.0,
+     28.0,
+     20.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 8000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     0.8,
+     -0.6,
+     0.0,
+     5.0,
+     0.6,
+     0.8,
+     0.0,
+     3.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Object 1",
+    "objectId": "obj-95c5c54520086c513326-0001",
+    "objectType": "model",
+    "partId": "part-obj-95c5c54520086c513326-0001",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "ab0562b28f27fd38fa0ab2da4f86ad3d2e9a7c60b2450adcb92cd0dce239e9e3"
+   },
+   {
+    "assembly": {
+     "buildKey": "95c5c54520086c513326-build-2",
+     "path": [],
+     "rootMatrix": [
+      -1.0,
+      0.0,
+      0.0,
+      8.5,
+      0.0,
+      1.25,
+      0.0,
+      14.25,
+      0.0,
+      0.0,
+      1.0,
+      19.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Object 2",
+     "sourceObjectId": "2"
+    },
+    "bounds": [
+     [
+      -1.5,
+      1.75,
+      9.5
+     ],
+     [
+      18.5,
+      26.75,
+      29.5
+     ]
+    ],
+    "dimensions": [
+     20.0,
+     25.0,
+     20.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 168,
+     "vertices": 86,
+     "volumeMm3": 3847.7918342284265,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     -1.0,
+     0.0,
+     0.0,
+     8.5,
+     0.0,
+     1.25,
+     0.0,
+     14.25,
+     0.0,
+     0.0,
+     1.0,
+     19.5,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Object 2",
+    "objectId": "obj-95c5c54520086c513326-0002",
+    "objectType": "model",
+    "partId": "part-obj-95c5c54520086c513326-0002",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "61780c90bd9f741c64a32954826146eda9834feccfd35436e45f70b8378b1d66"
+   },
+   {
+    "assembly": {
+     "buildKey": "95c5c54520086c513326-build-3",
+     "path": [],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      100.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Object 1",
+     "sourceObjectId": "1"
+    },
+    "bounds": [
+     [
+      100.0,
+      0.0,
+      0.0
+     ],
+     [
+      120.0,
+      20.0,
+      20.0
+     ]
+    ],
+    "dimensions": [
+     20.0,
+     20.0,
+     20.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 8000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     100.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Object 1",
+    "objectId": "obj-95c5c54520086c513326-0003",
+    "objectType": "model",
+    "partId": "part-obj-95c5c54520086c513326-0003",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "ab0562b28f27fd38fa0ab2da4f86ad3d2e9a7c60b2450adcb92cd0dce239e9e3"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-95c5c54520086c513326-0001",
+     "obj-95c5c54520086c513326-0002",
+     "obj-95c5c54520086c513326-0003"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "Core build and component instances retained as an editable hierarchy in millimetres.",
+     "feature": "geometryComponentsAndTransforms",
+     "status": "transformed"
+    }
+   ],
+   "format": "3mf",
+   "originalFilename": "overlapping-parts.3mf",
+   "schemaVersion": 1,
+   "sourceUnits": "millimeter"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "95c5c54520086c513326dd1f7fd5649766d0cb5bb34a8e35dfe8ef368a29757d",
+ "units": "mm"
+}

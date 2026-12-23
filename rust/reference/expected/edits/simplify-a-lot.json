@@ -1,0 +1,64 @@
+{
+ "made": [
+  {
+   "bounds": [
+    [
+     -1.5,
+     1.75,
+     10.26099967956543
+    ],
+    [
+     18.5,
+     26.75,
+     28.73900032043457
+    ]
+   ],
+   "dimensions": [
+    20.0,
+    25.0,
+    18.47800064086914
+   ],
+   "geometryReport": {
+    "boundaryEdges": 0,
+    "components": 1,
+    "degenerateFaces": 0,
+    "nonManifoldEdges": 0,
+    "selfIntersections": "notTested",
+    "supportNeeds": "notTested",
+    "thinFeatures": "notTested",
+    "triangles": 152,
+    "vertices": 78,
+    "volumeMm3": 3818.634403280121,
+    "watertight": true,
+    "windingConsistent": true
+   },
+   "matrix": [
+    -1.0,
+    0.0,
+    0.0,
+    8.5,
+    0.0,
+    1.25,
+    0.0,
+    14.25,
+    0.0,
+    0.0,
+    1.0,
+    19.5,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "trianglesSha256": "16cc11f389a2e5887e4c2039e0adbc24676d9543eb8fb95b54ea25f680861345"
+  }
+ ],
+ "model": "overlapping-parts.3mf",
+ "objects": [
+  1
+ ],
+ "operation": "remesh",
+ "parameters": {
+  "tolerance": 1
+ }
+}

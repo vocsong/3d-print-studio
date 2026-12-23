@@ -119,13 +119,15 @@ Each Rust area gets its own feature-map row, with formatting, `clippy` and tests
 
 Ready first: S1. Then S2, S3 and S4 in any order.
 
-S5 lands as four PRs to keep each one reviewable: STL and mesh facts, then glTF, then 3MF, then repair and booleans. The data Studio adds to its own 3MF files is read back once S7 can write them.
+S5 lands as four PRs to keep each one reviewable: STL and mesh facts, then glTF, then 3MF, then repair and booleans. The data Studio adds to its own 3MF files is read back once S7 can write them. Holes, bases, text and reliefs use the same solid operations and come with the other edits in S7.
+
+S6 runs imports in a separate helper process, so a crash inside the CAD library can't take the app down.
 
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs
 - [x] S4 Reference files
-- [ ] S5 Mesh crate
+- [x] S5 Mesh crate
 - [ ] S6 App shell and library
 - [ ] S7 3D workspace and edits
 - [ ] S8 Measurement and checks

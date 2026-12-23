@@ -29,7 +29,7 @@ fn every_recorded_3mf_matches_python() {
             (_, Err(error)) => panic!("{}: {error}", case.name),
         }
     }
-    assert_eq!((matched, refused), (5, 10));
+    assert_eq!((matched, refused), (6, 10));
 }
 
 /// One file in a zip, with every field that matters open to tampering.

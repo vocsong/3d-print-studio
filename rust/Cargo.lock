@@ -3365,6 +3365,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-manifold"
+version = "3.4.1"
+dependencies = [
+ "cxx",
+ "cxx-build",
+]
+
+[[package]]
 name = "studio-mesh"
 version = "0.1.0"
 dependencies = [
@@ -3376,6 +3384,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "studio-manifold",
  "studio-reference",
 ]
 

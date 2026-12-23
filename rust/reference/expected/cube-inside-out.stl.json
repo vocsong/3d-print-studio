@@ -1,0 +1,97 @@
+{
+ "input": "rust/reference/inputs/cube-inside-out.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      1.0,
+      1.0
+     ]
+    ],
+    "dimensions": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": null,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "cube-inside-out",
+    "objectId": "obj-5fca41316962c0818a64-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "34304ae61dad75471fde0c905eeb8ed5fca7d87a07f01e77c40cd5a7bbca6970"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-5fca41316962c0818a64-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    },
+    {
+     "detail": "Source defects are reported, not automatically repaired.",
+     "feature": "meshDefects",
+     "status": "retained"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "cube-inside-out.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "3991ec2de84ef818dc886336c23eac4d046bb87f69b123cb545c43d3c5908fb0",
+ "units": "mm"
+}

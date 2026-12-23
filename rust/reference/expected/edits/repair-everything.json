@@ -1,0 +1,67 @@
+{
+ "addedFaces": 3,
+ "made": [
+  {
+   "bounds": [
+    [
+     -10.0,
+     -10.0,
+     -10.0
+    ],
+    [
+     10.0,
+     10.0,
+     10.0
+    ]
+   ],
+   "dimensions": [
+    20.0,
+    20.0,
+    20.0
+   ],
+   "geometryReport": {
+    "boundaryEdges": 0,
+    "components": 1,
+    "degenerateFaces": 0,
+    "nonManifoldEdges": 0,
+    "selfIntersections": "notTested",
+    "supportNeeds": "notTested",
+    "thinFeatures": "notTested",
+    "triangles": 168,
+    "vertices": 86,
+    "volumeMm3": 3847.7918342284265,
+    "watertight": true,
+    "windingConsistent": true
+   },
+   "matrix": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "trianglesSha256": "d030361cef141e5059ca25799f2359fae4acf7c1704c2ae0405100edf294b24e"
+  }
+ ],
+ "model": "ball-damaged.stl",
+ "objects": [
+  0
+ ],
+ "operation": "repair",
+ "parameters": {
+  "fillSmallHoles": true,
+  "minComponentFaces": 2
+ },
+ "removedFaces": 3
+}
