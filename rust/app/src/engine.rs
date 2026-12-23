@@ -1,20 +1,20 @@
 //! Slow work, kept off the window's thread: copying files in, and running jobs.
 
 use std::{
-    collections::HashSet,
+    collections::{BTreeSet, HashMap, HashSet},
     fs::File,
     mem,
     path::PathBuf,
     sync::{
         Arc, Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering},
-        mpsc::{Sender, channel},
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::{Receiver, Sender, channel},
     },
     thread::{self, JoinHandle},
 };
-use studio_core::{Error, JobId, JobState, Store};
+use studio_core::{AssetId, Error, JobId, JobState, Store};
 use studio_import::{IMPORT, Worker, import, queue_import, save_import};
-use studio_mesh::Unit;
+use studio_mesh::{Mesh, Unit};
 
 /// Enough to notice every import that's waiting or has just ended.
 pub const RECENT_JOBS: u32 = 100;
@@ -28,7 +28,7 @@ pub struct Engine {
     /// `None` once it's closing.
     files: Option<Sender<(PathBuf, Unit)>>,
     jobs: Option<Sender<()>>,
-    threads: Vec<JoinHandle<()>>,
+    threads: Mutex<Vec<JoinHandle<()>>>,
     /// The newest job from before the window opened, and the ones that hadn't ended yet.
     last_old_job: i64,
     unfinished: HashSet<JobId>,
@@ -38,7 +38,11 @@ struct Shared {
     wake: Wake,
     changes: AtomicU64,
     problems: Mutex<Vec<String>>,
+    closing: AtomicBool,
 }
+
+/// Meshes by the number of the file that holds them.
+pub type Meshes = HashMap<i64, Arc<Mesh>>;
 
 impl Shared {
     fn changed(&self) {
@@ -69,6 +73,7 @@ impl Engine {
             wake,
             changes: AtomicU64::new(1),
             problems: Mutex::default(),
+            closing: AtomicBool::new(false),
         });
         let (files, new_files) = channel::<(PathBuf, Unit)>();
         let (jobs, new_jobs) = channel::<()>();
@@ -122,7 +127,7 @@ impl Engine {
             shared,
             files: Some(files),
             jobs: Some(jobs),
-            threads: vec![copy, run],
+            threads: Mutex::new(vec![copy, run]),
             last_old_job,
             unfinished,
         })
@@ -158,6 +163,30 @@ impl Engine {
         }
     }
 
+    /// Reads these mesh files in the background. The answer comes once, all together.
+    pub fn load_meshes(&self, files: BTreeSet<i64>) -> Receiver<Result<Meshes, String>> {
+        let (send, answer) = channel();
+        let (store, shared) = (self.store.clone(), self.shared.clone());
+        let load = thread::spawn(move || {
+            let read = |file: i64| -> Result<_, String> {
+                let bytes = store
+                    .read_asset(AssetId(file))
+                    .map_err(|error| error.to_string())?;
+                let mesh = Mesh::from_stl(&bytes, Unit::Millimetre);
+                Ok((file, Arc::new(mesh.map_err(|error| error.to_string())?)))
+            };
+            let open = |_: &i64| !shared.closing.load(Ordering::Acquire);
+            let meshes = files.into_iter().take_while(open).map(read).collect();
+            // Nobody is waiting if the user has moved on.
+            let _ = send.send(meshes);
+            (shared.wake)();
+        });
+        let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
+        threads.retain(|thread| !thread.is_finished());
+        threads.push(load);
+        answer
+    }
+
     /// Problems since the last call that aren't recorded with a job.
     pub fn take_problems(&self) -> Vec<String> {
         let problems = &self.shared.problems;
@@ -169,9 +198,11 @@ impl Drop for Engine {
     /// Stops the work, so the data folder is free as soon as the window closes.
     fn drop(&mut self) {
         self.store.close_jobs();
+        self.shared.closing.store(true, Ordering::Release);
         self.files = None;
         self.jobs = None;
-        for thread in self.threads.drain(..) {
+        let threads = self.threads.get_mut();
+        for thread in threads.unwrap_or_else(PoisonError::into_inner).drain(..) {
             let _ = thread.join();
         }
     }

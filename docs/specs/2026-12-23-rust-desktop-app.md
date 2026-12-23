@@ -123,6 +123,8 @@ S5 lands as four PRs to keep each one reviewable: STL and mesh facts, then glTF,
 
 S6 lands as two PRs: first importing and the saved form of a scene, then the library screen. Imports run in a second copy of the app that only reads the file. If a damaged file crashes the CAD library, uses more than 3 GB of memory or takes over 200 seconds, only that copy stops. The limits are the Python version's.
 
+S7 lands as several PRs: the 3D view, moving and undoing, changing shapes, filaments and painting, then exporting. On 2026-12-23 the 3D view turned a 161,604-triangle model at 1600 × 1200 in 0.6 ms per frame (95th percentile) on the owner's NVIDIA card, and in 2.7 ms on the same computer's Intel graphics. That meets A11.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs

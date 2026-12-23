@@ -6,10 +6,12 @@ mod library;
 mod project;
 mod text;
 mod theme;
+mod view;
 
 pub use engine::{Engine, Wake};
 
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
+use eframe::{CreationContext, egui_wgpu::RenderState};
 use std::path::PathBuf;
 use studio_core::{Error, ProjectId};
 
@@ -31,21 +33,24 @@ pub struct StudioApp {
     library: library::LibraryPage,
     project: Option<project::ProjectPage>,
     problems: Vec<String>,
+    /// For drawing in 3D. Some computers can't.
+    graphics: Option<RenderState>,
 }
 
 impl StudioApp {
     pub fn new(
-        context: &egui::Context,
+        context: &CreationContext<'_>,
         engine: Result<Engine, Error>,
         choose_file: ChooseFile,
     ) -> Self {
-        theme::apply(context);
+        theme::apply(&context.egui_ctx);
         Self {
             engine: engine.map_err(|error| error.to_string()),
             choose_file,
             library: library::LibraryPage::default(),
             project: None,
             problems: Vec::new(),
+            graphics: context.wgpu_render_state.clone(),
         }
     }
 }
@@ -103,17 +108,23 @@ impl eframe::App for StudioApp {
                 });
                 keep
             });
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                let next = match &mut self.project {
-                    Some(project) => project.show(ui, engine),
-                    None => self.library.show(ui, engine, &mut self.choose_file),
-                };
-                go = next.or(go.take());
-            });
+            let next = match &mut self.project {
+                // Turning the wheel over the 3D view zooms, so this page doesn't scroll.
+                Some(project) => project.show(ui, engine),
+                None => {
+                    let library = &mut self.library;
+                    let page = ScrollArea::vertical().auto_shrink(false);
+                    page.show(ui, |ui| library.show(ui, engine, &mut self.choose_file))
+                        .inner
+                }
+            };
+            go = next.or(go.take());
         });
         match go {
             Some(Go::Library) => self.project = None,
-            Some(Go::Project(id)) => self.project = Some(project::ProjectPage::new(id)),
+            Some(Go::Project(id)) => {
+                self.project = Some(project::ProjectPage::new(id, self.graphics.clone()))
+            }
             None => {}
         }
     }

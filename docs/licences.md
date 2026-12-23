@@ -71,6 +71,7 @@ Source: `cargo metadata --locked` for [`rust/Cargo.lock`](../rust/Cargo.lock), i
 | --- | --- |
 | `eframe@0.38.1`, `egui_kittest@0.38.1` (dev) | `MIT OR Apache-2.0` |
 | `rfd@0.18`, the system's "open file" window | MIT |
+| `glam@0.34`, the maths for the 3D view | `MIT OR Apache-2.0` |
 | `keyring@4`, `memory-stats@1`, `serde_json@1`, `sha2@0.11`, `tempfile@3` | `MIT OR Apache-2.0` |
 | `base64@0.22`, `crc32fast@1`, `flate2@1`, `image@0.25` (JPEG and PNG only), `roxmltree@0.21`, `serde@1` | `MIT OR Apache-2.0` |
 | `rusqlite@0.44`, which compiles SQLite into the app | MIT; SQLite is public domain |
