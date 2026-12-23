@@ -708,6 +708,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "clipper2-rust"
+version = "2.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2051deceb1032218f832cefd81bcfb63522641251ab1a9bdf96ff2f43767e6f"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3564,9 +3573,12 @@ dependencies = [
 name = "studio-inspect"
 version = "0.1.0"
 dependencies = [
+ "clipper2-rust",
  "num-bigint 0.5.1",
  "robust",
  "serde",
+ "serde_json",
+ "studio-manifold",
  "studio-mesh",
  "studio-reference",
 ]

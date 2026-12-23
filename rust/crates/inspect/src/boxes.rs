@@ -96,6 +96,33 @@ impl Boxes {
         ControlFlow::Continue(())
     }
 
+    /// Calls `visit` with the numbers of the triangles whose boxes meet this one.
+    pub fn meeting<B>(
+        &self,
+        low: Point,
+        high: Point,
+        visit: &mut impl FnMut(u32) -> ControlFlow<B>,
+    ) -> ControlFlow<B> {
+        let wanted = Extent { low, high };
+        let mut waiting: Vec<usize> = (0..self.nodes.len().min(1)).collect();
+        while let Some(node) = waiting.pop() {
+            let found = &self.nodes[node];
+            if !found.extent.meets(&wanted) {
+                continue;
+            }
+            if let Some(second) = found.second {
+                waiting.extend([node + 1, second]);
+                continue;
+            }
+            for one in found.start..found.end {
+                if self.extents[one].meets(&wanted) {
+                    visit(self.numbers[one])?;
+                }
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
     /// The same for one triangle from here and one from `other`.
     pub fn pairs_with<B>(
         &self,

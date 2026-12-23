@@ -1,0 +1,92 @@
+{
+ "input": "rust/reference/inputs/tilted-roof.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      57.0,
+      57.0,
+      0.0
+     ],
+     [
+      63.0,
+      63.0,
+      12.0
+     ]
+    ],
+    "dimensions": [
+     6.0,
+     6.0,
+     12.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 6,
+     "vertices": 5,
+     "volumeMm3": 143.99999999999997,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "tilted-roof",
+    "objectId": "obj-5be429a5bc78159ddb37-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "f9e8365157a592dfcbbf693bea38845872971d81f0035b2a7ca5fe5a9a4f0bc1"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-5be429a5bc78159ddb37-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "tilted-roof.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "0b5435b31e14f09b1a7a653937b944799df2c14890e412270c607745dba4a678",
+ "units": "mm"
+}

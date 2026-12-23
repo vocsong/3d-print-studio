@@ -1,0 +1,92 @@
+{
+ "input": "rust/reference/inputs/pieces-side-by-side.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      40.0,
+      40.0,
+      0.0
+     ],
+     [
+      60.0,
+      55.0,
+      12.5
+     ]
+    ],
+    "dimensions": [
+     20.0,
+     15.0,
+     12.5
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 2,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 24,
+     "vertices": 16,
+     "volumeMm3": 2000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "pieces-side-by-side",
+    "objectId": "obj-32c84d52c3f431fe9de2-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "75725b175204d4f1f34540fc84fe7b93d2e6b9a2f913088680c3baf21a6a6db4"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-32c84d52c3f431fe9de2-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "pieces-side-by-side.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "e08ebd13e99008c21a0f7f7896e4ea356307b1e312de9dcca31ac25655bd34bf",
+ "units": "mm"
+}

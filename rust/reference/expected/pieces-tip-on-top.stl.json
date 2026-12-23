@@ -1,0 +1,92 @@
+{
+ "input": "rust/reference/inputs/pieces-tip-on-top.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      40.0,
+      40.0,
+      0.0
+     ],
+     [
+      50.0,
+      50.0,
+      16.0
+     ]
+    ],
+    "dimensions": [
+     10.0,
+     10.0,
+     16.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 2,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 18,
+     "vertices": 13,
+     "volumeMm3": 1072.0000000000002,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "pieces-tip-on-top",
+    "objectId": "obj-9dd567397da45b951a99-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "78ccc1953c87836d866c7234c3414bacf3822a550de3f0d14007c0156c2f7539"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-9dd567397da45b951a99-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "pieces-tip-on-top.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "8d3e41ed742e017dd5e1fe221db0ace91719689e705c5ef02969f426f87b564a",
+ "units": "mm"
+}

@@ -1,0 +1,92 @@
+{
+ "input": "rust/reference/inputs/pieces-crossing.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      40.0,
+      40.0,
+      0.0
+     ],
+     [
+      57.5,
+      52.5,
+      12.5
+     ]
+    ],
+    "dimensions": [
+     17.5,
+     12.5,
+     12.5
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 2,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 24,
+     "vertices": 16,
+     "volumeMm3": 2000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "pieces-crossing",
+    "objectId": "obj-eab6b5f1a43814e88c4b-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "31e87d522c89ab18397313ad09aac61ef3aeed63a2b1ce83e2cc4045958b41e1"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-eab6b5f1a43814e88c4b-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "pieces-crossing.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "e5bb2fdf844d21f0534716068959ce588a230ac3f4e3c6e402b38a4445793431",
+ "units": "mm"
+}

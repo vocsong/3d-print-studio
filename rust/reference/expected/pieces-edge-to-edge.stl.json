@@ -1,0 +1,92 @@
+{
+ "input": "rust/reference/inputs/pieces-edge-to-edge.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      40.0,
+      40.0,
+      0.0
+     ],
+     [
+      60.0,
+      60.0,
+      12.5
+     ]
+    ],
+    "dimensions": [
+     20.0,
+     20.0,
+     12.5
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 2,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 24,
+     "vertices": 16,
+     "volumeMm3": 2000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "pieces-edge-to-edge",
+    "objectId": "obj-3e8d35213252fef3fead-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "c3de59b968466db6ebdc7e99574c476c63f447ff5020e6f24e4c3fbcebf8cd32"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-3e8d35213252fef3fead-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "pieces-edge-to-edge.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "e071feb92851abe167a11f40ec93bfbb9fa18132b1f0982466e16afa5e3beab2",
+ "units": "mm"
+}

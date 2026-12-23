@@ -60,6 +60,14 @@ pub struct Step {
     pub answer: Answer,
 }
 
+/// What Python's review of a plate says about a model, with everything in it on that plate.
+#[derive(Debug, Clone)]
+pub struct Check {
+    /// The name of the [`Case`].
+    pub model: String,
+    pub review: Value,
+}
+
 /// The top folder of the repository.
 pub fn repository() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -134,6 +142,19 @@ pub fn chains() -> io::Result<Vec<Chain>> {
         });
     }
     Ok(chains)
+}
+
+/// Every recorded plate review, in name order.
+pub fn checks() -> io::Result<Vec<Check>> {
+    let read = |(path, mut review): (PathBuf, Map<String, Value>)| {
+        let bad = || io::Error::other(format!("{}: isn't a recorded review", path.display()));
+        let model = review.remove("model").ok_or_else(bad)?;
+        Ok(Check {
+            model: model.as_str().ok_or_else(bad)?.to_owned(),
+            review: review.into(),
+        })
+    };
+    records("expected/checks")?.into_iter().map(read).collect()
 }
 
 /// Every recorded model, in name order.

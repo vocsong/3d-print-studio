@@ -6,7 +6,7 @@ This is the version the Python app uses, so the two can be compared triangle by 
 
 ## What's here
 
-- `cpp/src` and `cpp/include/manifold` are unchanged copies. The CMake files aren't copied. The 2D part (`cross_section`) is left out because it needs another library, and Studio doesn't use it.
+- `cpp/src` and `cpp/include/manifold` are unchanged copies. The CMake files aren't copied. The 2D part (`cross_section`) is left out because it needs another library. Studio only uses the outlines of a level cut, which don't need it.
 - `src/shim.h`, `src/shim.cpp` and `src/lib.rs` are Studio's own bridge to Rust. C++ exceptions come back as errors.
 - `build.rs` compiles it with the options Manifold's CMake file uses for a release, without threads. Nothing is downloaded.
 

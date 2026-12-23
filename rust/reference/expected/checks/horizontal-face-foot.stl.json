@@ -1,0 +1,95 @@
+{
+ "bed": {
+  "max": [
+   256,
+   256,
+   256
+  ],
+  "min": [
+   0,
+   0,
+   0
+  ]
+ },
+ "hints": {
+  "firstLayerHeightMm": 0.2,
+  "outerWallWidthMm": 0.42
+ },
+ "horizontalCentroidPath": {
+  "boxVisits": 27,
+  "exactTests": 3,
+  "examinedFaces": 28,
+  "startedRays": 2,
+  "state": "unconfirmed"
+ },
+ "model": "horizontal-face-foot.stl",
+ "objects": [
+  {
+   "aboveFirstLayerCount": 0,
+   "componentCount": 1,
+   "components": [
+    {
+     "boundsMm": {
+      "max": [
+       8.0,
+       3.0,
+       12.0
+      ],
+      "min": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "id": "c:0",
+     "triangles": 28
+    }
+   ],
+   "coplanarContact": {
+    "state": "unconfirmed",
+    "testedPairs": 0
+   },
+   "coplanarOverlap": {
+    "state": "unconfirmed",
+    "testedPairs": 182
+   },
+   "noncoplanarContact": {
+    "broadSteps": 258,
+    "state": "unconfirmed",
+    "testedPairs": 36
+   },
+   "object": 0,
+   "sectionResidual": {
+    "state": "unconfirmed"
+   },
+   "sectionReview": {
+    "examinedIslands": 7,
+    "narrowIslands": 0,
+    "planes": 7,
+    "state": "sampled"
+   },
+   "sectionSeparation": {
+    "state": "unconfirmed"
+   },
+   "surfaceCrossing": {
+    "state": "unconfirmed",
+    "testedPairs": 182
+   }
+  }
+ ],
+ "placedCoplanar": {
+  "broadSteps": 0,
+  "state": "not-applicable",
+  "testedPairs": 0
+ },
+ "placedCrossing": {
+  "broadSteps": 0,
+  "state": "not-applicable",
+  "testedPairs": 0
+ },
+ "placedNoncoplanarContact": {
+  "broadSteps": 0,
+  "state": "not-applicable",
+  "testedPairs": 0
+ }
+}

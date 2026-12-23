@@ -6,12 +6,15 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+clipper2-rust = "2.0.4"
 robust = "1.2.0"
 serde = { version = "1", features = ["derive"] }
+studio-manifold = { path = "../../vendor/manifold" }
 studio-mesh = { path = "../mesh" }
 
 [dev-dependencies]
 num-bigint = "0.5.1"
+serde_json = "1"
 studio-reference = { path = "../../reference" }
 
 [lints]

@@ -53,6 +53,18 @@ Halves split(const Shape& shape, double x, double y, double z, double offset) {
   return {finish(std::move(halves.first)), finish(std::move(halves.second))};
 }
 
+Outlines slice(const Shape& shape, double height) {
+  Outlines out;
+  for (const auto& outline : shape.solid.Slice(height)) {
+    for (const auto& point : outline) {
+      out.points.push_back(point.x);
+      out.points.push_back(point.y);
+    }
+    out.lengths.push_back(outline.size());
+  }
+  return out;
+}
+
 std::unique_ptr<Shape> cuboid(double x, double y, double z) {
   return finish(Manifold::Cube({x, y, z}));
 }

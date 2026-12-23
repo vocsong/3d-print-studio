@@ -64,6 +64,50 @@ def two_cubes():
     return binary_stl([*FACES, *(tuple(i + 8 for i in face) for face in FACES)], corners=corners)
 
 
+def joined(*shapes):
+    """One STL with all of these in it, each a list of corners and one of faces."""
+    corners, faces = [], []
+    for own_corners, own_faces in shapes:
+        faces += [tuple(i + len(corners) for i in face) for face in own_faces]
+        corners += own_corners
+    return binary_stl(faces, corners=corners)
+
+
+def block(corner, size):
+    return [tuple(c + s * v for c, s, v in zip(corner, size, unit)) for unit in CORNERS], FACES
+
+
+def spike(tip, down):
+    """A pyramid that stands on its tip, or on its base if down is negative."""
+    x, y, z = tip
+    base = [(x - 3, y - 3, z + down), (x + 3, y - 3, z + down), (x + 3, y + 3, z + down), (x - 3, y + 3, z + down)]
+    faces = [(0, 1, 2), (0, 2, 3), (0, 4, 1), (1, 4, 2), (2, 4, 3), (3, 4, 0)]
+    return [*base, tip], faces if down > 0 else [face[::-1] for face in faces]
+
+
+def fin():
+    """A block with a rib of a quarter of a millimetre on its back, in one piece."""
+    rim = [(0, 0), (20, 0), (20, 10), (10.25, 10), (10.25, 20), (10, 20), (10, 10), (0, 10)]
+    cap = [(0, 1, 2), (0, 2, 3), (0, 3, 6), (0, 6, 7), (6, 3, 4), (6, 4, 5)]
+    corners = [(x + 40, y + 40, z) for z in (0, 8) for x, y in rim]
+    faces = [face[::-1] for face in cap] + [tuple(i + 8 for i in face) for face in cap]
+    for a in range(8):
+        b = (a + 1) % 8
+        faces += [(a, b, b + 8), (a, b + 8, a + 8)]
+    return corners, faces
+
+
+def touching_parts():
+    """Three parts: two with a side in common, and one that stands on the first with its tip."""
+    cube = f'<object id="1">{mesh_xml(size=10)}</object>'
+    corners, faces = spike((5, 5, 10), 6)
+    resources = cube + f'<object id="2">{mesh_xml(size=1, corners=corners, faces=faces)}</object>'
+    build = ('<item objectid="1" transform="1 0 0 0 1 0 0 0 1 50 50 0"/>'
+             '<item objectid="1" transform="1 0 0 0 1 0 0 0 1 60 54 0"/>'
+             '<item objectid="2" transform="1 0 0 0 1 0 0 0 1 50 50 0"/>')
+    return plain_3mf(resources, build)
+
+
 def gltf(uri=None):
     """A 20 mm red cube, moved 50 mm along X by its node. glTF uses metres with Y up."""
     points = b"".join(struct.pack("<3f", *(0.02 * c for c in corner)) for corner in CORNERS)
@@ -315,6 +359,15 @@ def main():
         "ball-damaged.stl": damaged_ball(),
         "cube-inside-out.stl": binary_stl([face[::-1] for face in FACES]),
         "two-cubes.stl": two_cubes(),
+        "touching-parts.3mf": touching_parts(),
+        "pieces-crossing.stl": joined(block((40, 40, 0), (10, 10, 10)), block((47.5, 42.5, 2.5), (10, 10, 10))),
+        "pieces-side-by-side.stl": joined(block((40, 40, 0), (10, 10, 10)), block((50, 45, 2.5), (10, 10, 10))),
+        "pieces-edge-to-edge.stl": joined(block((40, 40, 0), (10, 10, 10)), block((50, 50, 2.5), (10, 10, 10))),
+        "pieces-tip-on-top.stl": joined(block((40, 40, 0), (10, 10, 10)), spike((44, 45, 10), 6)),
+        "pieces-one-raised.stl": joined(block((40, 40, 0), (10, 10, 10)), block((60, 40, 5), (10, 10, 10))),
+        "thin-rib.stl": joined(fin()),
+        "thin-wall.stl": joined(block((40, 40, 0), (0.25, 10, 8))),
+        "tilted-roof.stl": joined(spike((60, 60, 0), 12)),
         "cube-inches.stl": ascii_stl(FACES),
         "cube-binary.stl": binary_stl(FACES),
         "cube-open.stl": binary_stl(FACES[1:]),

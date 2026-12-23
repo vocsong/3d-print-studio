@@ -50,8 +50,8 @@ impl Trouble {
 
 /// A mesh where it stands on the plate, ready to be compared.
 pub struct Placed {
-    triangles: Vec<Triangle>,
-    boxes: Boxes,
+    pub(crate) triangles: Vec<Triangle>,
+    pub(crate) boxes: Boxes,
 }
 
 impl Placed {

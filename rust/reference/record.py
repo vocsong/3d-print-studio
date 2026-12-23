@@ -21,7 +21,10 @@ sys.path.insert(0, str(ROOT))
 
 import cadquery as cq  # noqa: E402
 
+from services.api.domain.horizontal_review import scope_reason  # noqa: E402
 from services.workers.geometry import GeometryError, edit_scene, import_model  # noqa: E402
+from services.workers.geometry._printability import inspect_plate  # noqa: E402
+from services.workers.mesh_review_limits import MAX_OBJECTS, MAX_TRIANGLES  # noqa: E402
 
 MODELS = (".stl", ".step", ".stp", ".3mf", ".glb", ".gltf")
 # An STL file doesn't say which unit it uses, so these name the one the user picked.
@@ -410,6 +413,37 @@ def record_edit(name, model, chosen, operation, parameters):
     return {**answer, "made": made, **counts}
 
 
+# A 0.2 mm first layer and 0.42 mm lines, on a 256 mm bed.
+HINTS = {"firstLayerHeightMm": 0.2, "outerWallWidthMm": 0.42}
+BED = {"min": [0, 0, 0], "max": [256, 256, 256]}
+
+
+def record_checks(path):
+    """The mesh review of everything in a model on one plate, or None if it takes no such model."""
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            scene = import_model(path, path.name, Path(folder), UNITS.get(path.name, "mm"))
+        except GeometryError:
+            return None
+        objects = scene["objects"]
+        if len(objects) > MAX_OBJECTS or sum(o["geometryReport"]["triangles"] for o in objects) > MAX_TRIANGLES:
+            return None
+        paths = {key: Path(folder) / file for key, file in scene["_files"].items()}
+        review = inspect_plate(objects, paths, HINTS, bed_reference=BED, horizontal_skip=scope_reason(objects, BED))
+    places = {item["objectId"]: position for position, item in enumerate(objects)}
+
+    def tidy(value):
+        """Objects by position. Their fingerprints are recorded with the model already."""
+        if isinstance(value, list):
+            return [tidy(one) for one in value]
+        if not isinstance(value, dict):
+            return value
+        left_out = ("geometryRevision", "matrix", "method")
+        return {"object" if key == "objectId" else key: places[one] if key == "objectId" else tidy(one)
+                for key, one in value.items() if key not in left_out}
+    return {"model": path.name, "hints": HINTS, "bed": BED, **tidy(review)}
+
+
 def text(answer):
     return json.dumps(answer, indent=1, sort_keys=True, allow_nan=False) + "\n"
 
@@ -424,6 +458,9 @@ def main():
     answers = {f"{p.name}.json": text(record(p)) for p in inputs}
     answers |= {f"edits/{edit[0]}.json": text(record_edit(*edit)) for edit in EDITS}
     answers |= {f"chains/{name}.json": text(record_chain(name, *chain)) for name, chain in CHAINS.items()}
+    checks = {f"checks/{p.name}.json": record_checks(p) for p in inputs}
+    checks = {name: text(answer) for name, answer in checks.items() if answer is not None}
+    answers |= checks
 
     expected = HERE / "expected"
     if check:
@@ -434,13 +471,13 @@ def main():
     else:
         for path in expected.rglob("*.json"):
             path.unlink()
-        for folder in ("edits", "chains"):
+        for folder in ("edits", "chains", "checks"):
             (expected / folder).mkdir(parents=True, exist_ok=True)
         for name, answer in answers.items():
             (expected / name).write_text(answer, encoding="utf-8", newline="\n")
     refused = sum(answer.count('"refused"') for answer in answers.values())
     steps = sum(len(steps) for _, steps in CHAINS.values())
-    print(f"{len(inputs)} models, {len(EDITS)} edits and {steps} steps, {refused} refused")
+    print(f"{len(inputs)} models, {len(EDITS)} edits, {steps} steps and {len(checks)} checks, {refused} refused")
 
 
 if __name__ == "__main__":
