@@ -93,6 +93,127 @@ fn edge_treatments_and_cuts_match_python() {
     );
 }
 
+fn block(corner: [f64; 3], size: [f64; 3]) -> Solid {
+    let block = Solid::cuboid(size).unwrap();
+    let [x, y, z] = corner;
+    block
+        .placed(&[[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, z]])
+        .unwrap()
+}
+
+#[test]
+fn solids_are_joined_and_subtracted() {
+    // Two that overlap, and one on its own.
+    let all = [
+        block([0.0; 3], [10.0; 3]),
+        block([5.0, 0.0, 0.0], [10.0; 3]),
+        block([30.0, 0.0, 0.0], [2.0; 3]),
+    ];
+    let mut joined = Solid::join(&all).unwrap();
+    joined.sort_by(|a, b| b.volume().total_cmp(&a.volume()));
+    assert_eq!(joined.len(), 2);
+    close(joined[0].volume(), 1500.0, 1e-9);
+    has_bounds(&joined[0], [0.0; 3], [15.0, 10.0, 10.0]);
+    close(joined[1].volume(), 8.0, 1e-9);
+    assert_eq!(Solid::join(&all[..1]).unwrap().len(), 1);
+
+    // A slot right through leaves two pieces, whatever else is taken away.
+    let slot = block([4.0, -1.0, -1.0], [2.0, 12.0, 12.0]);
+    let corner = block([0.0; 3], [1.0; 3]);
+    let mut left = Solid::subtract(&[all[0].clone(), slot, corner]).unwrap();
+    left.sort_by(|a, b| b.volume().total_cmp(&a.volume()));
+    assert_eq!(left.len(), 2);
+    close(left[0].volume(), 400.0, 1e-9);
+    close(left[1].volume(), 399.0, 1e-9);
+    let everything = block([-1.0; 3], [12.0; 3]);
+    let nothing = Solid::subtract(&[all[0].clone(), everything]).unwrap();
+    assert!(nothing.is_empty());
+
+    let ball = Solid::sphere(10.0).unwrap();
+    close(ball.volume(), 4000.0 / 3.0 * PI, 1e-6);
+    has_bounds(&ball, [-10.0; 3], [10.0; 3]);
+}
+
+#[test]
+fn a_solid_goes_where_its_matrix_says() {
+    // An L, so turning and mirroring it can't look the same.
+    let whole = [
+        block([0.0; 3], [8.0, 2.0, 1.0]),
+        block([0.0; 3], [2.0, 5.0, 3.0]),
+    ];
+    let shape = Solid::join(&whole).unwrap().remove(0);
+    let volume = shape.volume();
+    // A turn around a slanted axis, by the usual formula.
+    let (axis, angle) = ([2.0 / 3.0, -1.0 / 3.0, 2.0 / 3.0], 2.1f64);
+    let (sine, cosine) = angle.sin_cos();
+    let turn: [[f64; 3]; 3] = std::array::from_fn(|row| {
+        std::array::from_fn(|column| {
+            let [i, j] = [axis[row], axis[column]];
+            let across = match (column + 3 - row) % 3 {
+                0 => cosine,
+                1 => -axis[(row + 2) % 3] * sine,
+                _ => axis[(row + 1) % 3] * sine,
+            };
+            i * j * (1.0 - cosine) + across
+        })
+    });
+    for (scale, mirror) in [(1.0, 1.0), (2.5, 1.0), (1.0, -1.0), (0.4, -1.0)] {
+        let rows: [[f64; 4]; 3] = std::array::from_fn(|row| {
+            let [x, y, z] = turn[row];
+            let away = [100.0, -40.0, 7.5][row];
+            [x * scale, y * scale, z * scale * mirror, away]
+        });
+        let placed = shape.placed(&rows).unwrap();
+        close(placed.volume(), volume * scale.powi(3), 1e-6);
+        // Each corner of the solid is where the matrix puts it.
+        let corners = |solid: &Solid| solid.mesh().unwrap().vertices;
+        let there = corners(&placed);
+        for corner in corners(&shape) {
+            let point =
+                rows.map(|[x, y, z, away]| x * corner[0] + y * corner[1] + z * corner[2] + away);
+            let near =
+                |other: &&[f64; 3]| (0..3).all(|axis| (other[axis] - point[axis]).abs() < 1e-6);
+            assert!(
+                there.iter().any(|other| near(&other)),
+                "{scale} {mirror} {corner:?}"
+            );
+        }
+    }
+    // Stretched, skewed or flattened, it wouldn't be the same kind of exact shape.
+    for rows in [
+        [
+            [2.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ],
+        [
+            [1.0, 0.5, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ],
+        [[0.0; 4], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]],
+        [[f64::NAN; 4]; 3],
+    ] {
+        assert_eq!(shape.placed(&rows).err(), Some(CadError::Invalid));
+    }
+}
+
+#[test]
+fn one_step_file_holds_several_solids() {
+    let solids = [
+        block([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]),
+        block([20.0, 0.0, 0.0], [1.0; 3]),
+        cylinder(),
+    ];
+    let mut back = Solid::from_step(&Solid::all_to_step(&solids).unwrap()).unwrap();
+    assert_eq!(back.len(), 3);
+    back.sort_by(|a, b| a.volume().total_cmp(&b.volume()));
+    close(back[0].volume(), 1.0, 1e-9);
+    close(back[1].volume(), 120.0, 1e-9);
+    has_bounds(&back[1], [1.0, 2.0, 3.0], [5.0, 7.0, 9.0]);
+    has_bounds(&back[2], [-16.0, -23.0, 8.0], [24.0, 17.0, 43.0]);
+}
+
 #[test]
 fn cuts_that_leave_no_single_solid_are_refused() {
     let block = Solid::cuboid([10.0, 10.0, 10.0]).unwrap();
