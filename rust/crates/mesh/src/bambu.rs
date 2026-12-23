@@ -17,6 +17,8 @@ const LAYOUT: &str = "Metadata/model_settings.config";
 const SETTINGS: &str = "Metadata/project_settings.config";
 const ID_LIMIT: usize = i32::MAX as usize;
 const DAMAGED: &str = "its Bambu Studio settings are damaged";
+/// Filaments that parts can refer to by number. That has at most two digits.
+const MAX_NUMBERED: usize = 99;
 
 type Result<T> = std::result::Result<T, MeshError>;
 
@@ -25,6 +27,8 @@ struct Details {
     /// `Some(None)` if it's there but has no text.
     name: Option<Option<String>>,
     extruder: Option<Option<String>>,
+    /// If it isn't a normal part.
+    role: Option<String>,
 }
 
 #[derive(Default)]
@@ -34,10 +38,15 @@ pub(crate) struct Layout {
     /// By position in the build list.
     plate_of: HashMap<usize, usize>,
     objects: HashMap<usize, Details>,
-    parts: HashMap<(usize, usize), Details>,
-    roles: HashMap<(usize, usize), String>,
+    /// One for each time the part is in the object. Copies share a number, and are in the same order
+    /// as in the model.
+    parts: HashMap<(usize, usize), Vec<Details>>,
     /// The filaments the slicer numbers from 1. `None` if one couldn't be read.
     filaments: Vec<Option<usize>>,
+    /// How wide and deep the bed is, if the file says so.
+    bed: Option<[f64; 2]>,
+    /// Plates that the slicer laid out next to each other.
+    laid_out: usize,
 }
 
 pub(crate) struct Part<'a> {
@@ -46,19 +55,54 @@ pub(crate) struct Part<'a> {
     pub(crate) role: Option<String>,
 }
 
+/// Where a plate is on the slicer's screen.
+pub(crate) struct Cell {
+    pub(crate) away: [f64; 2],
+    bed: [f64; 2],
+}
+
+impl Cell {
+    /// Whether this plate is the closest one to a place.
+    pub(crate) fn has(&self, place: [f64; 2]) -> bool {
+        (0..2).all(|axis| {
+            let middle = self.away[axis] + self.bed[axis] / 2.0;
+            (place[axis] - middle).abs() <= self.bed[axis] * 0.6
+        })
+    }
+}
+
 impl Layout {
     pub(crate) fn plate_of(&self, build: usize) -> usize {
         self.plate_of.get(&build).copied().unwrap_or(0)
     }
 
     pub(crate) fn has_roles(&self) -> bool {
-        !self.roles.is_empty()
+        let mut parts = self.parts.values().flatten();
+        parts.any(|part| part.role.is_some())
+    }
+
+    /// The slicer shows its plates next to each other, and saves places that way. This is how far
+    /// each is from the first, for telling whether something is on it.
+    pub(crate) fn cell(&self, plate: usize) -> Option<Cell> {
+        let bed = self.bed.filter(|_| plate < self.laid_out)?;
+        let columns = (1..).find(|columns| columns * columns >= self.laid_out)?;
+        let step = bed.map(|side| side * 1.2);
+        let away = [
+            (plate % columns) as f64 * step[0],
+            (plate / columns) as f64 * -step[1],
+        ];
+        Some(Cell { away, bed })
     }
 
     /// What the slicer says about one part of an object. What it says about the whole object
     /// applies too, except its name, which only fits an object without parts.
-    pub(crate) fn part(&self, object: usize, part: usize, alone: bool) -> Part<'_> {
-        let (whole, own) = (self.objects.get(&object), self.parts.get(&(object, part)));
+    ///
+    /// `copy` counts how often the same part came before it in the object.
+    pub(crate) fn part(&self, object: usize, part: usize, copy: usize, alone: bool) -> Part<'_> {
+        let whole = self.objects.get(&object);
+        let copies = self.parts.get(&(object, part));
+        // If there's only one entry, it's about all of them.
+        let own = copies.and_then(|copies| copies.get(copy).or(copies.last()));
         let own_name = own.and_then(|own| own.name.as_ref());
         let name = own_name.or(whole
             .and_then(|whole| whole.name.as_ref())
@@ -75,7 +119,7 @@ impl Layout {
         Part {
             name: name.map(Option::as_deref),
             filament: number.and_then(|number| self.filaments.get(number - 1).copied().flatten()),
-            role: self.roles.get(&(object, part)).cloned(),
+            role: own.and_then(|own| own.role.clone()),
         }
     }
 }
@@ -105,6 +149,7 @@ pub(crate) fn read(
                 ));
             }
             layout.filaments = read_filaments(&settings, filaments)?;
+            layout.bed = bed(&settings);
         }
         let detail = "Printer settings and scripts in the file are never used or passed on.";
         findings.push(Finding::new(
@@ -161,6 +206,23 @@ fn known_settings(settings: &Value) -> BTreeMap<&'static str, f64> {
     found
 }
 
+/// The size of a rectangular bed that starts at zero, from corners such as `256x0`.
+fn bed(settings: &Value) -> Option<[f64; 2]> {
+    let corners = settings.get("printable_area")?.as_array()?;
+    let corner = |corner: &Value| {
+        let (x, y) = corner.as_str()?.split_once('x')?;
+        Some([short_number(x)?, short_number(y)?])
+    };
+    let corners: Vec<_> = corners.iter().map(corner).collect::<Option<_>>()?;
+    let bound = |pick: fn(f64, f64) -> f64| {
+        let all = corners.iter().copied();
+        all.reduce(|a, b| [pick(a[0], b[0]), pick(a[1], b[1])])
+    };
+    let (low, high) = (bound(f64::min)?, bound(f64::max)?);
+    let usable = low == [0.0; 2] && high.iter().all(|side| (10.0..=5000.0).contains(side));
+    usable.then_some(high)
+}
+
 /// Up to four digits, then optionally a point and up to five more.
 fn short_number(text: &str) -> Option<f64> {
     let digits = |text: &str, most: usize| {
@@ -178,7 +240,7 @@ fn read_filaments(settings: &Value, filaments: &mut Vec<Filament>) -> Result<Vec
     let (Some(colours), Some(kinds)) = (list("filament_colour"), list("filament_type")) else {
         return Ok(Vec::new());
     };
-    if colours.len() != kinds.len() || kinds.len() > 16 {
+    if colours.len() != kinds.len() || kinds.len() > MAX_NUMBERED {
         return Ok(Vec::new());
     }
     let mut numbered = Vec::new();
@@ -237,6 +299,7 @@ fn details(node: Node<'_, '_>) -> Result<Details> {
     Ok(Details {
         name: text("name"),
         extruder: text("extruder"),
+        role: None,
     })
 }
 
@@ -260,18 +323,13 @@ fn read_layout(
         )?;
         for part in named(object, "part") {
             let part_id = whole(part.attribute("id"), 1, ID_LIMIT)?;
-            need(
-                layout.parts.insert((id, part_id), details(part)?).is_none(),
-                DAMAGED,
-            )?;
-            if let Some(role) = part
-                .attribute("subtype")
-                .filter(|role| *role != "normal_part")
-            {
-                layout
-                    .roles
-                    .insert((id, part_id), clean_name(Some(role), "unknown"));
-            }
+            let role = part.attribute("subtype");
+            let role = role.filter(|role| *role != "normal_part");
+            let details = Details {
+                role: role.map(|role| clean_name(Some(role), "unknown")),
+                ..details(part)?
+            };
+            layout.parts.entry((id, part_id)).or_default().push(details);
         }
     }
 
@@ -319,6 +377,7 @@ fn read_layout(
         });
     }
     if !plates.is_empty() {
+        layout.laid_out = plates.len();
         if layout.plate_of.len() < build.len() {
             need(plates.len() < MAX_OBJECTS, DAMAGED)?;
             for position in 0..build.len() {
