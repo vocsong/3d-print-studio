@@ -1,6 +1,6 @@
-//! Reads STL files, both the binary and the text kind.
+//! Reads STL files, both the binary and the text kind, and writes the binary kind.
 
-use crate::{MAX_TRIANGLES, Mesh, MeshError, Unit};
+use crate::{MAX_TRIANGLES, Mesh, MeshError, Unit, report::normal};
 
 const HEADER: usize = 84;
 const RECORD: usize = 50;
@@ -23,6 +23,23 @@ impl Mesh {
             .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
             .collect();
         Self::new(&vertices, &triangles)
+    }
+}
+
+impl Mesh {
+    /// A binary STL file in millimetres. Reading it gives back exactly this mesh.
+    pub fn to_stl(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(HEADER + self.triangles().len() * RECORD);
+        bytes.extend(b"Vocs 3D Studio, millimetres");
+        bytes.resize(HEADER - 4, 0);
+        bytes.extend((self.triangles().len() as u32).to_le_bytes());
+        for corners in self.corners() {
+            let normal = normal(&corners).map(|value| value as f32);
+            let numbers = normal.iter().chain(corners.iter().flatten());
+            bytes.extend(numbers.flat_map(|number| number.to_le_bytes()));
+            bytes.extend([0; 2]);
+        }
+        bytes
     }
 }
 

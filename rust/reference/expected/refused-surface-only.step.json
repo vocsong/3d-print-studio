@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-surface-only.step",
+ "refused": "STEP has no supported solid or too many solid occurrences",
+ "sha256": "ca80f809e01466ee08623088a358fb7f9c374224553f9ef6663be2c823a9f6bf",
+ "units": "mm"
+}

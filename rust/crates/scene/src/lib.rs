@@ -1,0 +1,256 @@
+//! What's on the plates of a project. Each revision saves one whole scene.
+//!
+//! Shapes and pictures are too big to save here, so the scene names the files that hold them.
+//! `F` is that name: a database number once the scene is saved, or a file name before that.
+
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt,
+};
+use studio_mesh::{
+    Bounds, Colour, MAX_COORDINATE, MAX_OBJECTS, MAX_PAINTED, MAX_TRIANGLES, Report, Role, Sampler,
+    Source, Status, Transform,
+};
+
+/// Goes up when the saved form changes, so an older Studio won't misread a newer scene.
+pub const FORMAT: u32 = 1;
+pub const MAX_FILAMENTS: usize = 256;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scene<F> {
+    pub format: u32,
+    pub objects: Vec<Object<F>>,
+    pub plates: Vec<Plate>,
+    pub filaments: Vec<Filament>,
+    /// The files that objects came from, oldest first. None is ever removed.
+    pub imports: Vec<Import>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Object<F> {
+    pub id: u32,
+    pub name: String,
+    pub transform: Transform,
+    /// A binary STL file. Painted triangles are counted in its order.
+    pub mesh: F,
+    /// The exact CAD shape, for objects that have one.
+    pub solid: Option<F>,
+    pub report: Report,
+    /// Where the object is, after `transform`.
+    pub bounds: Bounds,
+    pub role: Role,
+    pub printable: bool,
+    /// A [`Filament::id`].
+    pub filament: Option<u32>,
+    pub colour: Option<Colour>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub face_filaments: BTreeMap<u32, u32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub corner_colours: BTreeMap<u32, [Colour; 3]>,
+    /// Another slicer's painting, kept as it was written because we can't interpret it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub vendor_paint: BTreeMap<u32, BTreeMap<String, String>>,
+    /// Another slicer's use for this part. Such parts never print.
+    pub vendor_role: Option<String>,
+    pub texture: Option<Texture<F>>,
+    /// A position in [`Scene::imports`].
+    pub import: Option<usize>,
+    pub source: Option<Source>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Texture<F> {
+    /// A PNG file.
+    pub image: F,
+    /// Where each corner of each triangle sits on the image: six 32-bit numbers a triangle.
+    pub corners: F,
+    pub sampler: Sampler,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plate {
+    pub id: String,
+    pub name: Option<String>,
+    /// [`Object::id`]s.
+    pub objects: Vec<u32>,
+}
+
+/// A filament the model asks for. The user still picks a real spool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Filament {
+    pub id: u32,
+    pub material: String,
+    pub name: Option<String>,
+    pub colour: Colour,
+}
+
+/// What we learned from an imported file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Import {
+    pub file_name: String,
+    /// The unit the file was made in, as the file names it.
+    pub unit: String,
+    /// Print settings the file suggests. They're only shown, never used.
+    pub settings: BTreeMap<String, f64>,
+    /// What was kept, changed or left out.
+    pub findings: Vec<Finding>,
+    /// Parts of the file that weren't read at all.
+    pub unread_parts: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Finding {
+    pub feature: String,
+    pub status: Status,
+    pub detail: String,
+}
+
+/// The scene contradicts itself or was saved by a newer version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BadScene(&'static str);
+
+impl fmt::Display for BadScene {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "The project's contents can't be used: {}.", self.0)
+    }
+}
+
+impl std::error::Error for BadScene {}
+
+impl<F> Scene<F> {
+    /// Call this on every scene that was read from somewhere, before using it.
+    pub fn check(&self) -> Result<(), BadScene> {
+        let need = |good: bool, problem| if good { Ok(()) } else { Err(BadScene(problem)) };
+        need(self.format == FORMAT, "a different version saved it")?;
+        need(self.objects.len() <= MAX_OBJECTS, "it has too many objects")?;
+        need(
+            (1..=MAX_OBJECTS).contains(&self.plates.len()),
+            "it has no plates, or too many",
+        )?;
+        need(
+            self.filaments.len() <= MAX_FILAMENTS,
+            "it has too many filaments",
+        )?;
+
+        let filaments: HashSet<_> = self.filaments.iter().map(|filament| filament.id).collect();
+        let plates: HashSet<_> = self.plates.iter().map(|plate| &plate.id).collect();
+        let mut objects: HashSet<_> = self.objects.iter().map(|object| object.id).collect();
+        need(
+            filaments.len() == self.filaments.len()
+                && plates.len() == self.plates.len()
+                && objects.len() == self.objects.len(),
+            "two things in it have the same number",
+        )?;
+        for id in self.plates.iter().flat_map(|plate| &plate.objects) {
+            need(objects.remove(id), "an object is missing or on two plates")?;
+        }
+        need(objects.is_empty(), "an object isn't on any plate")?;
+
+        for object in &self.objects {
+            let report = &object.report;
+            let sound = report.boundary_edges == 0
+                && report.non_manifold_edges == 0
+                && report.degenerate == 0;
+            need(
+                (1..=MAX_TRIANGLES).contains(&report.triangles)
+                    && report.degenerate < report.triangles
+                    && (1..=report.triangles).contains(&report.components)
+                    && report.watertight == sound
+                    && report
+                        .volume
+                        .is_none_or(|volume| volume > 0.0 && sound && report.winding_consistent),
+                "an object's measurements contradict each other",
+            )?;
+            let within = |value: &f64| value.abs() <= MAX_COORDINATE;
+            let Bounds { min, max } = object.bounds;
+            need(
+                min.iter().chain(&max).all(within) && min.iter().zip(&max).all(|(a, b)| a <= b),
+                "an object's size doesn't make sense",
+            )?;
+            need(
+                object.vendor_role.is_none() || !object.printable,
+                "it would print a part that another slicer uses as a tool",
+            )?;
+            let layers = [
+                object.face_filaments.last_key_value().map(|(face, _)| face),
+                object.corner_colours.last_key_value().map(|(face, _)| face),
+                object.vendor_paint.last_key_value().map(|(face, _)| face),
+            ];
+            need(
+                layers
+                    .into_iter()
+                    .flatten()
+                    .all(|face| (*face as usize) < object.report.triangles),
+                "a painted triangle is missing",
+            )?;
+            let painted = object.face_filaments.len()
+                + object.corner_colours.len()
+                + object.vendor_paint.len();
+            need(
+                painted <= MAX_PAINTED,
+                "an object has too many painted triangles",
+            )?;
+            let mut used = object.filament.iter().chain(object.face_filaments.values());
+            need(
+                used.all(|id| filaments.contains(id)),
+                "a filament is missing",
+            )?;
+            need(
+                object
+                    .import
+                    .is_none_or(|import| import < self.imports.len()),
+                "it doesn't say where an object came from",
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The same scene with each file named another way.
+    pub fn map_files<G, E>(self, mut rename: impl FnMut(F) -> Result<G, E>) -> Result<Scene<G>, E> {
+        let mut objects = Vec::with_capacity(self.objects.len());
+        for object in self.objects {
+            objects.push(Object {
+                id: object.id,
+                name: object.name,
+                transform: object.transform,
+                mesh: rename(object.mesh)?,
+                solid: object.solid.map(&mut rename).transpose()?,
+                report: object.report,
+                bounds: object.bounds,
+                role: object.role,
+                printable: object.printable,
+                filament: object.filament,
+                colour: object.colour,
+                face_filaments: object.face_filaments,
+                corner_colours: object.corner_colours,
+                vendor_paint: object.vendor_paint,
+                vendor_role: object.vendor_role,
+                texture: match object.texture {
+                    Some(texture) => Some(Texture {
+                        image: rename(texture.image)?,
+                        corners: rename(texture.corners)?,
+                        sampler: texture.sampler,
+                    }),
+                    None => None,
+                },
+                import: object.import,
+                source: object.source,
+            });
+        }
+        Ok(Scene {
+            format: self.format,
+            objects,
+            plates: self.plates,
+            filaments: self.filaments,
+            imports: self.imports,
+        })
+    }
+}

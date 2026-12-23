@@ -1,0 +1,400 @@
+//! Reads any supported model file and writes what's in it as a scene and its files.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fs, io,
+    path::PathBuf,
+    sync::Arc,
+};
+use studio_cad::Solid;
+use studio_mesh::{
+    Bounds, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS, Mesh, Model, Role, Status, Transform, Unit,
+    clean_name,
+};
+use studio_scene::{FORMAT, Filament, Finding, Import, Object, Plate, Scene, Texture};
+
+/// The largest model file. STEP files have a lower limit of their own.
+pub const MAX_MODEL_BYTES: u64 = 64 * 1024 * 1024;
+/// Everything one import may write.
+pub(crate) const MAX_OUTPUT_BYTES: u64 = 128 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Format {
+    Stl,
+    Step,
+    ThreeMf,
+    Glb,
+    Gltf,
+}
+
+impl Format {
+    /// Goes by the end of the file's name.
+    pub fn of(file_name: &str) -> Option<Self> {
+        let (name, kind) = file_name.rsplit_once('.')?;
+        if name.is_empty() {
+            return None;
+        }
+        match kind.to_ascii_lowercase().as_str() {
+            "stl" => Some(Self::Stl),
+            "step" | "stp" => Some(Self::Step),
+            "3mf" => Some(Self::ThreeMf),
+            "glb" => Some(Self::Glb),
+            "gltf" => Some(Self::Gltf),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn max_bytes(self) -> u64 {
+        match self {
+            Self::Step => studio_cad::MAX_FILE_BYTES as u64,
+            _ => MAX_MODEL_BYTES,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Request {
+    pub format: Format,
+    pub file_name: String,
+    /// Only STL files need it. The others say which unit they use.
+    pub unit: Unit,
+}
+
+pub(crate) enum ReadError {
+    /// Something about the file, in words for the user.
+    Refused(String),
+    Io(io::Error),
+}
+
+impl From<io::Error> for ReadError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+fn refused(error: impl ToString) -> ReadError {
+    ReadError::Refused(error.to_string())
+}
+
+/// Files are named after their contents, so equal ones are written once.
+pub(crate) struct Output {
+    folder: PathBuf,
+    left: u64,
+    written: HashSet<String>,
+}
+
+impl Output {
+    pub fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            left: MAX_OUTPUT_BYTES,
+            written: HashSet::new(),
+        }
+    }
+
+    fn put(&mut self, bytes: &[u8], kind: &str) -> Result<String, ReadError> {
+        let hash: String = Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let name = format!("{hash}.{kind}");
+        if self.written.contains(&name) {
+            return Ok(name);
+        }
+        self.left = self
+            .left
+            .checked_sub(bytes.len() as u64)
+            .ok_or_else(|| refused("The model takes more than 128 MiB once it's read."))?;
+        fs::write(self.folder.join(&name), bytes)?;
+        self.written.insert(name.clone());
+        Ok(name)
+    }
+}
+
+pub(crate) fn read(
+    bytes: &[u8],
+    request: &Request,
+    output: &mut Output,
+) -> Result<Scene<String>, ReadError> {
+    let mut scene = match request.format {
+        Format::Stl => stl(bytes, request.unit, output)?,
+        Format::Step => step(bytes, output)?,
+        Format::ThreeMf => several(Model::from_3mf(bytes).map_err(refused)?, output)?,
+        Format::Glb => several(Model::from_glb(bytes).map_err(refused)?, output)?,
+        Format::Gltf => several(Model::from_gltf(bytes).map_err(refused)?, output)?,
+    };
+    scene.imports[0].file_name.clone_from(&request.file_name);
+    if let (Format::Stl, [object]) = (request.format, &mut scene.objects[..]) {
+        let name = request.file_name.rsplit_once('.');
+        object.name = clean_name(name.map(|(name, _)| name), "Object");
+    }
+    Ok(scene)
+}
+
+/// The file's name without its ending.
+pub(crate) fn title(file_name: &str) -> String {
+    let name = file_name
+        .rsplit_once('.')
+        .map_or(file_name, |(name, _)| name);
+    let name: String = name.trim().chars().take(120).collect();
+    match name.trim_end() {
+        "" => "Imported model".to_owned(),
+        name => name.to_owned(),
+    }
+}
+
+fn finding(feature: &str, status: Status, detail: &str) -> Finding {
+    Finding {
+        feature: feature.to_owned(),
+        status,
+        detail: detail.to_owned(),
+    }
+}
+
+/// A scene with everything on one plate. Objects are numbered from 1.
+fn on_one_plate(objects: Vec<Object<String>>, unit: &str, findings: Vec<Finding>) -> Scene<String> {
+    let plate = Plate {
+        id: "1".to_owned(),
+        name: None,
+        objects: objects.iter().map(|object| object.id).collect(),
+    };
+    Scene {
+        format: FORMAT,
+        objects,
+        plates: vec![plate],
+        filaments: Vec::new(),
+        imports: vec![Import {
+            file_name: String::new(),
+            unit: unit.to_owned(),
+            settings: BTreeMap::new(),
+            findings,
+            unread_parts: Vec::new(),
+        }],
+    }
+}
+
+fn plain_object(position: usize, name: String, mesh: &Mesh, file: String) -> Object<String> {
+    Object {
+        id: position as u32 + 1,
+        name,
+        transform: Transform::IDENTITY,
+        mesh: file,
+        solid: None,
+        report: mesh.report(),
+        bounds: mesh.bounds(),
+        role: Role::Model,
+        printable: true,
+        filament: None,
+        colour: None,
+        face_filaments: BTreeMap::new(),
+        corner_colours: BTreeMap::new(),
+        vendor_paint: BTreeMap::new(),
+        vendor_role: None,
+        texture: None,
+        import: Some(0),
+        source: None,
+    }
+}
+
+fn stl(bytes: &[u8], unit: Unit, output: &mut Output) -> Result<Scene<String>, ReadError> {
+    let mesh = Mesh::from_stl(bytes, unit).map_err(refused)?;
+    let mut findings = vec![finding(
+        "units",
+        Status::Transformed,
+        "STL files don't say which unit they use, so Studio used the one you picked.",
+    )];
+    let file = output.put(&mesh.to_stl(), "stl")?;
+    let object = plain_object(0, String::new(), &mesh, file);
+    if object.report.volume.is_none() {
+        findings.push(finding(
+            "meshDefects",
+            Status::Retained,
+            "The shape has defects. They're listed, not repaired.",
+        ));
+    }
+    let unit = match unit {
+        Unit::Micron => "micron",
+        Unit::Millimetre => "mm",
+        Unit::Centimetre => "cm",
+        Unit::Metre => "m",
+        Unit::Inch => "inch",
+        Unit::Foot => "ft",
+    };
+    Ok(on_one_plate(vec![object], unit, findings))
+}
+
+fn step(bytes: &[u8], output: &mut Output) -> Result<Scene<String>, ReadError> {
+    let solids = Solid::from_step(bytes).map_err(refused)?;
+    if solids.len() > MAX_OBJECTS {
+        return Err(refused("The file has more than 128 solids."));
+    }
+    let mut objects = Vec::with_capacity(solids.len());
+    let mut triangles_left = MAX_MODEL_TRIANGLES;
+    for (position, solid) in solids.iter().enumerate() {
+        let surface = solid.mesh().map_err(refused)?;
+        let triangles: Vec<_> = surface
+            .triangles
+            .iter()
+            .map(|triangle| triangle.map(|corner| corner as u32))
+            .collect();
+        let mesh = Mesh::new(&surface.vertices, &triangles).map_err(refused)?;
+        triangles_left = triangles_left
+            .checked_sub(mesh.triangles().len())
+            .ok_or_else(|| refused("The model needs more than 500,000 triangles."))?;
+        let file = output.put(&mesh.to_stl(), "stl")?;
+        let mut object = plain_object(position, format!("Solid {}", position + 1), &mesh, file);
+        if object.report.volume.is_none() {
+            return Err(refused(
+                "One of the solids can't be turned into a closed shape.",
+            ));
+        }
+        object.solid = Some(output.put(&solid.to_brep().map_err(refused)?, "brep")?);
+        objects.push(object);
+    }
+    let findings = vec![
+        finding(
+            "nativeSolid",
+            Status::Retained,
+            "The exact shape is kept, with triangles for viewing and slicing.",
+        ),
+        finding(
+            "assemblyFeatures",
+            Status::Unsupported,
+            "Solids keep their places. Their names, how they connect and the design history aren't read.",
+        ),
+        finding(
+            "units",
+            Status::Transformed,
+            "The file's unit was converted to millimetres.",
+        ),
+    ];
+    Ok(on_one_plate(objects, "embedded", findings))
+}
+
+/// Converts a file that can hold several objects.
+fn several(model: Model, output: &mut Output) -> Result<Scene<String>, ReadError> {
+    // Copies of an object share one mesh or picture, so each is written once.
+    let mut meshes: HashMap<*const Mesh, (String, studio_mesh::Report)> = HashMap::new();
+    let mut images: HashMap<*const Image, String> = HashMap::new();
+    let filament_id = |position: usize| position as u32 + 1;
+    let mut objects = Vec::with_capacity(model.objects.len());
+    for (position, object) in model.objects.iter().enumerate() {
+        let key = Arc::as_ptr(&object.mesh);
+        let (file, report) = match meshes.get(&key) {
+            Some(done) => done.clone(),
+            None => {
+                let done = (
+                    output.put(&object.mesh.to_stl(), "stl")?,
+                    object.mesh.report(),
+                );
+                meshes.entry(key).or_insert(done).clone()
+            }
+        };
+        let texture = match &object.texture {
+            None => None,
+            Some(texture) => {
+                let key = Arc::as_ptr(&texture.image);
+                let image = match images.get(&key) {
+                    Some(done) => done.clone(),
+                    None => {
+                        let png = texture
+                            .image
+                            .to_png()
+                            .ok_or_else(|| refused("A picture on the model can't be saved."))?;
+                        images
+                            .entry(key)
+                            .or_insert(output.put(&png, "png")?)
+                            .clone()
+                    }
+                };
+                let corners = texture.corners.as_flattened().as_flattened().iter();
+                let corners: Vec<u8> = corners.flat_map(|number| number.to_le_bytes()).collect();
+                Some(Texture {
+                    image,
+                    corners: output.put(&corners, "uv")?,
+                    sampler: texture.sampler,
+                })
+            }
+        };
+        let bounds: Bounds = object
+            .mesh
+            .placed_bounds(&object.transform)
+            .map_err(refused)?;
+        objects.push(Object {
+            id: position as u32 + 1,
+            name: object.name.clone(),
+            transform: object.transform,
+            mesh: file,
+            solid: None,
+            report,
+            bounds,
+            role: object.role,
+            printable: object.printable,
+            filament: object.filament.map(filament_id),
+            colour: object.colour,
+            face_filaments: object
+                .face_filaments
+                .iter()
+                .map(|(face, filament)| (*face, filament_id(*filament)))
+                .collect(),
+            corner_colours: object
+                .corner_colours
+                .as_deref()
+                .cloned()
+                .unwrap_or_default(),
+            vendor_paint: object
+                .vendor_paint
+                .iter()
+                .map(|(face, paint)| {
+                    let paint = paint.iter().map(|(k, v)| ((*k).to_owned(), v.clone()));
+                    (*face, paint.collect())
+                })
+                .collect(),
+            vendor_role: object.vendor_role.clone(),
+            texture,
+            import: Some(0),
+            source: Some(object.source.clone()),
+        });
+    }
+    let plates = model.plates.into_iter().map(|plate| Plate {
+        id: plate.id,
+        name: plate.name,
+        objects: plate
+            .objects
+            .iter()
+            .map(|position| *position as u32 + 1)
+            .collect(),
+    });
+    let filaments = model
+        .filaments
+        .into_iter()
+        .enumerate()
+        .map(|(position, filament)| Filament {
+            id: filament_id(position),
+            material: filament.material.to_owned(),
+            name: filament.name,
+            colour: filament.colour,
+        });
+    let settings = model.settings.into_iter();
+    let findings = model
+        .findings
+        .iter()
+        .map(|found| finding(&found.feature, found.status, found.detail));
+    Ok(Scene {
+        format: FORMAT,
+        objects,
+        plates: plates.collect(),
+        filaments: filaments.collect(),
+        imports: vec![Import {
+            file_name: String::new(),
+            unit: model.source_unit,
+            settings: settings
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect(),
+            findings: findings.collect(),
+            unread_parts: model.unread_parts,
+        }],
+    })
+}

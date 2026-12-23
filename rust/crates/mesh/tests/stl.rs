@@ -295,3 +295,27 @@ fn volume_is_accurate_far_from_the_origin_and_for_scattered_parts() {
         assert_eq!(mesh.report().volume, Some(volume));
     }
 }
+
+#[test]
+fn a_written_file_reads_back_as_the_same_mesh() {
+    for case in cases().unwrap() {
+        if !case.name.ends_with(".stl") {
+            continue;
+        }
+        let Ok(mesh) = Mesh::from_stl(&fs::read(&case.path).unwrap(), Unit::Inch) else {
+            continue;
+        };
+        let written = mesh.to_stl();
+        assert_eq!(read(&written).unwrap(), mesh, "{}", case.name);
+        assert_eq!(written.len(), 84 + 50 * mesh.triangles().len());
+    }
+    // The stored direction of each triangle is right too, for programs that use it.
+    let written = Mesh::new(&CORNERS, &CUBE).unwrap().to_stl();
+    let normal: Vec<_> = written[84..96]
+        .as_chunks()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect();
+    assert_eq!(normal, [-1.0, 0.0, 0.0]);
+}

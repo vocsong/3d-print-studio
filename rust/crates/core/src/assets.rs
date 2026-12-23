@@ -32,6 +32,12 @@ pub struct StagedAsset {
     kind: String,
 }
 
+impl StagedAsset {
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+}
+
 impl Store {
     /// Copies a file into the store. Add it with [`Changes::add_asset`] to keep it.
     pub fn stage(

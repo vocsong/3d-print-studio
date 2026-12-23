@@ -1,6 +1,8 @@
 //! What an importer makes of a file that can hold several objects.
 
 use crate::{Mesh, Transform};
+use image::{ExtendedColorType, ImageEncoder as _, codecs::png::PngEncoder};
+use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
 
 pub const MAX_OBJECTS: usize = 128;
@@ -100,7 +102,7 @@ impl Object {
 }
 
 /// What a 3MF file says an object is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Role {
     Model,
     Support,
@@ -110,14 +112,14 @@ pub enum Role {
 }
 
 /// Which part of the file an object came from.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Source {
     Gltf { node: usize, part: usize },
     ThreeMf(Assembly),
 }
 
 /// Where an object sits in the file's tree of parts, so the tree can be shown and written back.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Assembly {
     /// Counts the things the file asks to print, from 0.
     pub build: usize,
@@ -128,7 +130,7 @@ pub struct Assembly {
     pub path: Vec<Step>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub index: usize,
     pub name: String,
@@ -152,12 +154,23 @@ pub struct Image {
 }
 
 /// The glTF numbers for how to enlarge, shrink and repeat an image, when the file gives them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Sampler {
     pub magnify: Option<u32>,
     pub minify: Option<u32>,
     pub wrap_s: Option<u32>,
     pub wrap_t: Option<u32>,
+}
+
+impl Image {
+    /// The picture as a PNG file.
+    pub fn to_png(&self) -> Option<Vec<u8>> {
+        let mut png = Vec::new();
+        PngEncoder::new(&mut png)
+            .write_image(&self.rgb, self.width, self.height, ExtendedColorType::Rgb8)
+            .ok()?;
+        Some(png)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,7 +194,7 @@ impl Finding {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Status {
     Retained,
     Transformed,
@@ -196,7 +209,7 @@ pub(crate) fn is_visible(c: char) -> bool {
 }
 
 /// A name from a file, without anything invisible, or `default` if nothing is left.
-pub(crate) fn clean_name(name: Option<&str>, default: &str) -> String {
+pub fn clean_name(name: Option<&str>, default: &str) -> String {
     let name: String = name
         .unwrap_or_default()
         .chars()
