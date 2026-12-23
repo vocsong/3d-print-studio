@@ -125,6 +125,8 @@ S6 lands as two PRs: first importing and the saved form of a scene, then the lib
 
 S7 lands as several PRs: the 3D view, moving and undoing, changing shapes, filaments and painting, then exporting. On 2026-12-23 the 3D view turned a 161,604-triangle model at 1600 × 1200 in 0.6 ms per frame (95th percentile) on the owner's NVIDIA card, and in 2.7 ms on the same computer's Intel graphics. That meets A11.
 
+Edits that change shapes run in the same kind of second copy as imports, with the same limits. A tool shows what it would do as soon as its values stay the same for a moment, and nothing is saved until **Apply**. Until then the result is only in memory, so trying things out leaves no files behind. On 2026-12-24 every shape edit took less than a second on a 161,604-triangle model on the owner's PC.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs

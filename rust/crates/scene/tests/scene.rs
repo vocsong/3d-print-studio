@@ -2,7 +2,8 @@ use serde_json::{Value, json};
 use studio_mesh::Mesh;
 use studio_scene::Scene;
 
-/// Two objects on two plates. Numbers that need every digit catch careless saving.
+/// Two objects on two plates, the second one made from dimensions. Numbers that need every digit
+/// catch careless saving.
 fn sample() -> Value {
     let corners = [[0.0, 0.0, 0.0], [0.1, 0.0, 0.0], [0.0, 1.0 / 3.0, 0.0]];
     let mesh = Mesh::new(&corners, &[[0, 1, 2]]).unwrap();
@@ -18,9 +19,19 @@ fn sample() -> Value {
             "group": 4, "import": 0, "source": {"Gltf": {"node": 1, "part": 0}},
         })
     };
+    let mut made_here = object(5);
+    made_here["lost_paint"] = json!({"filaments": 1, "colours": 0, "vendor": 2});
+    made_here["recipe"] = json!({
+        "base": {"shape": "block", "width": 20.1, "depth": 12.0, "height": 1.0 / 3.0},
+        "edges": {"kind": "round", "size": 2.5},
+        "holes": [{
+            "start": [1.0, 2.0, 3.0], "direction": [0.0, 0.0, -1.0], "diameter": 4.2,
+            "depth": 5.0, "count": 3, "step": [6.0, 0.0, 0.0],
+        }],
+    });
     json!({
         "format": 1,
-        "objects": [object(1), object(5)],
+        "objects": [object(1), made_here],
         "plates": [{"id": "1", "name": "First", "objects": [5]}, {"id": "b", "name": null, "objects": [1]}],
         "filaments": [
             {"id": 1, "material": "PLA", "name": null, "colour": [0, 0, 0, 255]},

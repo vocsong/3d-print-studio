@@ -3427,10 +3427,14 @@ dependencies = [
 name = "studio-edit"
 version = "0.1.0"
 dependencies = [
+ "image",
  "serde",
  "serde_json",
  "sha2",
+ "studio-cad",
+ "studio-core",
  "studio-import",
+ "studio-manifold",
  "studio-mesh",
  "studio-reference",
  "studio-scene",

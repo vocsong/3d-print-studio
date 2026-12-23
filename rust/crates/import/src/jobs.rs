@@ -13,7 +13,7 @@ use std::{
 use studio_core::{AssetId, Changes, Error, Job, JobId, ProjectId, RunningJob, StagedAsset, Store};
 use studio_mesh::Unit;
 use studio_scene::Scene;
-use studio_worker::Worker;
+use studio_worker::{Worker, library_kind};
 
 /// The kind of job this is.
 pub const IMPORT: &str = "import";
@@ -121,13 +121,10 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
     let scene = scene.map_files(|name| {
         job.check()?;
         if let Entry::Vacant(entry) = files.entry(name.clone()) {
-            let kind = match name.rsplit_once('.') {
-                Some((_, "stl")) => "mesh",
-                Some((_, "brep")) => "solid",
-                Some((_, "png")) => "texture",
-                _ => "texture corners",
-            };
-            entry.insert(store.stage(&mut made.open(&name)?, &name, kind)?);
+            // Opening it fails if it's some other kind.
+            let mut file = made.open(&name)?;
+            let kind = library_kind(&name).unwrap_or_default();
+            entry.insert(store.stage(&mut file, &name, kind)?);
         }
         Ok::<_, Error>(name)
     })?;

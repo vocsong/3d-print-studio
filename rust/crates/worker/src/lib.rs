@@ -9,7 +9,7 @@
 
 mod files;
 
-pub use files::{Files, MAX_OUTPUT_BYTES, Output};
+pub use files::{Files, MAX_OUTPUT_BYTES, Output, library_kind};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;

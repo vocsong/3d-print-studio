@@ -34,6 +34,9 @@ impl Default for Repair {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Repaired {
     pub mesh: Mesh,
+    /// The old triangle behind each of the first ones, and whether it was turned around. Added
+    /// triangles come after them.
+    pub kept: Vec<(u32, bool)>,
     pub removed: usize,
     pub added: usize,
 }
@@ -47,20 +50,25 @@ impl Mesh {
             ));
         }
         let mut seen = HashSet::new();
-        let mut triangles: Vec<[u32; 3]> = Vec::new();
-        for (triangle, corners) in self.triangles().iter().zip(self.corners()) {
+        let mut kept: Vec<u32> = Vec::new();
+        for (number, (triangle, corners)) in self.triangles().iter().zip(self.corners()).enumerate()
+        {
             let mut key = *triangle;
             key.sort_unstable();
             if !is_degenerate(&corners) && seen.insert(key) {
-                triangles.push(*triangle);
+                kept.push(number as u32);
             }
         }
+        let old = |number: &u32| self.triangles()[*number as usize];
         if options.smallest_piece > 1 {
-            triangles = without_small_pieces(&triangles, options.smallest_piece);
-            if triangles.is_empty() {
+            let triangles: Vec<_> = kept.iter().map(old).collect();
+            let large = large_pieces(&triangles, options.smallest_piece);
+            kept = large.into_iter().map(|n| kept[n as usize]).collect();
+            if kept.is_empty() {
                 return Err(MeshError::Edit("every piece is small enough to be removed"));
             }
         }
+        let mut triangles: Vec<_> = kept.iter().map(old).collect();
         let removed = self.triangles().len() - triangles.len();
 
         if options.fix_normals {
@@ -76,8 +84,10 @@ impl Mesh {
                 self.fix_normals(&mut triangles);
             }
         }
+        let turned = |(number, triangle): (u32, &[u32; 3])| (number, old(&number) != *triangle);
         Ok(Repaired {
             mesh: self.with_triangles(&triangles)?,
+            kept: kept.into_iter().zip(&triangles).map(turned).collect(),
             removed,
             added,
         })
@@ -122,7 +132,7 @@ impl Mesh {
         patches
     }
 
-    fn at(&self, corner: u32) -> [f64; 3] {
+    pub(crate) fn at(&self, corner: u32) -> [f64; 3] {
         wide(self.vertices()[corner as usize])
     }
 
@@ -171,7 +181,8 @@ impl Mesh {
     }
 }
 
-fn without_small_pieces(triangles: &[[u32; 3]], smallest: usize) -> Vec<[u32; 3]> {
+/// The triangles in pieces of at least this many.
+fn large_pieces(triangles: &[[u32; 3]], smallest: usize) -> Vec<u32> {
     let mut kept: Vec<u32> = Pieces::new(&sides(triangles), triangles.len())
         .groups()
         .into_iter()
@@ -179,9 +190,7 @@ fn without_small_pieces(triangles: &[[u32; 3]], smallest: usize) -> Vec<[u32; 3]
         .flatten()
         .collect();
     kept.sort_unstable();
-    kept.iter()
-        .map(|&triangle| triangles[triangle as usize])
-        .collect()
+    kept
 }
 
 /// Turns triangles around until neighbours agree about which side is the outside. In each piece

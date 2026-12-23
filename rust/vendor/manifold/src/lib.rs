@@ -30,6 +30,11 @@ mod ffi {
         fn simplify(shape: &Shape, tolerance: f64) -> Result<UniquePtr<Shape>>;
         fn split(shape: &Shape, x: f64, y: f64, z: f64, offset: f64) -> Result<Halves>;
 
+        fn cuboid(x: f64, y: f64, z: f64) -> Result<UniquePtr<Shape>>;
+        fn cylinder(height: f64, radius: f64, sides: i32) -> Result<UniquePtr<Shape>>;
+        fn sphere(radius: f64, sides: i32) -> Result<UniquePtr<Shape>>;
+        fn transform(shape: &Shape, columns: &[f64]) -> Result<UniquePtr<Shape>>;
+
         type Batch;
         fn new_batch() -> Result<UniquePtr<Batch>>;
         fn add(self: Pin<&mut Batch>, shape: &Shape) -> Result<()>;
@@ -77,6 +82,30 @@ impl Solid {
         Ok(Self(shape))
     }
 
+    /// From zero to these lengths.
+    pub fn cuboid([x, y, z]: [f64; 3]) -> Result<Self, Error> {
+        Ok(Self(ffi::cuboid(x, y, z)?))
+    }
+
+    /// Stands on zero, around the Z axis.
+    pub fn cylinder(height: f64, radius: f64, sides: i32) -> Result<Self, Error> {
+        Ok(Self(ffi::cylinder(height, radius, sides)?))
+    }
+
+    /// Its middle is at zero.
+    pub fn sphere(radius: f64, sides: i32) -> Result<Self, Error> {
+        Ok(Self(ffi::sphere(radius, sides)?))
+    }
+
+    /// Three columns that turn and stretch, then one that moves.
+    pub fn transform(&self, columns: [[f64; 3]; 4]) -> Result<Self, Error> {
+        Ok(Self(ffi::transform(&self.0, columns.as_flattened())?))
+    }
+
+    pub fn translate(&self, by: [f64; 3]) -> Result<Self, Error> {
+        self.transform([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], by])
+    }
+
     pub fn is_empty(&self) -> Result<bool, Error> {
         Ok(self.0.is_empty()?)
     }
@@ -110,7 +139,16 @@ impl Solid {
         Ok((Self(halves.front), Self(halves.back)))
     }
 
+    /// Only the part that's inside the other one too.
+    pub fn inside(&self, other: &Self) -> Result<Self, Error> {
+        Self::combine_all(Operation::Intersect, &[self, other])
+    }
+
     pub fn combine(operation: Operation, solids: &[Self]) -> Result<Self, Error> {
+        Self::combine_all(operation, &solids.iter().collect::<Vec<_>>())
+    }
+
+    fn combine_all(operation: Operation, solids: &[&Self]) -> Result<Self, Error> {
         let mut batch = ffi::new_batch()?;
         for solid in solids {
             batch.pin_mut().add(&solid.0)?;

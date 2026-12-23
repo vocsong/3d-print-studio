@@ -10,16 +10,64 @@ use std::{
     fs,
     sync::Arc,
 };
+use studio_cad::Solid;
+use studio_edit::{Edit, EditError, Workshop, reshape};
 use studio_mesh::{Mesh, Unit};
 use studio_reference::cases;
 use studio_scene::{Object, Scene};
 use studio_worker::Output;
 
-/// A project and the meshes in it, by file name.
+/// A project and the files in it, by name.
 #[derive(Clone)]
 pub struct Project {
     pub scene: Scene<String>,
-    pub meshes: HashMap<String, Arc<Mesh>>,
+    pub files: Files,
+}
+
+#[derive(Clone, Default)]
+pub struct Files {
+    meshes: HashMap<String, Arc<Mesh>>,
+    bytes: HashMap<String, Vec<u8>>,
+}
+
+impl Files {
+    fn add(&mut self, bytes: Vec<u8>) -> String {
+        let name = hex_lower(&Sha256::digest(&bytes));
+        self.bytes.insert(name.clone(), bytes);
+        name
+    }
+
+    pub fn find(&self, file: &String) -> Option<Arc<Mesh>> {
+        self.meshes.get(file).cloned()
+    }
+}
+
+impl Workshop<String> for Files {
+    fn mesh(&mut self, file: &String) -> Result<Arc<Mesh>, EditError> {
+        Ok(self.meshes[file].clone())
+    }
+
+    fn add_mesh(&mut self, mesh: Mesh) -> Result<String, EditError> {
+        let name = self.add(mesh.to_stl());
+        self.meshes.insert(name.clone(), Arc::new(mesh));
+        Ok(name)
+    }
+
+    fn solid(&mut self, file: &String) -> Result<Solid, EditError> {
+        Ok(Solid::from_brep(&self.bytes[file]).unwrap().remove(0))
+    }
+
+    fn add_solid(&mut self, solid: &Solid) -> Result<String, EditError> {
+        Ok(self.add(solid.to_brep().unwrap()))
+    }
+
+    fn bytes(&mut self, file: &String) -> Result<Vec<u8>, EditError> {
+        Ok(self.bytes[file].clone())
+    }
+
+    fn add_bytes(&mut self, bytes: Vec<u8>) -> Result<String, EditError> {
+        Ok(self.add(bytes))
+    }
 }
 
 impl Project {
@@ -39,16 +87,18 @@ impl Project {
         let mut output = Output::new(folder.path().to_owned());
         let scene = studio_import::work(request, folder.path(), &mut output).unwrap();
         let scene: Scene<String> = serde_json::from_value(scene).unwrap();
-        let files = scene.objects.iter().map(|object| object.mesh.clone());
-        let meshes = files.map(|file| {
-            let bytes = fs::read(folder.path().join(&file)).unwrap();
+        let mut files = Files::default();
+        for object in &scene.objects {
+            let read = |file: &String| fs::read(folder.path().join(file)).unwrap();
+            let bytes = read(&object.mesh);
             let mesh = Mesh::from_stl(&bytes, Unit::Millimetre).unwrap();
-            (file, Arc::new(mesh))
-        });
-        Self {
-            meshes: meshes.collect(),
-            scene,
+            files.meshes.insert(object.mesh.clone(), Arc::new(mesh));
+            let corners = object.texture.as_ref().map(|texture| &texture.corners);
+            for file in object.solid.iter().chain(corners) {
+                files.bytes.insert(file.clone(), read(file));
+            }
         }
+        Self { scene, files }
     }
 
     pub fn empty() -> Self {
@@ -57,12 +107,15 @@ impl Project {
                 filaments: Vec::new(),
                 ..Scene::blank()
             },
-            meshes: HashMap::new(),
+            files: Files::default(),
         }
     }
 
-    pub fn mesh(&self, file: &String) -> Option<Arc<Mesh>> {
-        self.meshes.get(file).cloned()
+    /// Does any edit, and gives back what else the user should know.
+    pub fn change(&self, edit: &Edit) -> Result<(Self, Vec<String>), EditError> {
+        let mut files = self.files.clone();
+        let (scene, notes) = reshape(&self.scene, edit, &mut files)?;
+        Ok((Self { scene, files }, notes))
     }
 
     pub fn ids(&self, positions: &[usize]) -> Vec<u32> {
@@ -106,7 +159,7 @@ impl Project {
     }
 
     fn describe_object(&self, object: &Object<String>, filament: &dyn Fn(u32) -> usize) -> Value {
-        let mesh = &self.meshes[&object.mesh];
+        let mesh = &self.files.meshes[&object.mesh];
         assert_eq!(mesh.report(), object.report);
         let corners = mesh.corners().flatten().flatten();
         let bytes: Vec<u8> = corners.flat_map(f32::to_le_bytes).collect();
@@ -114,7 +167,11 @@ impl Project {
         let rows = object.transform.rows().iter().flatten().copied();
         let mut found = json!({
             "name": object.name,
-            "kind": if object.solid.is_some() { "imported_solid" } else { "mesh" },
+            "kind": match (&object.solid, &object.recipe) {
+                (Some(_), _) => "imported_solid",
+                (_, Some(_)) => "parametric",
+                _ => "mesh",
+            },
             "matrix": rows.chain([0.0, 0.0, 0.0, 1.0]).collect::<Vec<_>>(),
             "bounds": [object.bounds.min, object.bounds.max],
             "geometryReport": {
@@ -155,6 +212,19 @@ impl Project {
         if !paint.is_empty() {
             found["paint"] = paint.into();
         }
+        let mut lost = Map::new();
+        for (layer, count) in [
+            ("faceFilaments", object.lost_paint.filaments),
+            ("displayColors", object.lost_paint.colours),
+            ("vendor", object.lost_paint.vendor),
+        ] {
+            if count > 0 {
+                lost.insert(layer.into(), count.into());
+            }
+        }
+        if !lost.is_empty() {
+            found["lostPaint"] = lost.into();
+        }
         found
     }
 }
@@ -162,7 +232,10 @@ impl Project {
 /// Python's answer, without the checks it says it didn't run.
 pub fn tidy(mut scene: Value) -> Value {
     for object in scene["objects"].as_array_mut().unwrap() {
+        let object = object.as_object_mut().unwrap();
+        object.remove("featureGraph");
         let report = object["geometryReport"].as_object_mut().unwrap();
+        report.remove("fitCoupon");
         report.retain(|_, value| value != "notTested");
     }
     scene

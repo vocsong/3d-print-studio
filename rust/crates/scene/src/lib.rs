@@ -3,6 +3,10 @@
 //! Shapes and pictures are too big to save here, so the scene names the files that hold them.
 //! `F` is that name: a database number once the scene is saved, or a file name before that.
 
+mod recipe;
+
+pub use recipe::{Base, DIMENSIONS, EdgeKind, Edges, Holes, MAX_HOLE_PATTERNS, Recipe};
+
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -55,6 +59,12 @@ pub struct Object<F> {
     pub vendor_paint: BTreeMap<u32, BTreeMap<String, String>>,
     /// Another slicer's use for this part. Such parts never print.
     pub vendor_role: Option<String>,
+    /// Paint that was lost when the shape under it changed. It stays until the user has seen it.
+    #[serde(default, skip_serializing_if = "LostPaint::is_empty")]
+    pub lost_paint: LostPaint,
+    /// How the shape was made, for parts made here from dimensions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<Recipe>,
     pub texture: Option<Texture<F>>,
     /// Objects with the same number belong together, such as the parts of one lamp.
     #[serde(default)]
@@ -81,6 +91,35 @@ pub struct Plate {
     pub name: Option<String>,
     /// [`Object::id`]s.
     pub objects: Vec<u32>,
+}
+
+/// How many triangles lost each kind of paint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LostPaint {
+    pub filaments: usize,
+    pub colours: usize,
+    /// Another slicer's painting.
+    pub vendor: usize,
+}
+
+impl LostPaint {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn total(&self) -> usize {
+        self.filaments + self.colours + self.vendor
+    }
+
+    #[must_use]
+    pub fn and(self, more: Self) -> Self {
+        Self {
+            filaments: self.filaments + more.filaments,
+            colours: self.colours + more.colours,
+            vendor: self.vendor + more.vendor,
+        }
+    }
 }
 
 /// A filament the model asks for. The user still picks a real spool.
@@ -208,6 +247,13 @@ impl<F> Scene<F> {
                 "an object's size doesn't make sense",
             )?;
             need(
+                object
+                    .recipe
+                    .as_ref()
+                    .is_none_or(|recipe| recipe.check().is_ok()),
+                "a part's dimensions can't be used",
+            )?;
+            need(
                 object.vendor_role.is_none() || !object.printable,
                 "it would print a part that another slicer uses as a tool",
             )?;
@@ -330,6 +376,8 @@ impl<F> Scene<F> {
                 corner_colours: object.corner_colours,
                 vendor_paint: object.vendor_paint,
                 vendor_role: object.vendor_role,
+                lost_paint: object.lost_paint,
+                recipe: object.recipe,
                 texture: match object.texture {
                     Some(texture) => Some(Texture {
                         image: rename(texture.image)?,

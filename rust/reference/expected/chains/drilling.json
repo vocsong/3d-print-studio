@@ -1,0 +1,523 @@
+{
+ "model": "solid-bounds-cylinder.step",
+ "steps": [
+  {
+   "objects": [
+    0
+   ],
+   "operation": "addHole",
+   "parameters": {
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "depth": 100,
+    "diameter": 10,
+    "start": [
+     4,
+     -3,
+     0
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -16.0,
+        -23.0,
+        8.0
+       ],
+       [
+        24.0,
+        17.0,
+        43.0
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 672,
+       "vertices": 336,
+       "volumeMm3": 41194.96415670496,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "imported_solid",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Solid 1",
+      "texture": false,
+      "trianglesSha256": "2aa9731fea305d9da681e7510e387ba1050dd7e6cea25874fee500d5d5468911"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "rotate",
+   "parameters": {
+    "degrees": [
+     90,
+     0,
+     30
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -22.07050807568877,
+        -28.15544456622768,
+        5.5
+       ],
+       [
+        30.070508075688775,
+        22.155444566227676,
+        45.5
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 672,
+       "vertices": 336,
+       "volumeMm3": 41194.96415670496,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "imported_solid",
+      "matrix": [
+       0.8660254037844387,
+       -3.0616169978683824e-17,
+       0.49999999999999994,
+       -12.214101615137753,
+       0.49999999999999994,
+       5.3028761936245346e-17,
+       -0.8660254037844387,
+       17.083647796503186,
+       0.0,
+       1.0,
+       6.123233995736766e-17,
+       28.5,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Solid 1",
+      "texture": false,
+      "trianglesSha256": "2aa9731fea305d9da681e7510e387ba1050dd7e6cea25874fee500d5d5468911"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "scale",
+   "parameters": {
+    "factors": [
+     2,
+     2,
+     2
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -48.141016151377556,
+        -53.31088913245536,
+        -14.5
+       ],
+       [
+        56.14101615137754,
+        47.31088913245535,
+        65.5
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 672,
+       "vertices": 336,
+       "volumeMm3": 41194.96415670496,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "imported_solid",
+      "matrix": [
+       1.7320508075688774,
+       -6.123233995736765e-17,
+       0.9999999999999999,
+       -28.428203230275514,
+       0.9999999999999999,
+       1.0605752387249069e-16,
+       -1.7320508075688774,
+       37.16729559300637,
+       0.0,
+       2.0,
+       1.2246467991473532e-16,
+       31.5,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Solid 1",
+      "texture": false,
+      "trianglesSha256": "2aa9731fea305d9da681e7510e387ba1050dd7e6cea25874fee500d5d5468911"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "addHole",
+   "parameters": {
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "depth": 200,
+    "diameter": 6,
+    "start": [
+     4,
+     -100,
+     25
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -48.141016151377556,
+        -53.31088913245536,
+        -14.5
+       ],
+       [
+        56.14101615137754,
+        47.31088913245535,
+        65.5
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1566,
+       "vertices": 779,
+       "volumeMm3": 41048.65921695933,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "imported_solid",
+      "matrix": [
+       1.7320508075688774,
+       -6.123233995736765e-17,
+       0.9999999999999999,
+       -28.428203230275514,
+       0.9999999999999999,
+       1.0605752387249069e-16,
+       -1.7320508075688774,
+       37.16729559300637,
+       0.0,
+       2.0,
+       1.2246467991473532e-16,
+       31.5,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Solid 1",
+      "texture": false,
+      "trianglesSha256": "94496fbaaa6552eb192ac344c9402e357deb767b392b9b444fc2a996762e1a5c"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "addHole",
+   "parameters": {
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "depth": 10,
+    "diameter": 6,
+    "start": [
+     500,
+     0,
+     0
+    ]
+   },
+   "refused": "STEP hole must remove material and leave one valid solid"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "scale",
+   "parameters": {
+    "factors": [
+     1,
+     1,
+     1.5
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -48.141016151377556,
+        -53.31088913245536,
+        -34.5
+       ],
+       [
+        56.14101615137754,
+        47.31088913245535,
+        85.5
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 1566,
+       "vertices": 779,
+       "volumeMm3": 41048.65921695933,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "imported_solid",
+      "matrix": [
+       1.7320508075688774,
+       -6.123233995736765e-17,
+       0.9999999999999999,
+       -28.428203230275514,
+       0.9999999999999999,
+       1.0605752387249069e-16,
+       -1.7320508075688774,
+       37.16729559300637,
+       0.0,
+       3.0,
+       1.8369701987210297e-16,
+       34.5,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Solid 1",
+      "texture": false,
+      "trianglesSha256": "94496fbaaa6552eb192ac344c9402e357deb767b392b9b444fc2a996762e1a5c"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "addHole",
+   "parameters": {
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "depth": 200,
+    "diameter": 6,
+    "start": [
+     4,
+     -100,
+     25
+    ]
+   },
+   "refused": "Exact STEP hole requires an isometric or uniformly scaled instance"
+  },
+  {
+   "objects": [
+    0
+   ],
+   "operation": "planeCut",
+   "parameters": {
+    "keep": "positive",
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "point": [
+     4,
+     -3,
+     30
+    ]
+   },
+   "scene": {
+    "filaments": [],
+    "objects": [
+     {
+      "bounds": [
+       [
+        -48.04309844970703,
+        -53.254356384277344,
+        30.0
+       ],
+       [
+        56.0431022644043,
+        47.25436019897461,
+        85.5
+       ]
+      ],
+      "geometryReport": {
+       "boundaryEdges": 0,
+       "components": 1,
+       "degenerateFaces": 0,
+       "nonManifoldEdges": 0,
+       "selfIntersections": "notTested",
+       "supportNeeds": "notTested",
+       "thinFeatures": "notTested",
+       "triangles": 304,
+       "vertices": 154,
+       "volumeMm3": 228206.38349014366,
+       "watertight": true,
+       "windingConsistent": true
+      },
+      "kind": "mesh",
+      "matrix": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "Solid 1",
+      "texture": false,
+      "trianglesSha256": "85fad49e34f28f74151c030ecbe8c5ef5b307b031f75edc3e33137a8873061c2"
+     }
+    ],
+    "plates": [
+     {
+      "id": "1",
+      "objects": [
+       0
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

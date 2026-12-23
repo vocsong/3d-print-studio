@@ -44,6 +44,10 @@ impl Bounds {
         }
     }
 
+    pub(crate) fn contains(&self, other: &Self) -> bool {
+        (0..3).all(|axis| self.min[axis] <= other.min[axis] && self.max[axis] >= other.max[axis])
+    }
+
     pub fn size(&self) -> Point {
         std::array::from_fn(|axis| self.max[axis] - self.min[axis])
     }

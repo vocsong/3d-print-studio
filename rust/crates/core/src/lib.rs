@@ -12,7 +12,7 @@ mod secrets;
 
 pub use assets::{Asset, MAX_ASSET_BYTES, StagedAsset};
 pub use error::Error;
-pub use jobs::{Job, JobState, MAX_ATTEMPTS, RunningJob};
+pub use jobs::{Job, JobState, MAX_ATTEMPTS, RunningJob, WorkFolder};
 pub use library::{Details, Filter, Labels, MAX_COLLECTION, MAX_TAG, MAX_TAGS, MAX_TITLE, Shelf};
 pub use projects::{Project, Revision, Steps, Version};
 pub use secrets::{MemorySecrets, Secret, SecretError, Secrets, SystemSecrets};

@@ -70,6 +70,48 @@ impl Transform {
         self.determinant() < 0.0
     }
 
+    /// How much larger it makes everything, if that's the same in every direction.
+    pub fn uniform_scale(&self) -> Option<f64> {
+        let [smallest, largest] = scales(&self.0);
+        (largest - smallest <= largest * 1e-9).then_some(largest)
+    }
+
+    /// The point that ends up here.
+    pub fn undo(&self, point: [f64; 3]) -> [f64; 3] {
+        self.undo_linear(std::array::from_fn(|row| point[row] - self.0[row][3]))
+    }
+
+    /// The direction that ends up this way, with length 1.
+    pub fn undo_direction(&self, direction: [f64; 3]) -> [f64; 3] {
+        let back = self.undo_linear(direction);
+        let length = dot(back, back).sqrt();
+        back.map(|part| part / length)
+    }
+
+    fn undo_linear(&self, vector: [f64; 3]) -> [f64; 3] {
+        let part = |row: usize, column: usize| self.0[row][column];
+        if self.uniform_scale().is_none() {
+            // Cramer's rule. A transform never flattens anything, so this doesn't divide by zero.
+            let column = |column: usize| [0, 1, 2].map(|row| part(row, column));
+            let [x, y, z] = [0, 1, 2].map(column);
+            let volume = |a, b, c| dot(a, cross(b, c));
+            let whole = volume(x, y, z);
+            let shares = [
+                volume(vector, y, z),
+                volume(x, vector, z),
+                volume(x, y, vector),
+            ];
+            return shares.map(|share| share / whole);
+        }
+        // For turns, mirrors and a uniform scale, swapping rows and columns undoes everything but
+        // the scale, which is then there twice. That's more exact.
+        let square: f64 = (0..3).map(|row| part(row, 0) * part(row, 0)).sum();
+        std::array::from_fn(|column| {
+            let sum: f64 = (0..3).map(|row| part(row, column) * vector[row]).sum();
+            sum / square
+        })
+    }
+
     /// How many times larger it makes a volume.
     pub fn volume_factor(&self) -> f64 {
         self.determinant().abs()
