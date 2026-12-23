@@ -1938,6 +1938,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "memory-stats"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c73f5c649995a115e1a0220b35e4df0a1294500477f97a91d0660fb5abeb574a"
+dependencies = [
+ "libc",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3343,6 +3353,11 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "egui_kittest",
+ "studio-core",
+ "studio-import",
+ "studio-mesh",
+ "studio-reference",
+ "tempfile",
 ]
 
 [[package]]
@@ -3362,6 +3377,22 @@ dependencies = [
  "sha2",
  "tempfile",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "studio-import"
+version = "0.1.0"
+dependencies = [
+ "memory-stats",
+ "serde",
+ "serde_json",
+ "sha2",
+ "studio-cad",
+ "studio-core",
+ "studio-mesh",
+ "studio-reference",
+ "studio-scene",
+ "tempfile",
 ]
 
 [[package]]
@@ -3394,6 +3425,15 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "studio-scene"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "studio-mesh",
 ]
 
 [[package]]

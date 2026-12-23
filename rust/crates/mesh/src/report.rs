@@ -5,9 +5,11 @@ use crate::{
     edges::{Pieces, edges, sides},
 };
 
+use serde::{Deserialize, Serialize};
+
 type Point = [f64; 3];
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Report {
     pub triangles: usize,
     pub vertices: usize,
@@ -27,7 +29,7 @@ pub struct Report {
     pub volume: Option<f64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Bounds {
     pub min: Point,
     pub max: Point,
@@ -59,10 +61,25 @@ pub(crate) fn dot(a: Point, b: Point) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-pub(crate) fn is_degenerate(corners: &[[f32; 3]; 3]) -> bool {
+/// Twice the triangle's area, along the direction it faces.
+fn area_vector(corners: &[[f32; 3]; 3]) -> Point {
     let [a, b, c] = corners.map(wide);
-    let normal = cross(minus(b, a), minus(c, a));
+    cross(minus(b, a), minus(c, a))
+}
+
+pub(crate) fn is_degenerate(corners: &[[f32; 3]; 3]) -> bool {
+    let normal = area_vector(corners);
     dot(normal, normal).sqrt() <= 1e-12
+}
+
+/// The direction the triangle faces, with length 1, or zero if it has no area.
+pub(crate) fn normal(corners: &[[f32; 3]; 3]) -> Point {
+    if is_degenerate(corners) {
+        return [0.0; 3];
+    }
+    let normal = area_vector(corners);
+    let length = dot(normal, normal).sqrt();
+    normal.map(|value| value / length)
 }
 
 impl Mesh {

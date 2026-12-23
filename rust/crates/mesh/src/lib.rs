@@ -73,7 +73,7 @@ impl fmt::Display for MeshError {
 impl std::error::Error for MeshError {}
 
 /// The unit a file's numbers are in. STL files don't say, so the user picks one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Unit {
     Micron,
     Millimetre,

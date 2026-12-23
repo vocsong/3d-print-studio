@@ -11,9 +11,14 @@ path = "src/main.rs"
 
 [dependencies]
 eframe = { version = "=0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "wgpu"] }
+studio-import = { path = "../crates/import" }
 
 [dev-dependencies]
 egui_kittest = { version = "=0.38.1", features = ["eframe", "wgpu"] }
+studio-core = { path = "../crates/core" }
+studio-mesh = { path = "../crates/mesh" }
+studio-reference = { path = "../reference" }
+tempfile = "3"
 
 [lints]
 workspace = true

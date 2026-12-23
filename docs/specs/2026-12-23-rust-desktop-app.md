@@ -105,7 +105,7 @@ Each Rust area gets its own feature-map row, with formatting, `clippy` and tests
 | S3 | Storage, assets, revisions, jobs, secrets | S1 | `rust/crates/core` | A4; a killed test job saves nothing partial and recovers; secrets never reach the database or logs | L0 L1 |
 | S4 | Reference-file generator and comparer | S1 | `rust/reference` | Python output is repeatable | L0 L1 |
 | S5 | Mesh crate: STL, 3MF, glTF, repair, booleans | S4 | `rust/crates/mesh` | A2 for the STL, 3MF and glTF fixtures | L0 L1 |
-| S6 | App shell, library, STEP file screening and import | S2, S3, S5 | `rust/app/library`, `rust/crates/import` | A2 in full; import, tag and reopen a project | L0 L1 L2 |
+| S6 | App shell, library, STEP file screening and import | S2, S3, S5 | `rust/app/library`, `rust/crates/import`, `rust/crates/scene` | A2 in full; import, tag and reopen a project | L0 L1 L2 |
 | S7 | 3D workspace, edits, parametric parts, painting, and exporting 3MF, STEP and STL | S6 | `rust/app/workspace`, `rust/crates/edit` | A3, A11 | L0 L1 L2 |
 | S8 | Measurement and printability checks | S7 | `rust/crates/inspect` | Matches reference files | L0 L1 L2 |
 | S9 | Slicing, sandbox, Prepare | S7 | `rust/crates/slicer`, `rust/app/prepare` | A5 | L0 L1 L2 |
@@ -121,7 +121,7 @@ Ready first: S1. Then S2, S3 and S4 in any order.
 
 S5 lands as four PRs to keep each one reviewable: STL and mesh facts, then glTF, then 3MF, then repair and booleans. The data Studio adds to its own 3MF files is read back once S7 can write them. Holes, bases, text and reliefs use the same solid operations and come with the other edits in S7.
 
-S6 runs imports in a separate helper process, so a crash inside the CAD library can't take the app down.
+S6 lands as two PRs: first importing and the saved form of a scene, then the library screen. Imports run in a second copy of the app that only reads the file. If a damaged file crashes the CAD library, uses more than 3 GB of memory or takes over 200 seconds, only that copy stops. The limits are the Python version's.
 
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate

@@ -2,8 +2,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
-use std::cell::Cell;
+use std::{cell::Cell, env, path::Path, process::ExitCode};
 use studio_app::{StudioApp, TITLE};
+use studio_import::{WORKER_FLAG, run_worker};
 
 /// Opens the window, waits until it has drawn, then closes it. Tests and installers use this
 /// to prove the app starts on a machine.
@@ -27,14 +28,32 @@ impl eframe::App for WindowCheck<'_> {
     }
 }
 
-fn main() -> eframe::Result {
+fn main() -> ExitCode {
+    let arguments: Vec<_> = env::args_os().skip(1).collect();
+    // The app starts itself like this to read model files. See `studio_import`.
+    if let [flag, folder] = &arguments[..]
+        && flag == WORKER_FLAG
+    {
+        return run_worker(Path::new(folder));
+    }
+    let check = arguments.first().is_some_and(|flag| flag == CHECK_WINDOW);
+    match show_window(check) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn show_window(check: bool) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([900.0, 600.0]),
         ..Default::default()
     };
-    if std::env::args().nth(1).as_deref() == Some(CHECK_WINDOW) {
+    if check {
         let frames = Cell::new(0);
         let check = WindowCheck {
             app: StudioApp,

@@ -1,0 +1,98 @@
+use serde_json::{Value, json};
+use studio_mesh::Mesh;
+use studio_scene::Scene;
+
+/// Two objects on two plates. Numbers that need every digit catch careless saving.
+fn sample() -> Value {
+    let corners = [[0.0, 0.0, 0.0], [0.1, 0.0, 0.0], [0.0, 1.0 / 3.0, 0.0]];
+    let mesh = Mesh::new(&corners, &[[0, 1, 2]]).unwrap();
+    let object = |id: u32| {
+        json!({
+            "id": id, "name": "Part", "mesh": 7, "solid": 8,
+            "transform": [[0.1, 0.0, 0.0, 1e-17], [0.0, 1.0 / 3.0, 0.0, 2.2], [0.0, 0.0, 1.0, 5.0]],
+            "report": mesh.report(), "bounds": mesh.bounds(),
+            "role": "Model", "printable": true, "filament": 1, "colour": [1, 2, 3, 255],
+            "face_filaments": {"0": 2}, "corner_colours": {"0": [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2]]},
+            "vendor_paint": {"0": {"paint_color": "4"}}, "vendor_role": null,
+            "texture": {"image": 9, "corners": 10, "sampler": {"magnify": 9729, "minify": null, "wrap_s": null, "wrap_t": null}},
+            "import": 0, "source": {"Gltf": {"node": 1, "part": 0}},
+        })
+    };
+    json!({
+        "format": 1,
+        "objects": [object(1), object(5)],
+        "plates": [{"id": "1", "name": "First", "objects": [5]}, {"id": "b", "name": null, "objects": [1]}],
+        "filaments": [
+            {"id": 1, "material": "PLA", "name": null, "colour": [0, 0, 0, 255]},
+            {"id": 2, "material": "PETG", "name": "Blue", "colour": [0, 0, 255, 255]},
+        ],
+        "imports": [{
+            "file_name": "part.glb", "unit": "metre", "settings": {"layer_height": 0.2},
+            "findings": [{"feature": "units", "status": "Transformed", "detail": "Converted."}],
+            "unread_parts": [],
+        }],
+    })
+}
+
+fn load(value: &Value) -> Result<Scene<i64>, String> {
+    let scene: Scene<i64> =
+        serde_json::from_str(&value.to_string()).map_err(|error| error.to_string())?;
+    scene.check().map_err(|error| error.to_string())?;
+    Ok(scene)
+}
+
+#[test]
+fn saving_and_loading_changes_nothing() {
+    let scene = load(&sample()).unwrap();
+    let saved = serde_json::to_string(&scene).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&saved).unwrap(), sample());
+    assert_eq!(load(&serde_json::from_str(&saved).unwrap()).unwrap(), scene);
+}
+
+#[test]
+fn every_file_is_renamed() {
+    let scene = load(&sample()).unwrap();
+    let mut seen = Vec::new();
+    let renamed = scene.map_files(|file| {
+        seen.push(file);
+        Ok::<_, ()>(file + 100)
+    });
+    assert_eq!(seen, [7, 8, 9, 10, 7, 8, 9, 10]);
+    let object = &renamed.unwrap().objects[1];
+    let texture = object.texture.as_ref().unwrap();
+    let files = (object.mesh, object.solid, texture.image, texture.corners);
+    assert_eq!(files, (107, Some(108), 109, 110));
+    let failed = load(&sample()).unwrap().map_files(|_| Err::<(), _>("no"));
+    assert_eq!(failed.unwrap_err(), "no");
+}
+
+#[test]
+fn scenes_that_contradict_themselves_are_refused() {
+    for (place, value) in [
+        ("/format", json!(2)),
+        ("/plates", json!([])),
+        ("/plates/0/objects", json!([])),
+        ("/plates/0/objects", json!([5, 1])),
+        ("/plates/0/objects", json!([5, 5])),
+        ("/plates/0/objects", json!([5, 6])),
+        ("/plates/1/id", json!("1")),
+        ("/objects/0/id", json!(5)),
+        ("/filaments/1/id", json!(1)),
+        ("/objects/0/filament", json!(3)),
+        ("/objects/0/face_filaments", json!({"0": 3})),
+        ("/objects/0/face_filaments", json!({"1": 1})),
+        ("/objects/0/vendor_paint", json!({"9": {}})),
+        ("/objects/0/import", json!(1)),
+        // Flat, so nothing could be drawn or printed.
+        ("/objects/0/transform/0", json!([0.0, 0.0, 0.0, 0.0])),
+        ("/objects/0/role", json!("Unknown")),
+        (
+            "/filaments/0",
+            json!({"id": 1, "material": "PLA", "name": null, "colour": [0, 0, 0, 255], "new": 1}),
+        ),
+    ] {
+        let mut scene = sample();
+        *scene.pointer_mut(place).unwrap() = value.clone();
+        assert!(load(&scene).is_err(), "{place} = {value}");
+    }
+}

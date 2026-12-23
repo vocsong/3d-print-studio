@@ -1,5 +1,7 @@
 //! Where an object sits on the plate.
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     Bounds, MAX_COORDINATE, Mesh, MeshError,
     report::{cross, dot},
@@ -7,8 +9,23 @@ use crate::{
 
 /// Moves, turns, stretches or mirrors. The last row of the full 4×4 matrix is always 0 0 0 1,
 /// so only the first three are kept.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "[[f64; 4]; 3]", into = "[[f64; 4]; 3]")]
 pub struct Transform([[f64; 4]; 3]);
+
+impl TryFrom<[[f64; 4]; 3]> for Transform {
+    type Error = MeshError;
+
+    fn try_from(rows: [[f64; 4]; 3]) -> Result<Self, MeshError> {
+        Self::new(rows)
+    }
+}
+
+impl From<Transform> for [[f64; 4]; 3] {
+    fn from(transform: Transform) -> Self {
+        transform.0
+    }
+}
 
 const SMALLEST_SCALE: f64 = 1e-8;
 const LARGEST_SCALE: f64 = 1e4;
