@@ -18,7 +18,7 @@ const DAMAGED: &str = "its description is damaged";
 const TOO_COMPLEX: &str = "its description is too complex";
 
 /// Definitions (`<!DOCTYPE …>`) are refused: they can include other files, or expand endlessly.
-pub(crate) fn parse(bytes: &[u8]) -> Result<Document<'_>, MeshError> {
+pub fn parse(bytes: &[u8]) -> Result<Document<'_>, MeshError> {
     let text = str::from_utf8(bytes).map_err(|_| bad(DAMAGED))?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     check_header(text)?;
@@ -140,23 +140,20 @@ fn check_size(text: &str) -> Result<(), MeshError> {
     Ok(())
 }
 
-pub(crate) fn children<'a, 'input>(
+pub fn children<'a, 'input>(
     node: Node<'a, 'input>,
 ) -> impl DoubleEndedIterator<Item = Node<'a, 'input>> {
     node.children().filter(Node::is_element)
 }
 
 /// The one child with this name, or `None` if there are none or several.
-pub(crate) fn only<'a, 'input>(
-    node: Node<'a, 'input>,
-    name: (&str, &str),
-) -> Option<Node<'a, 'input>> {
+pub fn only<'a, 'input>(node: Node<'a, 'input>, name: (&str, &str)) -> Option<Node<'a, 'input>> {
     let mut found = children(node).filter(|child| child.has_tag_name(name));
     found.next().filter(|_| found.next().is_none())
 }
 
 /// Short, visible text that identifies something.
-pub(crate) fn identifier(text: Option<&str>) -> Result<&str, MeshError> {
+pub fn identifier(text: Option<&str>) -> Result<&str, MeshError> {
     let usable = |text: &&str| {
         !text.is_empty() && text.chars().count() <= 160 && text.chars().all(is_visible)
     };
@@ -164,7 +161,7 @@ pub(crate) fn identifier(text: Option<&str>) -> Result<&str, MeshError> {
 }
 
 /// A plain whole number.
-pub(crate) fn whole(text: Option<&str>, min: usize, max: usize) -> Result<usize, MeshError> {
+pub fn whole(text: Option<&str>, min: usize, max: usize) -> Result<usize, MeshError> {
     let digits = |text: &&str| {
         (1..=10).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit())
     };
@@ -175,7 +172,7 @@ pub(crate) fn whole(text: Option<&str>, min: usize, max: usize) -> Result<usize,
 }
 
 /// A plain decimal number, no further than `limit` from zero.
-pub(crate) fn number(text: Option<&str>, limit: f64) -> Result<f64, MeshError> {
+pub fn number(text: Option<&str>, limit: f64) -> Result<f64, MeshError> {
     let plain =
         |byte: u8| byte.is_ascii_digit() || matches!(byte, b'+' | b'-' | b'.' | b'e' | b'E');
     let number = text

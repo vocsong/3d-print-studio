@@ -14,7 +14,7 @@ mod stl;
 mod surface;
 mod threemf;
 mod transform;
-mod xml;
+pub mod xml;
 
 pub use gltf::MAX_GLTF_BYTES;
 pub use model::{
@@ -22,7 +22,7 @@ pub use model::{
     MAX_PAINTED, Model, Notes, Object, Plate, Role, Sampler, Source, Status, Step, Texture,
     clean_name,
 };
-pub use package::{MAX_3MF_BYTES, MAX_NOTES, MAX_PART, STUDIO_NOTES};
+pub use package::{MAX_3MF_BYTES, MAX_NOTES, MAX_PART, Package, PackageLimits, STUDIO_NOTES};
 pub use repair::{Repair, Repaired};
 pub use report::{Bounds, Report};
 pub use solid::{Combine, Keep};
