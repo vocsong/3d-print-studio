@@ -3,6 +3,10 @@
 //! Every [`Solid`] has passed the same checks: OCCT calls it valid, it has a positive
 //! volume and it stays within the face limit. Nothing here returns an unchecked shape.
 
+mod step;
+
+pub use step::check_step;
+
 use cadrum::{DVec3, Step, SurfaceKind, Tessellation};
 use std::fmt;
 
@@ -25,6 +29,9 @@ fn usable_point(point: DVec3) -> bool {
 #[derive(Debug, Clone, PartialEq)]
 pub enum CadError {
     TooLarge,
+    /// The STEP file was refused before the CAD library saw it. Completes the sentence "This
+    /// STEP file can't be used: …".
+    Step(&'static str),
     /// OCCT couldn't read, write or build the shape.
     Kernel(String),
     NoSolid,
@@ -36,6 +43,7 @@ impl fmt::Display for CadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::TooLarge => write!(f, "The CAD file is larger than 24 MiB."),
+            Self::Step(reason) => write!(f, "This STEP file can't be used: {reason}."),
             Self::Kernel(detail) => write!(f, "The CAD engine couldn't process this: {detail}"),
             Self::NoSolid => write!(f, "The file has no solid."),
             Self::Invalid => write!(f, "The shape isn't a valid closed solid."),
@@ -105,13 +113,10 @@ impl Solid {
     }
 
     /// Reads every solid in a STEP file, converting its units to millimetres. Fails if any is
-    /// unusable. OCCT repairs some faults while reading.
-    ///
-    /// This doesn't screen the file's text. The importer must do that before calling it.
+    /// unusable. OCCT repairs some faults while reading. It only sees files that pass
+    /// [`check_step`].
     pub fn from_step(bytes: &[u8]) -> Result<Vec<Self>, CadError> {
-        if bytes.len() > MAX_FILE_BYTES {
-            return Err(CadError::TooLarge);
-        }
+        check_step(bytes)?;
         Self::checked_all(cadrum::Solid::read_step(&mut &*bytes, Step::default()).map_err(kernel)?)
     }
 
