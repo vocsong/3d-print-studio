@@ -13,13 +13,19 @@ use std::{
         mpsc::{Receiver, Sender, TryRecvError, channel},
     },
     thread::{self, JoinHandle},
+    time::{SystemTime, UNIX_EPOCH},
 };
-use studio_core::{AssetId, Changes, Error, JobId, JobState, ProjectId, RunningJob, Store};
+use studio_core::{
+    AssetId, Changes, Error, JobId, JobState, ProjectId, RecordId, RunningJob, Store,
+};
 use studio_edit::{Edit, Preview, Saved, record};
 use studio_export::{Export, Exported, export, export_file};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
+use studio_printer::{
+    Clock, Connect, Printers, link::Picture, records::Kind, simulator::Simulator,
+};
 use studio_scene::{Object, Plate, Scene};
 use studio_slicer::{SLICE, SliceRequest, find_slicer, queue_slice, save_slice, slice};
 use studio_worker::Worker;
@@ -28,12 +34,15 @@ use studio_worker::Worker;
 pub const RECENT_JOBS: u32 = 100;
 /// How the library calls sliced files from elsewhere.
 pub const PRINT_FILE: &str = "print-file";
+/// How long the simulator takes for any print, in seconds. Long enough to pause it.
+const SIMULATED: f64 = 90.0;
 
 /// Asks the window to draw again. Called from other threads.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
 pub struct Engine {
     pub store: Arc<Store>,
+    pub printers: Arc<Printers>,
     worker: Worker,
     shared: Arc<Shared>,
     /// `None` once it's closing.
@@ -62,6 +71,29 @@ pub type Slicer = Result<Arc<studio_slicer::Engine>, String>;
 enum Looking {
     Still(Working<studio_slicer::Engine>),
     Done(Slicer),
+}
+
+/// Seconds since 1970.
+fn now() -> f64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.map_or(0.0, |now| now.as_secs_f64())
+}
+
+fn open_printers(
+    store: &Arc<Store>,
+    shared: &Arc<Shared>,
+    connect: Connect,
+    clock: Clock,
+) -> Result<Arc<Printers>, Error> {
+    let shared = shared.clone();
+    // Printers have news all the time, and most of it isn't saved. So this only draws again.
+    let news = Arc::new(move || (shared.wake)());
+    Ok(Arc::new(Printers::open(
+        store.clone(),
+        connect,
+        clock,
+        news,
+    )?))
 }
 
 /// Runs waiting jobs of one kind, each time it's told that there may be some.
@@ -190,8 +222,19 @@ impl Engine {
             };
             run_jobs(&store, &shared, SLICE, new_slices, make, save_slice)
         };
+        let clock: Clock = Arc::new(now);
+        let simulated = clock.clone();
+        let connect: Connect = Box::new(move |_, printer| match printer.kind {
+            Kind::Simulator => Box::new(Simulator::new(
+                &printer.serial,
+                Some(SIMULATED),
+                simulated.clone(),
+            )),
+        });
+        let printers = open_printers(&store, &shared, connect, clock)?;
         Ok(Self {
             store,
+            printers,
             worker,
             shared,
             files: Some(files),
@@ -279,6 +322,19 @@ impl Engine {
         let found = Looking::Done(Ok(Arc::new(slicer)));
         *self.slicer.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
         self
+    }
+
+    /// Reaches printers in another way. The tests have their own.
+    pub fn with_printers(mut self, connect: Connect, clock: Clock) -> Result<Self, Error> {
+        self.printers.close();
+        self.printers = open_printers(&self.store, &self.shared, connect, clock)?;
+        Ok(self)
+    }
+
+    /// What a printer's camera sees. The answer is `None` if there's no picture.
+    pub fn picture(&self, printer: RecordId) -> Working<Option<Picture>> {
+        let printers = self.printers.clone();
+        self.work(false, move |_, _| Ok(printers.picture(printer)))
     }
 
     /// Slices a plate in the background, once it's its turn.
@@ -417,6 +473,7 @@ impl Drop for Engine {
     fn drop(&mut self) {
         self.store.close_jobs();
         self.shared.closing.store(true, Ordering::Release);
+        self.printers.close();
         self.files = None;
         (self.jobs, self.slices) = (None, None);
         let threads = self.threads.get_mut();
