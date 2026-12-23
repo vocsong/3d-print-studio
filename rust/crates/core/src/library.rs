@@ -92,10 +92,11 @@ impl Details {
     }
 }
 
-/// The same for texts that differ only in case. Going through capitals first makes `ß` match `SS`
-/// and both small sigmas match each other.
+/// The same for texts that differ only in case. Going through capitals makes `ß` match `SS` and
+/// both small sigmas match each other. Starting from small letters does the same for `ẞ`.
 fn fold(text: &str) -> String {
-    let capitals = text.chars().flat_map(char::to_uppercase);
+    let small = text.chars().flat_map(char::to_lowercase);
+    let capitals = small.flat_map(char::to_uppercase);
     capitals.flat_map(char::to_lowercase).collect()
 }
 
