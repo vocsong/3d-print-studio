@@ -90,6 +90,8 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<usize> {
 
 struct Record<'a> {
     name: &'a [u8],
+    /// The same name in UTF-8, for an old-style name that isn't.
+    utf8_name: Option<&'a str>,
     /// The version of the zip format needed to read it, times ten.
     version: u8,
     made_on_unix: bool,
@@ -155,19 +157,37 @@ fn directory_place(bytes: &[u8]) -> Option<(usize, usize, usize)> {
     fits.then_some((start, list_end, count))
 }
 
-/// Reads an entry's extra fields. Fills in the numbers it keeps in its 64-bit field, in their
-/// fixed order, and refuses a second name that differs from `name`.
-fn widen<const N: usize>(extra: &[u8], name: &[u8], numbers: [&mut usize; N]) -> Option<()> {
+/// Reads an entry's extra fields: fills in the numbers it keeps in its 64-bit field, in their
+/// fixed order, and returns its name in UTF-8 if it has a separate one.
+fn read_extra<'a, const N: usize>(
+    extra: &'a [u8],
+    name: &[u8],
+    numbers: [&mut usize; N],
+) -> Option<Option<&'a str>> {
     const WIDE: usize = 1;
-    const OTHER_NAME: usize = 0x7075;
-    let mut wide = None;
+    const UTF8_NAME: usize = 0x7075;
+    let (mut wide, mut utf8_name) = (None, None);
     let mut rest = extra;
     while !rest.is_empty() {
         let (kind, size) = (u16_at(rest, 0)?, u16_at(rest, 2)?);
         let data = rest.get(4..4 + size)?;
         // Twice would be ambiguous.
-        let again = kind == WIDE && wide.replace(data).is_some();
-        if again || (kind == OTHER_NAME && data.get(5..)? != name) {
+        let again = match kind {
+            WIDE => wide.replace(data).is_some(),
+            UTF8_NAME => {
+                // It says which name it stands for, so that it can't outlive a rename.
+                let current =
+                    data.first() == Some(&1) && u32_at(data, 1)? == crc32fast::hash(name) as usize;
+                let text = str::from_utf8(data.get(5..)?).ok().filter(|_| current)?;
+                // A name that's already UTF-8 has no use for a different one.
+                if str::from_utf8(name).is_ok_and(|name| name != text) {
+                    return None;
+                }
+                utf8_name.replace(text).is_some()
+            }
+            _ => false,
+        };
+        if again {
             return None;
         }
         rest = &rest[4 + size..];
@@ -179,7 +199,7 @@ fn widen<const N: usize>(extra: &[u8], name: &[u8], numbers: [&mut usize; N]) ->
             at += 8;
         }
     }
-    Some(())
+    Some(utf8_name)
 }
 
 /// The zip's list of contents, which is at the end. Returns where it starts too.
@@ -205,13 +225,14 @@ fn directory(bytes: &[u8]) -> Option<(Vec<Record<'_>>, usize)> {
             u32_at(bytes, at + 42)?,
         );
         let extras = bytes.get(at + 46 + name..at + 46 + name + extra)?;
-        widen(
+        let utf8_name = read_extra(
             extras,
             bytes.get(at + 46..at + 46 + name)?,
             [&mut size, &mut packed, &mut header],
         )?;
         records.push(Record {
             name: bytes.get(at + 46..at + 46 + name)?,
+            utf8_name,
             version: bytes[at + 6],
             made_on_unix: bytes[at + 5] == 3,
             flags: u16_at(bytes, at + 8)?,
@@ -227,6 +248,8 @@ fn directory(bytes: &[u8]) -> Option<(Vec<Record<'_>>, usize)> {
     (at == end).then_some((records, start))
 }
 
+/// Version 6.3 of the format, times ten.
+const NEWEST_VERSION: u8 = 63;
 /// The sizes and checksum follow the data instead of coming before it.
 const TRAILER: usize = 1 << 3;
 /// Encrypted, a patch for another file, strongly encrypted.
@@ -241,24 +264,24 @@ fn data_start(bytes: &[u8], record: &Record<'_>, next: usize) -> Option<usize> {
     let start = 30 + name + extra;
     let after = header.get(start.checked_add(record.packed)?..)?;
     let same = header.starts_with(b"PK\x03\x04")
+        && header[4] <= NEWEST_VERSION
         && header.get(30..30 + name)? == record.name
         && u16_at(header, 6)? == record.flags
         && u16_at(header, 8)? == record.method;
     let (mut packed, mut size) = (u32_at(header, 18)?, u32_at(header, 22)?);
     let trailer = record.flags & TRAILER != 0;
-    // Slicers leave the 64-bit field empty when the sizes come later.
-    widen(
+    let own_name = read_extra(
         header.get(30 + name..start)?,
         record.name,
         [&mut size, &mut packed],
     )?;
+    // Only one of the two places may have it, but not with something else.
+    let same_name = own_name.is_none() || own_name == record.utf8_name;
     let early = (u32_at(header, 14)?, packed, size);
     let facts = (record.crc as usize, record.packed, record.size);
-    let agree = if trailer {
-        early == (0, 0, 0) || early == facts
-    } else {
-        early == facts
-    };
+    // When the numbers follow the data, programs leave out some or all of the early ones.
+    let agrees = |early: usize, fact: usize| early == fact || (trailer && early == 0);
+    let agree = agrees(early.0, facts.0) && agrees(early.1, facts.1) && agrees(early.2, facts.2);
 
     let short = |at| {
         Some((
@@ -284,7 +307,7 @@ fn data_start(bytes: &[u8], record: &Record<'_>, next: usize) -> Option<usize> {
         24 => trailer && marked && long(4) == Some(facts),
         _ => false,
     };
-    (same && agree && ends).then_some(record.header + start)
+    (same && same_name && agree && ends).then_some(record.header + start)
 }
 
 impl<'a> Package<'a> {
@@ -301,22 +324,25 @@ impl<'a> Package<'a> {
 
         let (mut entries, mut names, mut total) = (BTreeMap::new(), HashSet::new(), 0);
         for record in records {
-            // Names should be UTF-8. An old-style accented name only loses its accents.
-            let name = String::from_utf8_lossy(record.name);
+            // Names should be UTF-8. An old-style accented name only loses its accents, unless
+            // it's given in UTF-8 too. Other programs may use either, so both must be harmless.
+            let plain = String::from_utf8_lossy(record.name);
+            let name = record.utf8_name.unwrap_or(&plain);
             let folder = name.ends_with('/');
-            let name = part_name(Some(name.strip_suffix('/').unwrap_or(&name)))?;
-            // Windows and macOS treat these as the same file, so they'd be ambiguous.
-            need(
-                // Upper case first, so that ß and ss count as the same too.
-                names.insert(name.to_uppercase().to_lowercase()),
-                "it contains the same file twice",
-            )?;
+            need(plain.ends_with('/') == folder, DAMAGED)?;
+            let [plain, name] =
+                [&plain, name].map(|name| part_name(Some(name.strip_suffix('/').unwrap_or(name))));
+            let (plain, name) = (plain?, name?);
+            // Windows and macOS ignore case, so names that differ only in that are ambiguous.
+            // Going back and forth also makes ß and ss the same.
+            let caseless = name.to_lowercase().to_uppercase().to_lowercase();
+            need(names.insert(caseless), "it contains the same file twice")?;
             let kind = if record.made_on_unix {
                 record.attributes >> 28
             } else {
                 0
             };
-            let readable = record.flags & UNREADABLE == 0 && record.version <= 63;
+            let readable = record.flags & UNREADABLE == 0 && record.version <= NEWEST_VERSION;
             let link = !matches!(kind, 0 | 4 | 8) || record.attributes & 0x400 != 0;
             need(
                 readable && !link && matches!(record.method, 0 | 8),
@@ -334,7 +360,7 @@ impl<'a> Package<'a> {
                 continue;
             }
             need(
-                !is_executable(name),
+                !is_executable(name) && !is_executable(plain),
                 "it contains a program or sliced file, so it isn't an editable model",
             )?;
             let plausible = record.size <= record.packed.saturating_mul(256).max(512 * 1024);

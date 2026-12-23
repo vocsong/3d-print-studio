@@ -123,6 +123,16 @@ fn with_model(text: &str) -> Result<Model, MeshError> {
     read(&[part("3D/3dmodel.model", text)])
 }
 
+/// The field that gives an old-style name in UTF-8. `of` is the name it says it's for.
+fn utf8_name(of: &[u8], name: &str) -> Vec<u8> {
+    let mut field = b"\x75\x70".to_vec();
+    field.extend((name.len() as u16 + 5).to_le_bytes());
+    field.push(1);
+    field.extend(crc32fast::hash(of).to_le_bytes());
+    field.extend(name.as_bytes());
+    field
+}
+
 #[test]
 fn a_zip_that_could_mean_two_things_is_refused() {
     let model = part("3D/3dmodel.model", MODEL);
@@ -138,7 +148,7 @@ fn a_zip_that_could_mean_two_things_is_refused() {
         read(&[model.clone(), note])
     };
     type Edit = fn(&mut Part);
-    let edits: [(&str, Edit); 19] = [
+    let edits: [(&str, Edit); 23] = [
         ("listed under another name", |part| {
             part.header = |header| header[30] = b'X'
         }),
@@ -152,7 +162,19 @@ fn a_zip_that_could_mean_two_things_is_refused() {
             part.header = |header| header[14] ^= 1
         }),
         ("a second name", |part| {
-            part.extra = b"\x75\x70\x09\0\x01\0\0\0\0x.sh".to_vec()
+            part.extra = utf8_name(&part.name, "x.txt")
+        }),
+        ("a program under its old-style name", |part| {
+            (part.name, part.extra) = (b"\x82.sh".to_vec(), utf8_name(b"\x82.sh", "a.txt"))
+        }),
+        ("a program under its UTF-8 name", |part| {
+            (part.name, part.extra) = (b"\x82.txt".to_vec(), utf8_name(b"\x82.txt", "a.sh"))
+        }),
+        ("a UTF-8 name for another file", |part| {
+            (part.name, part.extra) = (b"\x82.txt".to_vec(), utf8_name(b"\x81.txt", "a.txt"))
+        }),
+        ("too new in its own header", |part| {
+            part.header = |header| header[4] = 64
         }),
         ("bytes hidden after it", |part| {
             part.after = b"hidden".to_vec()
@@ -190,20 +212,37 @@ fn a_zip_that_could_mean_two_things_is_refused() {
     for (name, edit) in edits {
         assert!(changed(edit).is_err(), "{name} should be refused");
     }
-    // Sizes and checksum after the data, as Bambu Studio writes them.
-    assert!(
-        changed(|part| {
-            part.flags = 8;
-            part.header = |header| header[14..26].fill(0);
-            part.after = b"PK\x07\x08".to_vec();
-            for value in [part.crc, part.size, part.size] {
-                part.after.extend(value.to_le_bytes());
-            }
-        })
-        .is_ok()
+    // Sizes and checksum after the data. Bambu Studio leaves out all three before it, while
+    // Info-ZIP gives the size.
+    let later: [Edit; 2] = [
+        |part| part.header = |header| header[14..26].fill(0),
+        |part| part.header = |header| header[14..22].fill(0),
+    ];
+    for edit in later {
+        let mut note = note.clone();
+        edit(&mut note);
+        note.flags = 8;
+        note.after = b"PK\x07\x08".to_vec();
+        for value in [note.crc, note.size, note.size] {
+            note.after.extend(value.to_le_bytes());
+        }
+        assert!(read(&[model.clone(), note]).is_ok());
+    }
+    // An old-style name with its UTF-8 form.
+    let mut accented = note.clone();
+    accented.name = b"Metadata/caf\x82.txt".to_vec();
+    accented.extra = utf8_name(&accented.name, "Metadata/caf\u{e9}.txt");
+    assert_eq!(
+        read(&[model.clone(), accented]).unwrap().unread_parts,
+        ["Metadata/caf\u{e9}.txt"]
     );
-    let twins = ["Metadata/Stra\u{df}e.txt", "Metadata/STRASSE.txt"].map(|name| part(name, ""));
-    assert!(read(&[model.clone(), twins[0].clone(), twins[1].clone()]).is_err());
+    for twin in ["Metadata/STRASSE.txt", "Metadata/STRA\u{1e9e}E.txt"] {
+        let twins = [part("Metadata/Stra\u{df}e.txt", ""), part(twin, "")];
+        assert!(
+            read(&[model.clone(), twins[0].clone(), twins[1].clone()]).is_err(),
+            "{twin}"
+        );
+    }
     // An old-style accented name isn't harmful.
     assert!(changed(|part| part.name = b"Metadata/caf\x82.txt".to_vec()).is_ok());
 
@@ -263,6 +302,9 @@ fn xml_that_reaches_outside_or_never_ends_is_refused() {
         ))
         .is_ok()
     );
+    // Only real declarations count towards the limit on namespaces.
+    let mentions = format!("<!-- {} --><resources>", "xmlns ".repeat(1000));
+    assert!(with_model(&MODEL.replace("<resources>", &mentions)).is_ok());
     let deep = |count: usize| format!("{}{}", "<a>".repeat(count), "</a>".repeat(count));
     // Closing tags in comments, to make deep nesting look shallow.
     let disguised = format!(

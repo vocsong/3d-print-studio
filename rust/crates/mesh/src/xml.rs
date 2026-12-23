@@ -91,8 +91,7 @@ fn check_header(text: &str) -> Result<(), MeshError> {
 /// Checked before parsing, because the parser itself slows down or runs out of memory on very deep
 /// nesting, very many attributes, or many namespaces.
 fn check_size(text: &str) -> Result<(), MeshError> {
-    need(text.matches("xmlns").count() <= MAX_NAMESPACES, TOO_COMPLEX)?;
-    let (mut depth, mut elements) = (0_usize, 0);
+    let (mut depth, mut elements, mut namespaces) = (0_usize, 0, 0);
     let bytes = text.as_bytes();
     let mut at = 0;
     while let Some(found) = bytes[at..].iter().position(|byte| *byte == b'<') {
@@ -126,9 +125,12 @@ fn check_size(text: &str) -> Result<(), MeshError> {
                     last = byte;
                     false
                 });
-                at += end.ok_or(bad(DAMAGED))?;
+                let end = at + end.ok_or(bad(DAMAGED))?;
+                namespaces += text[at..end].matches("xmlns").count();
+                at = end;
                 elements += 1;
-                let small = depth < MAX_DEPTH && elements <= MAX_ELEMENTS;
+                let small =
+                    depth < MAX_DEPTH && elements <= MAX_ELEMENTS && namespaces <= MAX_NAMESPACES;
                 // Namespaces look like attributes here. The exact limit is checked later.
                 need(small && values <= MAX_ATTRIBUTES + 32, TOO_COMPLEX)?;
                 depth += usize::from(last != b'/');
