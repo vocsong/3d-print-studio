@@ -60,10 +60,19 @@ impl Transform {
         Self::new(multiply(&self.0, &inner.0))
     }
 
+    fn determinant(&self) -> f64 {
+        let [a, b, c] = self.0.map(|[x, y, z, _]| [x, y, z]);
+        dot(a, cross(b, c))
+    }
+
     /// Whether it turns things into their mirror image.
     pub(crate) fn mirrors(&self) -> bool {
-        let [a, b, c] = self.0.map(|[x, y, z, _]| [x, y, z]);
-        dot(a, cross(b, c)) < 0.0
+        self.determinant() < 0.0
+    }
+
+    /// How many times larger it makes a volume.
+    pub fn volume_factor(&self) -> f64 {
+        self.determinant().abs()
     }
 
     pub fn apply(&self, point: [f64; 3]) -> [f64; 3] {

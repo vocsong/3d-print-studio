@@ -3390,6 +3390,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "egui_kittest",
+ "glam",
  "rfd",
  "serde_json",
  "studio-core",

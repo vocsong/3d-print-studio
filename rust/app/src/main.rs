@@ -71,7 +71,7 @@ fn show_window(check: bool) -> eframe::Result {
             options,
             Box::new(|context| {
                 Ok(Box::new(WindowCheck {
-                    app: open(&context.egui_ctx, Some(folder.clone())),
+                    app: open(context, Some(folder.clone())),
                     frames: &frames,
                 }))
             }),
@@ -93,7 +93,7 @@ fn show_window(check: bool) -> eframe::Result {
     eframe::run_native(
         TITLE,
         options,
-        Box::new(|context| Ok(Box::new(open(&context.egui_ctx, folder)))),
+        Box::new(|context| Ok(Box::new(open(context, folder)))),
     )
 }
 
@@ -108,11 +108,11 @@ fn app_data() -> Option<PathBuf> {
     folder.is_absolute().then_some(folder)
 }
 
-fn open(context: &egui::Context, folder: Option<PathBuf>) -> StudioApp {
+fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> StudioApp {
     let engine = || {
         let folder = folder.ok_or(Error::NotFound("folder for app data"))?;
         let store = Store::open(&folder)?;
-        let context = context.clone();
+        let context = context.egui_ctx.clone();
         let wake = Arc::new(move || context.request_repaint());
         Engine::start(store, Worker::this_program()?, wake)
     };

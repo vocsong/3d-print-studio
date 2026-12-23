@@ -1,8 +1,9 @@
 use eframe::egui;
 use egui_kittest::{Harness, kittest::Queryable as _};
 use std::{
+    ops::{Deref, DerefMut},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -11,14 +12,38 @@ use studio_core::{Error, Store};
 use studio_import::{Limits, Worker};
 use studio_reference::repository;
 
-type Window = Harness<'static, StudioApp>;
+/// Windows' own software renderer crashes when several windows draw at once, so the tests take
+/// turns.
+static TURN: Mutex<()> = Mutex::new(());
+
+struct Window {
+    harness: Harness<'static, StudioApp>,
+    // Last, so the window is gone before the next one opens.
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl Deref for Window {
+    type Target = Harness<'static, StudioApp>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.harness
+    }
+}
+
+impl DerefMut for Window {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.harness
+    }
+}
+
 /// The file the user will pick next.
 type Picked = Arc<Mutex<Option<PathBuf>>>;
 
 fn open(folder: &Path) -> (Window, Picked) {
     let picked = Picked::default();
     let (choice, folder) = (picked.clone(), folder.to_owned());
-    let window = Harness::builder()
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let harness = Harness::builder()
         .with_size([1280.0, 800.0])
         .wgpu()
         .build_eframe(move |context| {
@@ -31,22 +56,32 @@ fn open(folder: &Path) -> (Window, Picked) {
                 Engine::start(store, worker, Arc::new(move || egui.request_repaint()))
             });
             let choose = Box::new(move || choice.lock().unwrap().take());
-            StudioApp::new(&context.egui_ctx, engine, choose)
+            StudioApp::new(context, engine, choose)
         });
+    let window = Window {
+        harness,
+        _turn: turn,
+    };
     (window, picked)
 }
 
 /// Draws until this text shows up. Imports run in the background, so they take a moment.
 fn wait_for(window: &mut Window, text: &str) {
+    wait_until(window, |window| {
+        window.query_by_label_contains(text).is_some()
+    });
+}
+
+fn wait_until(window: &mut Window, ready: impl Fn(&Window) -> bool) {
     let started = Instant::now();
     loop {
         window.run_steps(2);
-        if window.query_by_label_contains(text).is_some() {
+        if ready(window) {
             return;
         }
         assert!(
             started.elapsed() < Duration::from_secs(30),
-            "never saw {text:?}"
+            "it never happened"
         );
         thread::sleep(Duration::from_millis(20));
     }
@@ -146,14 +181,36 @@ fn a_model_can_be_imported_tagged_found_and_opened_again_after_a_restart() {
     window.get_by_label("No projects match.");
     type_into(&mut window, "Search", "workshop");
     click(&mut window, "Open Round spacer");
-    window.get_by_label("40.0 × 40.0 × 35.0");
+    wait_until(&mut window, |window| {
+        window
+            .query_by_label_contains("Reading the shapes")
+            .is_none()
+    });
+    shot(&mut window, "project");
+    // Clicking the middle of the view selects the part that's there.
+    assert!(window.query_by_label("Exact CAD solid").is_none());
+    let middle = window.get_by_label("3D view").rect().center();
+    window.drag_at(middle);
+    window.run_steps(1);
+    window.drop_at(middle);
+    window.run_steps(3);
+    window.get_by_label("40.0 × 40.0 × 35.0 mm");
     window.get_by_label("Exact CAD solid");
     window.get_by_label("From solid-bounds-cylinder.step");
-    shot(&mut window, "project");
+    shot(&mut window, "selected");
+    // Clicking its name again lets it go.
+    let row = window.get_by_role_and_label(egui::accesskit::Role::Button, "Solid 1");
+    row.click();
+    window.run_steps(3);
+    assert!(window.query_by_label("Exact CAD solid").is_none());
     click(&mut window, "Back to library");
     type_into(&mut window, "Search", "cube");
     click(&mut window, "Open cube-binary");
-    window.get_by_label("25.4 × 25.4 × 25.4");
+    window
+        .get_by_role_and_label(egui::accesskit::Role::Button, "cube-binary")
+        .click();
+    window.run_steps(3);
+    window.get_by_label("25.4 × 25.4 × 25.4 mm");
 }
 
 #[test]
@@ -201,7 +258,7 @@ fn a_new_project_needs_a_name() {
     window.get_by_label("Give the project a name.");
     type_into(&mut window, "Project name", "Garden hook");
     click(&mut window, "Create");
-    window.get_by_label("Nothing on the plates yet");
+    wait_for(&mut window, "Nothing on this plate yet");
     click(&mut window, "Library");
     window.get_by_label("Garden hook");
 }
@@ -214,4 +271,32 @@ fn a_second_window_says_the_library_is_in_use() {
     window.run_steps(3);
     window.get_by_label(&Error::InUse.to_string());
     assert!(window.query_by_label("Import model").is_none());
+}
+
+#[test]
+fn each_plate_shows_its_own_objects() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut window, picked) = open(folder.path());
+    window.run_steps(3);
+    *picked.lock().unwrap() = Some(repository().join("rust/reference/inputs/bambu-project.3mf"));
+    click(&mut window, "Import model");
+    wait_for(&mut window, "bambu-project.3mf is in your library.");
+    click(&mut window, "Open it");
+    wait_until(&mut window, |window| {
+        window
+            .query_by_label_contains("Reading the shapes")
+            .is_none()
+    });
+    window.get_by_label("3 objects");
+    window.get_by_label("Logo");
+    shot(&mut window, "plate-1");
+    click(&mut window, "Shade");
+    window.get_by_label("PETG");
+    // A choice on one plate doesn't carry over to the next.
+    click(&mut window, "Unassigned");
+    window.get_by_label("2 objects");
+    assert!(window.query_by_label("Logo").is_none() && window.query_by_label("PETG").is_none());
+    click(&mut window, "Body");
+    window.get_by_label("Red PLA Basic");
+    shot(&mut window, "plate-3");
 }
