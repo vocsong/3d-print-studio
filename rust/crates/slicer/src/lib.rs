@@ -21,8 +21,8 @@ pub use engine::made_up_engine;
 pub use engine::{Engine, Names, PROGRAM, Profile, ROOM, readable};
 pub use facts::{Brim, Facts};
 pub use job::{
-    SLICE, Slice, SliceRequest, Sliced, UsedProfile, find_slicer, queue_slice, save_slice, slice,
-    slice_request, slice_result, work,
+    SLICE, Slice, SliceRequest, Sliced, UsedProfile, find_slicer, queue_slice, read_slice,
+    save_slice, slice, slice_request, slice_result, work,
 };
 pub use layers::{AIR, Air};
 #[cfg(feature = "made-up")]

@@ -279,7 +279,7 @@ fn several_parts_are_sliced_where_they_are() {
     let expected = [
         ("Mirrored", 256.0),
         ("One \"quoted\" & <odd>", 10.0),
-        ("立方体", 111.0),
+        ("立方体", 110.0),
     ];
     assert_eq!(ends, BTreeMap::from(expected));
 

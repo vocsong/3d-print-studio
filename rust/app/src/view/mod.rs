@@ -3,6 +3,7 @@
 mod camera;
 mod draw;
 mod marks;
+mod moves;
 mod pick;
 mod skins;
 
@@ -15,6 +16,7 @@ use eframe::{
 use glam::{DVec2, DVec3};
 pub use marks::Mark;
 use marks::Screen;
+pub use moves::{Look, Moves};
 pub use pick::{Dab, Hit};
 pub use skins::Skin;
 use std::{collections::BTreeMap, sync::Arc};
@@ -131,6 +133,8 @@ pub struct View {
     /// What a click finds, if it isn't what's shown.
     targets: Option<Vec<Item>>,
     camera: Camera,
+    /// A sliced plate is shown, and this is how large it is.
+    sliced: Option<Bounds>,
     /// Look at everything the next time it's drawn, when the size is known.
     fitting: bool,
     dragging: Option<Dragging>,
@@ -189,6 +193,7 @@ impl View {
             items: Vec::new(),
             targets: None,
             camera: Camera::bed(),
+            sliced: None,
             fitting: true,
             dragging: None,
             brush: None,
@@ -208,6 +213,13 @@ impl View {
         self.items = items;
         self.targets = None;
         self.fitting |= fit || !self.sees_something();
+    }
+
+    /// Shows a sliced plate instead of parts, and only that from now on. Later calls change what of it
+    /// is shown, and have to come with the same moves.
+    pub fn show_moves(&mut self, moves: &Moves, look: Look) {
+        self.painter.show_moves(moves, look);
+        self.sliced = Some(moves.bounds);
     }
 
     /// Makes clicks find these from now on, until something else is shown. They're what a tool
@@ -235,7 +247,7 @@ impl View {
 
     fn fit(&mut self, aspect: f64) {
         self.fitting = false;
-        let boxes = self.items.iter().map(|item| item.bounds);
+        let boxes = self.items.iter().map(|item| item.bounds).chain(self.sliced);
         let all = boxes.reduce(|a, b| a.with(&b));
         self.camera = all.map_or_else(Camera::bed, |bounds| Camera::around(&bounds, aspect));
     }
@@ -456,6 +468,7 @@ mod tests {
     };
     use studio_mesh::{Image, Sampler, Unit};
     use studio_reference::repository;
+    use studio_slicer::toolpath::{Kind, Segment, Toolpath};
 
     const RED: [u8; 3] = [230, 30, 30];
     const GREEN: [u8; 3] = [30, 200, 30];
@@ -1035,6 +1048,241 @@ mod tests {
                 corners: BTreeMap::new(),
             },
             skin: None,
+        }
+    }
+
+    const TRAVEL: [u8; 3] = [40, 60, 230];
+
+    fn kind(feature: u8, object: u32, [width, height]: [f32; 2]) -> Kind {
+        Kind {
+            feature,
+            filament: (feature > 0).then_some(1),
+            object: Some(object),
+            width,
+            height,
+        }
+    }
+
+    fn colours(count: usize) -> Vec<Option<[u8; 3]>> {
+        let all = [Some(TRAVEL), Some(RED), Some(GREEN)];
+        all.into_iter().cycle().take(count).collect()
+    }
+
+    /// Two layers, each with a red line, and a green one 20 mm behind it. They're far wider than any
+    /// printer's, to see them well. In between the nozzle travels, and once it's just somewhere else.
+    fn wide_lines() -> Toolpath {
+        let line = |from: [f32; 2], to: [f32; 2], z: f32, kind: u32| Segment {
+            from: [from[0], from[1], z],
+            to: [to[0], to[1], z],
+            kind,
+        };
+        let layer = |x: f32, z: f32| studio_slicer::toolpath::Layer {
+            z: f64::from(z),
+            height: 2.0,
+            segments: vec![
+                line([x, 100.0], [x + 30.0, 100.0], z, 1),
+                line([x + 30.0, 100.0], [x + 30.0, 120.0], z, 0),
+                line([x + 30.0, 120.0], [x, 120.0], z, 2),
+            ],
+        };
+        Toolpath {
+            features: ["Travel", "Outer wall", "Infill"].map(str::to_owned).into(),
+            kinds: vec![
+                kind(0, 8, [0.0; 2]),
+                kind(1, 8, [2.5, 1.2]),
+                kind(2, 9, [2.5, 1.2]),
+            ],
+            layers: vec![layer(80.0, 2.0), layer(130.0, 4.0)],
+            objects: [8, 9].into(),
+            segments: 6,
+            deposits: 4,
+        }
+    }
+
+    /// The colours at the middle of the red and the green line of the first layer, then of the second,
+    /// then where it travels on the second.
+    fn seen(window: &mut Window, look: Look, piece: usize) -> [&'static str; 5] {
+        let moves = Moves::new(&wide_lines());
+        let app = window.state_mut();
+        app.view.show_items(Vec::new(), false);
+        app.view.painter.show_moves_in_pieces(&moves, look, piece);
+        let camera = Camera::around(&moves.bounds, 1.5).looking_down();
+        let picture = picture(app, camera, &[]);
+        let at = |x: f64, y: f64, z: f64| {
+            let place = camera.matrix(1.5).project_point3(DVec3::new(x, y, z));
+            let [x, y] = [(place.x + 1.0) / 2.0 * 600.0, (1.0 - place.y) / 2.0 * 400.0];
+            match picture[y as usize * 600 + x as usize].map(i32::from) {
+                [r, g, b, _] if r > g + 40 && r > b + 40 => "red",
+                [r, g, b, _] if g > r + 40 && g > b + 40 => "green",
+                [r, g, b, _] if b > r + 40 && b > g + 25 => "travel",
+                _ => "nothing",
+            }
+        };
+        [
+            at(95.0, 100.0, 1.0),
+            at(95.0, 120.0, 1.0),
+            at(145.0, 100.0, 3.0),
+            at(145.0, 120.0, 3.0),
+            at(160.0, 110.0, 4.0),
+        ]
+    }
+
+    #[test]
+    fn lines_show_where_they_are_and_only_the_ones_that_were_asked_for() {
+        let mut window = window();
+        let all = Look {
+            layer: 1,
+            alone: false,
+            part: None,
+            colours: colours(3),
+        };
+        let nothing = "nothing";
+        // However few of them fit in one piece.
+        for piece in [1, 2, 3, 1000] {
+            let seen = seen(&mut window, all.clone(), piece);
+            assert_eq!(seen, ["red", "green", "red", "green", "travel"], "{piece}");
+        }
+        let first = Look {
+            layer: 0,
+            ..all.clone()
+        };
+        let one = seen(&mut window, first, 2);
+        assert_eq!(one, ["red", "green", nothing, nothing, nothing]);
+        let alone = Look {
+            alone: true,
+            ..all.clone()
+        };
+        // Everything comes with the layer, the way there too.
+        let one = seen(&mut window, alone, 2);
+        assert_eq!(one, [nothing, nothing, "red", "green", "travel"]);
+        let part = Look {
+            part: Some(1),
+            ..all.clone()
+        };
+        // Travelling belongs to no part.
+        let one = seen(&mut window, part, 1000);
+        assert_eq!(one, [nothing, "green", nothing, "green", nothing]);
+        let mut hidden = all.clone();
+        (hidden.colours[0], hidden.colours[1]) = (None, None);
+        let one = seen(&mut window, hidden, 1000);
+        assert_eq!(one, [nothing, "green", nothing, "green", nothing]);
+        let far = Look { layer: 9, ..all };
+        assert_eq!(seen(&mut window, far, 1000)[2..4], ["red", "green"]);
+    }
+
+    #[test]
+    fn a_line_covers_its_width_and_its_height() {
+        let mut window = window();
+        let moves = Moves::new(&wide_lines());
+        assert_eq!(moves.bounds.min, [80.0, 100.0, 0.0]);
+        assert_eq!(moves.bounds.max, [160.0, 120.0, 4.0]);
+        let look = Look {
+            layer: 1,
+            alone: true,
+            part: Some(0),
+            colours: colours(3),
+        };
+        let app = window.state_mut();
+        app.view.show_items(Vec::new(), false);
+        app.view.painter.show_moves(&moves, look);
+        let place = Bounds {
+            min: [142.0, 98.0, 2.0],
+            max: [148.0, 102.0, 4.0],
+        };
+        let above = Camera::around(&place, 1.5).looking_down();
+        let mut level = Camera::around(&place, 1.5);
+        level.orbit(DVec2::new(-0.21, -0.19));
+        // As wide as it is from above, and as thick as it is from the side.
+        for (camera, size) in [(above, 2.5), (level, 1.2)] {
+            let picture = picture(app, camera, &[]);
+            let column = (0..400).filter(|y| {
+                let [r, g, ..] = picture[y * 600 + 300].map(i32::from);
+                r > g + 40
+            });
+            let pixels = column.count() as f64;
+            let away = (camera.eye() - DVec3::new(145.0, 100.0, 3.4)).length();
+            let seen = pixels * camera.pixel(away, 400.0);
+            assert!((seen - size).abs() < 0.12, "{seen} instead of {size}");
+        }
+    }
+
+    #[test]
+    #[ignore = "measures speed, so run it on its own, with --release"]
+    fn turning_a_large_slice_is_smooth() {
+        let mut window = window_with(WgpuSetupCreateNew::without_display_handle().into());
+        let app = window.state_mut();
+        println!("graphics: {}", app.state.adapter.get_info().name);
+        // A tower of 3,000,000 short lines. A full plate of small parts has about as many.
+        let layers = (1..=1000).map(|layer| {
+            let z = layer as f32 * 0.2;
+            let place = |step: usize| {
+                let (turn, out) = (step as f32 * 0.021, 4.0 + (step / 300) as f32 * 9.0);
+                [128.0 + out * turn.cos(), 128.0 + out * turn.sin(), z]
+            };
+            studio_slicer::toolpath::Layer {
+                z: f64::from(z),
+                height: 0.2,
+                segments: (0..3000)
+                    .map(|step| Segment {
+                        from: place(step),
+                        to: place(step + 1),
+                        kind: if step % 300 == 299 {
+                            0
+                        } else {
+                            1 + (step / 300 % 2) as u32
+                        },
+                    })
+                    .collect(),
+            }
+        });
+        let path = Toolpath {
+            features: ["Travel", "Outer wall", "Infill"].map(str::to_owned).into(),
+            kinds: vec![
+                kind(0, 8, [0.0; 2]),
+                kind(1, 8, [0.42, 0.2]),
+                kind(2, 8, [0.45, 0.2]),
+            ],
+            layers: layers.collect(),
+            objects: [8].into(),
+            segments: 3_000_000,
+            deposits: 3_000_000,
+        };
+        let started = std::time::Instant::now();
+        let moves = Moves::new(&path);
+        println!("moves are ready after {:.0?}", started.elapsed());
+        let look = |layer: usize| Look {
+            layer,
+            alone: false,
+            part: None,
+            colours: colours(3),
+        };
+        app.view.show_items(Vec::new(), false);
+        let started = std::time::Instant::now();
+        app.view.show_moves(&moves, look(999));
+        println!("on the card after {:.0?}", started.elapsed());
+        app.view.fit(4.0 / 3.0);
+        let mut camera = app.view.camera;
+        for sliding in [false, true] {
+            let mut times: Vec<f64> = (0..240)
+                .map(|step| {
+                    let started = std::time::Instant::now();
+                    if sliding {
+                        app.view.show_moves(&moves, look(999 - step));
+                    } else {
+                        camera.orbit(DVec2::new(0.01, 0.001));
+                    }
+                    app.view.painter.draw(camera, [1600, 1200], &[]);
+                    let wait = wgpu::PollType::wait_indefinitely();
+                    app.state.device.poll(wait).unwrap();
+                    started.elapsed().as_secs_f64() * 1000.0
+                })
+                .skip(40)
+                .collect();
+            times.sort_by(f64::total_cmp);
+            let (middle, slow) = (times[times.len() / 2], times[times.len() * 95 / 100]);
+            let what = if sliding { "going down" } else { "turning" };
+            println!("{what}: {middle:.1} ms, or {slow:.1} ms at the 95th percentile");
+            assert!(slow <= 33.0);
         }
     }
 

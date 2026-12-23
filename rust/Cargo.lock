@@ -3493,6 +3493,7 @@ dependencies = [
  "glam",
  "image",
  "rfd",
+ "serde",
  "serde_json",
  "studio-core",
  "studio-edit",

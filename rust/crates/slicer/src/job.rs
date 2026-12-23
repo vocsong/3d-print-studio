@@ -2,7 +2,7 @@
 //! stays clear what was sliced.
 
 use crate::{
-    archive::{Given, Summary, check},
+    archive::{Given, Opened, Summary, check, open_slice},
     engine::{Engine, Names, Profile},
     hash, input,
     plan::{left_out, obstacles, parts},
@@ -171,6 +171,11 @@ pub(crate) fn refused(failure: Failure) -> Error {
         Failure::Refused(reason) => Error::Job(reason),
         Failure::Io(error) => error.into(),
     }
+}
+
+/// Opens a sliced file from the library. If anything in it changed since it was saved, that fails.
+pub fn read_slice(store: &Store, file: AssetId) -> Result<Opened, Error> {
+    open_slice(&store.read_asset(file)?).map_err(refused)
 }
 
 /// Looks for the slicer. `folder` is where Bambu Studio is, if that isn't the usual place.

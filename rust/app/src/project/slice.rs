@@ -46,6 +46,8 @@ pub enum Wish {
     Check(Settings),
     /// The sliced file, for the user to keep.
     Save(AssetId),
+    /// To look at what that job made.
+    Layers(JobId),
 }
 
 /// The part of a scene that a slice depends on.
@@ -272,6 +274,9 @@ impl Slicing {
                     }
                     let version = readable(&slice.version);
                     ui.weak(format!("Estimated by Bambu Studio {version}."));
+                    if ui.button("See the layers").clicked() {
+                        wish = Some(Wish::Layers(job.id));
+                    }
                     if ui.button("Save the sliced file").clicked() {
                         wish = Some(Wish::Save(AssetId(slice.file)));
                     }
