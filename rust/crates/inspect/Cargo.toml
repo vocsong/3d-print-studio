@@ -1,0 +1,18 @@
+[package]
+name = "studio-inspect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+robust = "1.2.0"
+serde = { version = "1", features = ["derive"] }
+studio-mesh = { path = "../mesh" }
+
+[dev-dependencies]
+num-bigint = "0.5.1"
+studio-reference = { path = "../../reference" }
+
+[lints]
+workspace = true
