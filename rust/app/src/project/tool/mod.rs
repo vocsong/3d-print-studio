@@ -11,7 +11,7 @@ mod part;
 pub use blocks::open_picture;
 pub use brush::{Brush, next_filament};
 pub use colours::{FromPicture, Match};
-pub use menu::{Start, show_add, show_change};
+pub use menu::{Start, show_add, show_change, show_export};
 pub use part::Part;
 
 use crate::{

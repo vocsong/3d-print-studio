@@ -1075,6 +1075,82 @@ fn the_helper_does_the_same_from_files() {
     assert_eq!(edited.scene.objects[0].mesh, File::Saved(7));
 }
 
+/// What goes to other CAD programs is the same part as what gets printed.
+#[test]
+fn every_part_is_the_same_with_exact_surfaces() {
+    let hole = |start: [f64; 3], direction: [f64; 3], diameter: f64| Holes {
+        start,
+        direction,
+        diameter,
+        depth: 100.0,
+        count: 1,
+        step: [0.0; 3],
+    };
+    let mut recipes: Vec<_> = Base::all().into_iter().map(Recipe::new).collect();
+    for base in Base::all() {
+        let [[left, front], [right, back]] = base.footprint();
+        let (x, y) = ((left + right) / 2.0, (front + back) / 2.0);
+        let half = base.height() / 2.0;
+        let mut recipe = Recipe::new(base);
+        if !recipe.takes_more_holes() {
+            continue;
+        }
+        // Two from below, off the middle because some have a hole or a divider there. And one
+        // along the front, where all of them have something.
+        let mut below = hole([x - 4.0, y + 1.0, -1.0], [0.0, 0.0, 2.0], 3.0);
+        (below.count, below.step) = (2, [8.0, 0.5, 0.0]);
+        let along = hole([left - 1.0, front + 1.0, half], [1.0, 0.0, 0.0], 1.0);
+        recipe.holes = vec![below, along];
+        recipes.push(recipe);
+    }
+    for kind in [EdgeKind::Round, EdgeKind::Bevel] {
+        let mut recipe = Recipe::new(Base::Block {
+            width: 30.0,
+            depth: 20.0,
+            height: 10.0,
+        });
+        recipe.edges = Some(Edges { kind, size: 4.0 });
+        recipe.holes = vec![hole([8.0, 10.0, 11.0], [0.0, 0.0, -1.0], 3.0)];
+        recipes.push(recipe);
+    }
+    assert!(recipes.len() > 20);
+    for recipe in recipes {
+        let failed = |error| panic!("{recipe:?}: {error}");
+        let mesh = studio_edit::build(&recipe).unwrap_or_else(failed);
+        let solids =
+            studio_edit::build_exact(&recipe).unwrap_or_else(|error| panic!("{recipe:?}: {error}"));
+        let pieces = if matches!(recipe.base, Base::FitTest { .. }) {
+            2
+        } else {
+            1
+        };
+        assert_eq!(solids.len(), pieces, "{recipe:?}");
+        assert_eq!(mesh.report().components, pieces);
+        let volume: f64 = solids.iter().map(studio_cad::Solid::volume).sum();
+        // Triangles cut corners, so what's round is a little smaller, and so are round holes. A ball
+        // is round both ways.
+        let ball = matches!(recipe.base, Base::Sphere { .. });
+        let least = if ball { 0.011 } else { 0.006 };
+        let printed = mesh.report().volume.unwrap();
+        assert!(
+            (volume / printed - 1.0).abs() < least,
+            "{recipe:?}: {volume}, {printed}"
+        );
+        let bounds = mesh.bounds();
+        for axis in 0..3 {
+            let exact = solids.iter().map(|solid| solid.bounds().unwrap());
+            let (low, high) = exact.fold((f64::MAX, f64::MIN), |(low, high), exact| {
+                (low.min(exact.min[axis]), high.max(exact.max[axis]))
+            });
+            let near = |a: f64, b: f64| (a - b).abs() < 0.03;
+            assert!(
+                near(low, bounds.min[axis]) && near(high, bounds.max[axis]),
+                "{recipe:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn every_kind_of_part_starts_out_buildable_and_impossible_ones_are_refused() {
     let edits: Vec<_> = Base::all()
@@ -1102,4 +1178,85 @@ fn every_kind_of_part_starts_out_buildable_and_impossible_ones_are_refused() {
         [0.0, 0.0, 1.0, 7.0],
     ]);
     assert_eq!(twist.unwrap().uniform_scale(), Some(1.0));
+}
+
+/// The surface of an exact ball is closed along a line, and a file with a hole through that line
+/// can't be read back. So the line has to be somewhere else, wherever the holes are.
+#[test]
+fn a_ball_with_holes_survives_a_step_file() {
+    let hole = |start: [f64; 3], direction: [f64; 3], diameter: f64, count: u32| Holes {
+        start,
+        direction,
+        diameter,
+        depth: 200.0,
+        count,
+        step: [7.0, 0.0, 0.0],
+    };
+    let (up, right) = ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let mut balls = Vec::new();
+    for diameter in [10.0, 17.3, 40.0] {
+        let r = diameter / 2.0;
+        // Straight down through the poles, beside them, and all along where the line is at first.
+        for (x, y) in [
+            (0.0, 0.0),
+            (0.0, 0.1),
+            (0.3, 0.0),
+            (0.6, 0.0),
+            (-0.6, 0.0),
+            (0.4, 0.4),
+        ] {
+            let start = [x * r, y * r, -10.0];
+            balls.push((diameter, vec![hole(start, up, 0.2 * r, 1)]));
+        }
+        for z in [0.5, 1.0, 1.5] {
+            balls.push((
+                diameter,
+                vec![hole([-100.0, 0.0, z * r], right, 0.3 * r, 1)],
+            ));
+        }
+        // Two at once, and one that only takes off a side.
+        balls.push((
+            diameter,
+            vec![
+                hole([0.0, 0.0, -10.0], up, 0.4 * r, 1),
+                hole([-100.0, 0.0, r], right, 0.4 * r, 1),
+            ],
+        ));
+        balls.push((diameter, vec![hole([r, 0.0, -10.0], up, r, 1)]));
+    }
+    balls.push((60.0, vec![hole([-21.0, 3.0, -10.0], up, 3.0, 7)]));
+    let count = balls.len();
+    for (diameter, holes) in balls {
+        let recipe = Recipe {
+            base: Base::Sphere { diameter },
+            edges: None,
+            holes,
+        };
+        let name = format!("{recipe:?}");
+        let made = studio_edit::build_exact(&recipe).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let mesh = studio_edit::build(&recipe)
+            .unwrap()
+            .report()
+            .volume
+            .unwrap();
+        let file = studio_cad::Solid::all_to_step(&made).unwrap();
+        let back = studio_cad::Solid::from_step(&file).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(back.len(), made.len(), "{name}");
+        for (back, made) in back.iter().zip(&made) {
+            let (back, made) = (back.volume(), made.volume());
+            assert!((back / made - 1.0).abs() < 1e-5, "{name}: {back} {made}");
+        }
+        // It has its hole, and it's in the same place: the triangles only cut corners.
+        let volume: f64 = made.iter().map(studio_cad::Solid::volume).sum();
+        assert!(
+            (0.0..0.02).contains(&(volume / mesh - 1.0)),
+            "{name}: {volume} {mesh}"
+        );
+        let bounds = made[0].bounds().unwrap();
+        assert!(
+            bounds.min[2] > -1e-6 && bounds.max[2] < diameter + 1e-6,
+            "{name}"
+        );
+    }
+    assert!(count > 30);
 }

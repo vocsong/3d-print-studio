@@ -3,6 +3,7 @@
 use std::{f64::consts::TAU, fs, time::Instant};
 use studio_core::{JobState, ProjectId, Store};
 use studio_edit::{Blocks, Edit, How, Preview, Side};
+use studio_export::{Export, export};
 use studio_import::{import, queue_import, save_import};
 use studio_mesh::{Mesh, Unit};
 use studio_reference::repository;
@@ -195,5 +196,23 @@ fn a_large_model_changes_quickly() {
             .sum();
         println!("{name}: {took:.0?}, {triangles} triangles in all");
         assert!(took.as_secs_f64() < 5.0, "{name} took {took:?}");
+    }
+    let place = folder.path().join("export");
+    for what in [
+        Export::ThreeMf { plate: None },
+        Export::Stl {
+            objects: vec![object],
+        },
+        Export::Glb {
+            objects: vec![object],
+        },
+    ] {
+        let path = place.with_extension(what.ending());
+        let (ending, started) = (what.ending(), Instant::now());
+        export(&store, &worker, scene(id), what, &path, || Ok(())).unwrap();
+        let took = started.elapsed();
+        let size = std::fs::metadata(&path).unwrap().len() as f64 / 1e6;
+        println!("exporting {ending}: {took:.0?}, {size:.1} MB");
+        assert!(took.as_secs() < 10);
     }
 }

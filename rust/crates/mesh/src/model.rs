@@ -34,6 +34,17 @@ pub struct Model {
     pub findings: Vec<Finding>,
     /// Parts of the file that weren't read at all.
     pub unread_parts: Vec<String>,
+    /// For a 3MF file that Studio wrote.
+    pub notes: Option<Notes>,
+}
+
+/// What Studio wrote into a 3MF file about its own project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notes {
+    /// As it's in the file. Nothing has looked at it yet.
+    pub json: Vec<u8>,
+    /// The SHA-256 of the model in the same file, to see whether the notes are still about it.
+    pub model: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

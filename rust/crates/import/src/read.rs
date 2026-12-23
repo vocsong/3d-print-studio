@@ -3,17 +3,20 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     path::Path,
     sync::Arc,
 };
 use studio_cad::Solid;
+use studio_edit::build;
 use studio_mesh::{
     Bounds, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS, Mesh, Model, Role, Source, Status, Transform,
     Unit, clean_name,
 };
-use studio_scene::{FORMAT, Filament, Finding, Import, LostPaint, Object, Plate, Scene, Texture};
+use studio_scene::{
+    FORMAT, Filament, FileNotes, Finding, Import, LostPaint, Object, Plate, Recipe, Scene, Texture,
+};
 use studio_worker::{Failure, Output};
 
 /// The largest model file. STEP files have a lower limit of their own.
@@ -74,7 +77,7 @@ fn read(bytes: &[u8], request: &Request, output: &mut Output) -> Result<Scene<St
     let mut scene = match request.format {
         Format::Stl => stl(bytes, request.unit, output)?,
         Format::Step => step(bytes, output)?,
-        Format::ThreeMf => several(Model::from_3mf(bytes).map_err(Failure::refused)?, output)?,
+        Format::ThreeMf => three_mf(Model::from_3mf(bytes).map_err(Failure::refused)?, output)?,
         Format::Glb => several(Model::from_glb(bytes).map_err(Failure::refused)?, output)?,
         Format::Gltf => several(Model::from_gltf(bytes).map_err(Failure::refused)?, output)?,
     };
@@ -258,6 +261,122 @@ fn step(bytes: &[u8], output: &mut Output) -> Result<Scene<String>, Failure> {
         ),
     ];
     Ok(on_one_plate(objects, "embedded", findings))
+}
+
+/// A 3MF file. If Studio wrote it, the project comes back as it was.
+fn three_mf(model: Model, output: &mut Output) -> Result<Scene<String>, Failure> {
+    let ours = model.notes.is_some();
+    let noted = noted(&model);
+    let mut scene = several(model, output)?;
+    let findings = &mut scene.imports[0].findings;
+    let Some((noted, wrong)) = noted else {
+        if ours {
+            findings.push(finding(
+                "studioNotes",
+                Status::Unsupported,
+                "Another program changed this file, so what only Studio knew about it is left out.",
+            ));
+        }
+        return Ok(scene);
+    };
+    *findings = vec![finding(
+        "studioNotes",
+        Status::Retained,
+        "Studio wrote this file, so its plates, filaments and paint are back as they were.",
+    )];
+    for name in wrong {
+        let detail = format!("The dimensions of {name} don't give its shape, so they're left out.");
+        findings.push(finding("dimensions", Status::Unsupported, &detail));
+    }
+    let positions: Vec<_> = noted.objects.iter().map(|object| object.mesh).collect();
+    let files = noted.map_files(|_, position| {
+        let object = scene.objects.get(position);
+        object
+            .map(|object| object.mesh.clone())
+            .ok_or_else(|| Failure::refused("A shape is missing."))
+    });
+    let mut noted = files?;
+    for (object, position) in noted.objects.iter_mut().zip(positions) {
+        object.import = Some(0);
+        object.source = scene.objects[position].source.take();
+    }
+    noted.imports = scene.imports;
+    Ok(noted)
+}
+
+/// What Studio wrote about the project in this file, if it's still true, and the names of the parts
+/// whose dimensions aren't.
+///
+/// Anyone can write notes like that, with the right fingerprint too. So they only count if
+/// everything in them that the model shows as well is the same there: which shapes there are, where
+/// they are, and whether they print.
+fn noted(model: &Model) -> Option<(Scene<usize>, Vec<String>)> {
+    let notes = model.notes.as_ref()?;
+    let mut written: FileNotes = serde_json::from_slice(&notes.json).ok()?;
+    let places = model.objects.iter();
+    let places: Vec<_> = places.map(|o| (o.transform, o.printable)).collect();
+    let usable = written.model == notes.model && written.tidy() && written.fits_places(&places);
+    let mut scene = written.scene;
+    let mut left: BTreeSet<_> = (0..model.objects.len()).collect();
+    let fits = usable
+        && scene.imports.is_empty()
+        && scene.objects.iter().all(|object| {
+            // Each shape in the file belongs to one object.
+            left.remove(&object.mesh)
+                && object.solid.is_none()
+                && object.texture.is_none()
+                && object.describes(&model.objects[object.mesh].mesh)
+        })
+        && left.is_empty()
+        && scene.check().is_ok();
+    if !fits {
+        return None;
+    }
+    let mut wrong = Vec::new();
+    for object in &mut scene.objects {
+        let shape = &model.objects[object.mesh].mesh;
+        let gives = |recipe: &Recipe| build(recipe).is_ok_and(|made| same_shape(&made, shape));
+        if object.recipe.as_ref().is_some_and(|recipe| !gives(recipe)) {
+            object.recipe = None;
+            wrong.push(object.name.clone());
+        }
+    }
+    Some((scene, wrong))
+}
+
+/// Whether two meshes are the same shape. Another computer, or another version of Studio, can round
+/// a little differently.
+fn same_shape(one: &Mesh, other: &Mesh) -> bool {
+    /// In millimetres.
+    const ROOM: f64 = 0.01;
+    if one == other {
+        return true;
+    }
+    let volumes = [one, other].map(|mesh| mesh.report().volume.unwrap_or(0.0));
+    if one.triangles().len() != other.triangles().len()
+        || (volumes[0] - volumes[1]).abs() > volumes[0] * 1e-4
+    {
+        return false;
+    }
+    let wide = |corner: &[f32; 3]| corner.map(f64::from);
+    // Corners are sorted into small boxes, so only the ones in and around the same box are compared.
+    let cell = |corner: [f64; 3]| corner.map(|part| (part / ROOM).floor() as i64);
+    let near = |from: &Mesh, to: &Mesh| {
+        let mut cells: HashMap<[i64; 3], Vec<[f64; 3]>> = HashMap::new();
+        for corner in to.vertices().iter().map(wide) {
+            cells.entry(cell(corner)).or_default().push(corner);
+        }
+        from.vertices().iter().map(wide).all(|corner| {
+            let [x, y, z] = cell(corner);
+            let around = (0..27).map(|n| [x + n % 3 - 1, y + n / 3 % 3 - 1, z + n / 9 - 1]);
+            let mut others = around.filter_map(|cell| cells.get(&cell)).flatten();
+            others.any(|other| {
+                let away = (0..3).map(|axis| (corner[axis] - other[axis]).powi(2));
+                away.sum::<f64>() <= ROOM * ROOM
+            })
+        })
+    };
+    near(one, other) && near(other, one)
 }
 
 /// Converts a file that can hold several objects.

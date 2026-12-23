@@ -3,7 +3,8 @@
 use super::{Form, Part, blocks::Text, cuts, mend};
 use eframe::egui::{Button, Ui};
 use studio_edit::How;
-use studio_scene::{Base, Scene};
+use studio_export::Export;
+use studio_scene::{Base, Plate, Scene};
 
 /// What was picked from a menu.
 pub enum Start {
@@ -38,6 +39,60 @@ pub fn show_add(ui: &mut Ui) -> Option<Start> {
         }
     });
     start
+}
+
+/// The ways to save something for other programs. Without picked parts it's the whole plate.
+pub fn show_export(
+    ui: &mut Ui,
+    scene: &Scene<i64>,
+    plate: &Plate,
+    selected: &[u32],
+) -> Option<Export> {
+    let mut export = None;
+    ui.menu_button("Export", |ui| {
+        let several = scene.plates.len() > 1;
+        ui.add_enabled_ui(!plate.objects.is_empty(), |ui| {
+            let about = "Everything, to open here again or in a slicer";
+            let button = ui.button("This plate as 3MF").on_hover_text(about);
+            if button.clicked() {
+                let plate = Some(plate.id.clone());
+                export = Some(Export::ThreeMf { plate });
+            }
+        });
+        if several {
+            ui.add_enabled_ui(!scene.objects.is_empty(), |ui| {
+                let about = "Other programs show the plates next to each other";
+                let button = ui.button("All plates as 3MF").on_hover_text(about);
+                if button.clicked() {
+                    export = Some(Export::ThreeMf { plate: None });
+                }
+            });
+        }
+        ui.separator();
+        ui.add_enabled_ui(!plate.objects.is_empty(), |ui| {
+            let (what, objects) = if selected.is_empty() {
+                ("This plate", &plate.objects[..])
+            } else {
+                ("Picked parts", selected)
+            };
+            let mut offer = |name: &str, about: &str, make: &dyn Fn(Vec<u32>) -> Export| {
+                let button = ui.button(format!("{what} as {name}")).on_hover_text(about);
+                if button.clicked() {
+                    export = Some(make(objects.to_vec()));
+                }
+            };
+            offer("STL", "Only the shape, for any slicer", &|objects| {
+                Export::Stl { objects }
+            });
+            offer("STEP", "Exact shapes, for CAD programs", &|objects| {
+                Export::Step { objects }
+            });
+            offer("GLB", "With colours and pictures, to show it", &|objects| {
+                Export::Glb { objects }
+            });
+        });
+    });
+    export
 }
 
 /// Everything that can be done to the shapes of the picked objects.

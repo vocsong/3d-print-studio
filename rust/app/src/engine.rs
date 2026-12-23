@@ -15,6 +15,7 @@ use std::{
 };
 use studio_core::{Changes, Error, JobId, JobState, ProjectId, Store};
 use studio_edit::{Edit, Preview, Saved, record};
+use studio_export::{Export, Exported, export};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_mesh::Unit;
 use studio_scene::Scene;
@@ -237,6 +238,14 @@ impl Engine {
         self.work(true, move |store, _| preview.save(store, project, expected))
     }
 
+    /// Writes a file for other programs. Dropping the answer stops it, and then there's no file.
+    pub fn export(&self, scene: Scene<i64>, what: Export, path: PathBuf) -> Working<Exported> {
+        let worker = self.worker.clone();
+        self.work(false, move |store, check| {
+            export(store, &worker, scene, what, &path, check)
+        })
+    }
+
     /// `saves` tells the window to read the library again afterwards.
     pub fn work<T: Send + 'static>(
         &self,
@@ -310,8 +319,13 @@ mod tests {
         let cube = repository().join("rust/reference/inputs/cube-binary.stl");
         let staged = store.stage(&mut File::open(cube).unwrap(), "cube.stl", "mesh");
         let staged = staged.unwrap();
-        let add = |_| store.save(|changes| changes.add_asset(&staged)).unwrap().0;
-        let files: Wanted = (0..400).map(|n| (add(n), FileKind::Mesh)).collect();
+        // Enough of them that a busy computer can't hide the difference.
+        const FILES: usize = 2000;
+        let add = |changes: &Changes<'_>| -> Result<Wanted, Error> {
+            let add = |_| Ok((changes.add_asset(&staged)?.0, FileKind::Mesh));
+            (0..FILES).map(add).collect()
+        };
+        let files = store.save(add).unwrap();
         let engine = Engine::start(store, Worker::this_program().unwrap(), Arc::new(|| {}));
         let engine = engine.unwrap();
         let wait = |loading: &Working<Shapes>| {
@@ -326,7 +340,7 @@ mod tests {
         let started = Instant::now();
         let meshes = wait(&engine.load_shapes(files.clone())).unwrap().meshes;
         let whole = started.elapsed();
-        assert_eq!(meshes.len(), 400);
+        assert_eq!(meshes.len(), FILES);
         assert_eq!(meshes[&files.first().unwrap().0].triangles().len(), 12);
 
         let started = Instant::now();

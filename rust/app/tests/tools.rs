@@ -246,7 +246,7 @@ fn holes_go_all_the_way_through_the_longest_part() {
     ready(&mut window);
     apply(&mut window);
     let drilled = whole - hole(10_000.0);
-    assert!((volume() - drilled).abs() < 1.0, "{}", volume());
+    assert!((volume() - drilled).abs() < 0.03, "{}", volume());
     // It still has its dimensions.
     assert!(saved(folder.path()).1.objects[0].recipe.is_some());
 
@@ -256,7 +256,7 @@ fn holes_go_all_the_way_through_the_longest_part() {
     set_number(&mut window, "Corner Z", "0");
     ready(&mut window);
     apply(&mut window);
-    assert!((volume() - whole * 0.75).abs() < 1.0, "{}", volume());
+    assert!((volume() - whole * 0.75).abs() < 0.03, "{}", volume());
 
     // Anything longer is refused, instead of being drilled halfway.
     click(&mut window, "Undo");

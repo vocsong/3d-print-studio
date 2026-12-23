@@ -4,9 +4,11 @@
 //! `F` is that name: a database number once the scene is saved, or a file name before that.
 
 mod filament;
+mod notes;
 mod recipe;
 
 pub use filament::{Filament, Force, LostPaint};
+pub use notes::{FileNotes, moved_to_plate, plate_place};
 pub use recipe::{Base, DIMENSIONS, EdgeKind, Edges, Holes, Recipe};
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +20,10 @@ use studio_mesh::{
     Bounds, Colour, MAX_COORDINATE, MAX_OBJECTS, MAX_PAINTED, MAX_TRIANGLES, Mesh, Report, Role,
     Sampler, Source, Status, Transform,
 };
+
+/// Objects, groups and filaments are numbered from 1, and new ones get the next number. Nobody ever
+/// gets this far, and with larger numbers there wouldn't be a next one.
+pub const MAX_NUMBER: u32 = 1_000_000_000;
 
 /// Goes up when the saved form changes, so an older Studio won't misread a newer scene.
 pub const FORMAT: u32 = 1;
@@ -215,6 +221,16 @@ impl<F> Scene<F> {
                 && objects.len() == self.objects.len(),
             "two things in it have the same number",
         )?;
+        let groups = self.objects.iter().filter_map(|object| object.group);
+        let mut numbers = objects
+            .iter()
+            .copied()
+            .chain(groups)
+            .chain(filaments.iter().copied());
+        need(
+            numbers.all(|number| number <= MAX_NUMBER),
+            "a number in it is too large",
+        )?;
         for id in self.plates.iter().flat_map(|plate| &plate.objects) {
             need(objects.remove(id), "an object is missing or on two plates")?;
         }
@@ -261,6 +277,10 @@ impl<F> Scene<F> {
             need(
                 object.painted() <= MAX_PAINTED,
                 "an object has too many painted triangles",
+            )?;
+            need(
+                object.lost_paint.is_plausible(),
+                "it says that more paint was lost than there can be",
             )?;
             let mut used = object.filament.iter().chain(object.face_filaments.values());
             need(

@@ -29,11 +29,17 @@ impl Mesh {
 impl Mesh {
     /// A binary STL file in millimetres. Reading it gives back exactly this mesh.
     pub fn to_stl(&self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(HEADER + self.triangles().len() * RECORD);
+        Self::all_to_stl(std::slice::from_ref(self))
+    }
+
+    /// One STL file with all of these in it.
+    pub fn all_to_stl(meshes: &[Self]) -> Vec<u8> {
+        let count: usize = meshes.iter().map(|mesh| mesh.triangles().len()).sum();
+        let mut bytes = Vec::with_capacity(HEADER + count * RECORD);
         bytes.extend(b"Vocs 3D Studio, millimetres");
         bytes.resize(HEADER - 4, 0);
-        bytes.extend((self.triangles().len() as u32).to_le_bytes());
-        for corners in self.corners() {
+        bytes.extend((count as u32).to_le_bytes());
+        for corners in meshes.iter().flat_map(Self::corners) {
             let normal = normal(&corners).map(|value| value as f32);
             let numbers = normal.iter().chain(corners.iter().flatten());
             bytes.extend(numbers.flat_map(|number| number.to_le_bytes()));

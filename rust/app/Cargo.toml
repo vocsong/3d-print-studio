@@ -17,6 +17,7 @@ rfd = { version = "0.18", default-features = false }
 serde_json = "1"
 studio-core = { path = "../crates/core" }
 studio-edit = { path = "../crates/edit" }
+studio-export = { path = "../crates/export" }
 studio-import = { path = "../crates/import" }
 studio-mesh = { path = "../crates/mesh" }
 studio-scene = { path = "../crates/scene" }

@@ -1,0 +1,36 @@
+[package]
+name = "studio-export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+autotests = false
+
+# The app does this job itself when started with `--worker`. This one is for the tests.
+[[bin]]
+name = "export-worker-for-tests"
+path = "tests/worker.rs"
+test = false
+
+[[test]]
+name = "export"
+
+[dependencies]
+crc32fast = "1.5.6"
+flate2 = "1.1.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+studio-cad = { path = "../cad" }
+studio-core = { path = "../core" }
+studio-edit = { path = "../edit" }
+studio-mesh = { path = "../mesh" }
+studio-scene = { path = "../scene" }
+studio-worker = { path = "../worker" }
+tempfile = "3"
+
+[dev-dependencies]
+studio-import = { path = "../import" }
+studio-reference = { path = "../../reference" }
+
+[lints]
+workspace = true
