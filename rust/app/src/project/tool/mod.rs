@@ -19,7 +19,7 @@ use crate::{
     shapes::Shapes,
     text::count,
     theme::{self, main_button},
-    view::{Hit, Layer, Mark, Pointed},
+    view::{Dab, Hit, Layer, Mark, Pointed},
 };
 use eframe::egui::{Grid, Key, RichText, ScrollArea, Ui};
 use std::{sync::Arc, time::Duration};
@@ -74,7 +74,7 @@ pub trait Form {
     }
 
     /// The brush went over these.
-    fn brush(&mut self, _: &[Hit], _: &Context<'_>) {}
+    fn brush(&mut self, _: &[Dab], _: &Context<'_>) {}
 
     /// The brush was lifted.
     fn lift(&mut self) {}
@@ -174,7 +174,7 @@ impl Tool {
     pub fn point(&mut self, pointed: Pointed, context: &Context<'_>) {
         match pointed {
             Pointed::Clicked { hit: Some(hit), .. } => self.click(&hit, context),
-            Pointed::Painting(hits) if self.saving.is_none() => self.form.brush(&hits, context),
+            Pointed::Painting(dabs) if self.saving.is_none() => self.form.brush(&dabs, context),
             Pointed::Painted => self.form.lift(),
             Pointed::Over(hit) => self.form.hover(hit),
             _ => {}

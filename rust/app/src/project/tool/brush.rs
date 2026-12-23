@@ -8,10 +8,13 @@ use crate::{
         filaments::{pick_filament, rgb},
     },
     text::count,
-    view::{Hit, Layer, Mark},
+    view::{Dab, Hit, Layer, Mark},
 };
 use eframe::egui::{Key, KeyboardShortcut, Modifiers, Ui};
-use std::{collections::BTreeMap, slice};
+use std::{
+    collections::{BTreeMap, HashSet},
+    slice,
+};
 use studio_edit::{Edit, Paint, Stroke};
 use studio_mesh::Surface;
 use studio_scene::{Force, Object};
@@ -47,6 +50,8 @@ pub struct Brush {
     strokes: Vec<Vec<(Spot, Option<Paint>)>>,
     /// The last stroke isn't finished yet.
     down: bool,
+    /// The areas and pieces in it. They don't have to be found again for each of their triangles.
+    filled: HashSet<u32>,
     over: Option<Hit>,
 }
 
@@ -67,6 +72,7 @@ impl Brush {
             painted: BTreeMap::new(),
             strokes: Vec::new(),
             down: false,
+            filled: HashSet::new(),
             over: None,
         }
     }
@@ -102,11 +108,20 @@ impl Brush {
         }
     }
 
-    fn dab(&mut self, hit: &Hit, context: &Context<'_>) {
+    /// Paints what the brush covers on its way to a place.
+    fn dab(&mut self, from: [f64; 3], hit: &Hit, context: &Context<'_>) {
         let (Some(surface), Some(object)) = (&self.surface, context.object(self.object)) else {
             return;
         };
         if hit.object != self.object {
+            return;
+        }
+        if !self.down {
+            self.strokes.push(Vec::new());
+            self.filled.clear();
+            self.down = true;
+        }
+        if self.filled.contains(&hit.triangle) {
             return;
         }
         let place = &object.transform;
@@ -114,11 +129,10 @@ impl Brush {
             Reach::One => vec![hit.triangle],
             Reach::Piece => surface.piece(hit.triangle),
             Reach::Smooth => surface.smooth(hit.triangle, self.angle, place),
-            Reach::Round => surface.near(hit.triangle, hit.point, self.size / 2.0, place),
+            Reach::Round => surface.swept(hit.triangle, [from, hit.point], self.size / 2.0, place),
         };
-        if !self.down {
-            self.strokes.push(Vec::new());
-            self.down = true;
+        if matches!(self.reach, Reach::Piece | Reach::Smooth) {
+            self.filled.extend(&covered);
         }
         let paint = self.paint();
         let Some(stroke) = self.strokes.last_mut() else {
@@ -229,7 +243,7 @@ impl Form for Brush {
     }
 
     fn click(&mut self, hit: &Hit, context: &Context<'_>) {
-        self.dab(hit, context);
+        self.dab(hit.point, hit, context);
         self.down = false;
     }
 
@@ -237,11 +251,23 @@ impl Form for Brush {
         true
     }
 
-    fn brush(&mut self, hits: &[Hit], context: &Context<'_>) {
-        for hit in hits {
-            self.dab(hit, context);
+    fn brush(&mut self, dabs: &[Dab], context: &Context<'_>) {
+        let mut start = None;
+        for (number, dab) in dabs.iter().enumerate() {
+            let point = dab.hit.point;
+            let from = *start.get_or_insert(dab.from.unwrap_or(point));
+            // A large brush doesn't have to stop at every pixel.
+            let goes_on = dabs.get(number + 1).is_some_and(|next| next.from.is_some());
+            let away = (0..3)
+                .map(|axis| (point[axis] - from[axis]).powi(2))
+                .sum::<f64>();
+            if self.reach == Reach::Round && goes_on && away.sqrt() < self.size / 8.0 {
+                continue;
+            }
+            self.dab(from, &dab.hit, context);
+            start = None;
         }
-        self.over = hits.last().copied();
+        self.over = dabs.last().map(|dab| dab.hit);
     }
 
     fn lift(&mut self) {

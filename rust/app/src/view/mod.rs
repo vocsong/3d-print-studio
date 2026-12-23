@@ -6,7 +6,7 @@ mod marks;
 mod pick;
 mod skins;
 
-use camera::Camera;
+use camera::{Camera, Ray};
 use draw::{Painter, pixels};
 use eframe::{
     egui::{Color32, CursorIcon, Image, Key, PointerButton, Pos2, Response, Sense, Ui, Vec2},
@@ -15,7 +15,7 @@ use eframe::{
 use glam::{DVec2, DVec3};
 pub use marks::Mark;
 use marks::Screen;
-pub use pick::Hit;
+pub use pick::{Dab, Hit};
 pub use skins::Skin;
 use std::{collections::BTreeMap, sync::Arc};
 use studio_mesh::{Bounds, Colour, Mesh, Transform};
@@ -134,8 +134,8 @@ pub struct View {
     /// Look at everything the next time it's drawn, when the size is known.
     fitting: bool,
     dragging: Option<Dragging>,
-    /// Where the brush was last, while it's painting.
-    brush: Option<Pos2>,
+    /// Where the brush was last while it's painting, and what was there.
+    brush: Option<(Pos2, Option<Hit>)>,
 }
 
 /// What dragging does to an object. Anywhere else it turns the view.
@@ -168,7 +168,7 @@ pub enum Pointed {
     /// The drag was cancelled.
     LetGo,
     /// The brush went over these, in this order.
-    Painting(Vec<Hit>),
+    Painting(Vec<Dab>),
     /// The brush was lifted.
     Painted,
     /// The brush is above this, or nothing.
@@ -288,25 +288,25 @@ impl View {
             }
             Drag::Paint => {
                 let start = pressed.filter(|at| self.hit(place(*at), size).is_some());
-                self.brush = start.or(self.brush);
+                self.brush = start.map(|at| (at, None)).or(self.brush);
             }
         }
-        if let Some(last) = self.brush {
+        if let Some((last, before)) = self.brush {
             ui.ctx().request_repaint();
             if !response.dragged() && !response.drag_stopped() {
                 self.brush = None;
                 return Some(Pointed::Painted);
             }
-            // Close enough together to leave no gaps, however fast it goes.
+            // Every pixel, so it leaves no gaps, however fast it goes.
             let now = response.interact_pointer_pos().unwrap_or(last);
-            let steps = (last.distance(now) / 5.0).ceil().clamp(1.0, 12.0) as u8;
-            let first = u8::from(pressed.is_none());
-            let along = (first..=steps)
-                .map(|step| last.lerp(now, f32::from(step) / f32::from(steps)))
-                .filter_map(|at| self.hit(place(at), size));
-            let hits = along.collect();
-            self.brush = Some(now);
-            return Some(Pointed::Painting(hits));
+            let steps = last.distance(now).ceil().clamp(1.0, 4000.0) as u16;
+            let first = u16::from(pressed.is_none());
+            let places = (first..=steps)
+                .map(|step| place(last.lerp(now, f32::from(step) / f32::from(steps))))
+                .collect::<Vec<_>>();
+            let (dabs, end) = self.stroke(&places, size, before);
+            self.brush = Some((now, end));
+            return Some(Pointed::Painting(dabs));
         }
         if let Some(dragging) = &self.dragging {
             let from = dragging.from;
@@ -397,6 +397,34 @@ impl View {
     fn hit(&self, at: DVec2, size: Vec2) -> Option<Hit> {
         let ray = self.camera.ray(at, f64::from(size.x / size.y));
         pick::pick(self.targets.as_ref().unwrap_or(&self.items), ray)
+    }
+
+    /// What's at each of these places, which must be on a straight line, and what's at the last
+    /// one. `before` is what was at the place before the first.
+    fn stroke(
+        &self,
+        places: &[DVec2],
+        size: Vec2,
+        mut before: Option<Hit>,
+    ) -> (Vec<Dab>, Option<Hit>) {
+        let aspect = f64::from(size.x / size.y);
+        let rays: Vec<Ray> = places
+            .iter()
+            .map(|at| self.camera.ray(*at, aspect))
+            .collect();
+        let hits = pick::pick_row(self.targets.as_ref().unwrap_or(&self.items), &rays);
+        let mut dabs = Vec::new();
+        for (hit, ray) in hits.into_iter().zip(rays) {
+            if let Some(hit) = hit {
+                let from = before.filter(|before| before.goes_on_to(&hit, ray));
+                dabs.push(Dab {
+                    hit,
+                    from: from.map(|from| from.point),
+                });
+            }
+            before = hit;
+        }
+        (dabs, before)
     }
 }
 
@@ -653,6 +681,44 @@ mod tests {
     }
 
     /// Parts right in front of the eye aren't drawn, so a click must go through them.
+    #[test]
+    fn a_stroke_finds_the_same_as_a_click_at_each_place() {
+        let mut window = window();
+        let view = &mut window.state_mut().view;
+        let (mut jumps, mut hits, mut nothing) = (0, 0, 0);
+        for tilt in [0.0, 0.3, -0.5] {
+            view.camera.orbit(DVec2::new(0.3, tilt));
+            for (from, to) in [
+                ([0.0, 0.5], [1.0, 0.5]),
+                ([0.3, 0.1], [0.7, 0.9]),
+                ([0.6, 1.0], [0.6, 0.0]),
+                ([0.5, 0.5], [0.5, 0.5]),
+            ] {
+                let places: Vec<DVec2> = (0..=300)
+                    .map(|step| DVec2::from(from).lerp(to.into(), f64::from(step) / 300.0))
+                    .collect();
+                let clicks: Vec<_> = places.iter().map(|at| view.hit(*at, SIZE)).collect();
+                let (dabs, end) = view.stroke(&places, SIZE, None);
+                assert_eq!(end, clicks[300]);
+                let found: Vec<Hit> = dabs.iter().map(|dab| dab.hit).collect();
+                let expected: Vec<Hit> = clicks.iter().copied().flatten().collect();
+                assert_eq!(found, expected);
+                // It never goes on from one object to another.
+                for pair in dabs.windows(2) {
+                    let joined = pair[1].from.is_some();
+                    assert!(!joined || pair[0].hit.object == pair[1].hit.object);
+                    assert!(!joined || pair[1].from == Some(pair[0].hit.point));
+                    jumps += usize::from(!joined);
+                }
+                hits += found.len();
+                nothing += clicks.len() - found.len();
+            }
+        }
+        assert!(hits > 500 && nothing > 100, "{hits} {nothing}");
+        // Onto the other object or after a gap. Everywhere else the surface goes on.
+        assert!((1..40).contains(&jumps), "{jumps}");
+    }
+
     #[test]
     fn a_click_finds_nothing_that_is_too_close_to_be_drawn() {
         let window = window();
@@ -959,15 +1025,14 @@ mod tests {
         let mut times: Vec<f64> = (0..120)
             .map(|step| {
                 let started = std::time::Instant::now();
-                // What one frame of a quick stroke does: a few spots, new colours, and a picture.
-                for spot in 0..4 {
-                    let across = 0.2 + 0.6 * f64::from(step * 4 + spot) / 480.0;
-                    let at = DVec2::new(across, 0.42);
-                    let Some(hit) = app.view.hit(at, Vec2::new(1600.0, 1200.0)) else {
-                        continue;
-                    };
-                    let place = Transform::IDENTITY;
-                    let covered = surface.near(hit.triangle, hit.point, 3.0, &place);
+                // What one frame of a quick stroke does: 25 pixels, new colours, and a picture.
+                let places: Vec<DVec2> = (0..=25)
+                    .map(|pixel| DVec2::new(0.2 + f64::from(step * 8 + pixel) / 1600.0, 0.42))
+                    .collect();
+                let (dabs, _) = app.view.stroke(&places, Vec2::new(1600.0, 1200.0), None);
+                for dab in dabs.iter().step_by(6) {
+                    let line = [dab.from.unwrap_or(dab.hit.point), dab.hit.point];
+                    let covered = surface.swept(dab.hit.triangle, line, 3.0, &Transform::IDENTITY);
                     corners.extend(covered.into_iter().map(|triangle| (triangle, [RED; 3])));
                 }
                 let painted = Item {

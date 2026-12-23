@@ -5,7 +5,7 @@ use crate::{
     project::filaments::{label, swatch},
     text::count,
 };
-use eframe::egui::Ui;
+use eframe::egui::{Role, Ui, WidgetInfo};
 use std::{collections::BTreeSet, slice};
 use studio_edit::{Edit, MAX_PALETTE};
 use studio_scene::{Filament, Object, Scene};
@@ -17,17 +17,16 @@ fn pick_some(ui: &mut Ui, filaments: &[Filament], picked: &mut Vec<u32>) {
             let mut on = picked.contains(&filament.id);
             let full = !on && picked.len() >= MAX_PALETTE;
             ui.add_enabled_ui(!full, |ui| {
-                if ui
-                    .checkbox(&mut on, "")
-                    .on_hover_text("Up to four")
-                    .changed()
-                {
+                let name = label(filament);
+                let tick = ui.checkbox(&mut on, "");
+                // Its name is next to it, where a screen reader wouldn't look.
+                tick.widget_info(|| WidgetInfo::selected(Role::CheckBox, !full, on, &name));
+                if tick.on_hover_text("Up to four").changed() {
                     picked.retain(|id| *id != filament.id);
                     if on {
                         picked.push(filament.id);
                     }
                 }
-                let name = label(filament);
                 if swatch(ui, Some(filament), &format!("Use {name}"), on).clicked() {
                     picked.retain(|id| *id != filament.id);
                     if !on {

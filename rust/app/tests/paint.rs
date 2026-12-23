@@ -68,11 +68,15 @@ fn start_painting(window: &mut Window) {
 
 /// Drags in small steps, as a hand would.
 fn drag(window: &mut Window, from: egui::Pos2, to: egui::Pos2) {
+    drag_in(window, 6, from, to);
+}
+
+fn drag_in(window: &mut Window, steps: u16, from: egui::Pos2, to: egui::Pos2) {
     window.event(egui::Event::PointerMoved(from));
     window.run_steps(1);
     hold(window, from, true);
-    for step in 1..=6 {
-        let at = from.lerp(to, step as f32 / 6.0);
+    for step in 1..=steps {
+        let at = from.lerp(to, f32::from(step) / f32::from(steps));
         window.event(egui::Event::PointerMoved(at));
         window.run_steps(1);
     }
@@ -213,6 +217,45 @@ fn a_part_is_painted_with_a_brush() {
 }
 
 #[test]
+fn a_quick_stroke_covers_as_much_as_a_slow_one() {
+    let (folder, mut window, _) = with_model("ball-damaged.stl");
+    press(&mut window, "ball-damaged");
+    add_filaments(&mut window, &[("PLA", "Red")]);
+    click(&mut window, "Save");
+    click(&mut window, "From above");
+    // The ball is to the left of the middle. At its rim, a tenth of a pixel would decide what's
+    // still on it, so the strokes stay away from there.
+    let ball = egui::vec2(-85.0, 0.0);
+    let (level, slanted) = (egui::vec2(100.0, 0.0), egui::vec2(80.0, -45.0));
+    for (way, size, across) in [
+        ("Brush", "0.1", level),
+        ("Brush", "0.1", slanted),
+        ("Brush", "4", slanted),
+        ("One", "", level),
+    ] {
+        let mut stroke = |steps: u16| {
+            start_painting(&mut window);
+            click(&mut window, "Red (PLA)");
+            click(&mut window, way);
+            if !size.is_empty() {
+                set_number(&mut window, "Brush size", size);
+            }
+            let at = middle(&window) + ball;
+            drag_in(&mut window, steps, at - across, at + across);
+            ready(&mut window);
+            apply(&mut window);
+            let (_, mut scene) = saved(folder.path());
+            click(&mut window, "Undo");
+            let painted = scene.objects.remove(0).face_filaments;
+            painted.into_keys().collect::<Vec<_>>()
+        };
+        let slow = stroke(100);
+        assert!(slow.len() > 8, "{way} {size}: {slow:?}");
+        assert_eq!(stroke(1), slow, "{way} {size} {across}");
+    }
+}
+
+#[test]
 fn lost_paint_is_pointed_out_until_that_is_fine() {
     let (folder, mut window, _) = with_model("cube-binary.stl");
     press(&mut window, "cube-binary");
@@ -262,6 +305,8 @@ fn colours_and_pictures_from_a_file_become_filaments() {
 
     click(&mut window, "Match colours");
     ready(&mut window);
+    let tick = window.get_by_role_and_label(Role::CheckBox, "Other (PETG)");
+    assert!(tick.rect().is_positive());
     click(&mut window, "Use One (PLA)");
     click(&mut window, "Use Two (PLA)");
     ready(&mut window);

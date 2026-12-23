@@ -64,13 +64,18 @@ impl Surface {
         found
     }
 
-    /// The triangles within `radius` of a point on `start`, without jumping across gaps. The
-    /// point and the radius are where `place` puts the mesh.
-    pub fn near(&self, start: u32, point: Point, radius: f64, place: &Transform) -> Vec<u32> {
-        self.spread(start, |_, next| {
-            let nearest = nearest_point(point, self.corners(next, place));
-            let away = minus(nearest, point);
-            dot(away, away) <= radius * radius
+    /// The triangles that a round brush covers on its way in a straight line to a point on
+    /// `end`, without jumping across gaps. The points and the radius are where `place` puts the
+    /// mesh.
+    pub fn swept(
+        &self,
+        end: u32,
+        [from, to]: [Point; 2],
+        radius: f64,
+        place: &Transform,
+    ) -> Vec<u32> {
+        self.spread(end, |_, next| {
+            apart([from, to], self.corners(next, place)) <= radius * radius
         })
     }
 
@@ -97,9 +102,77 @@ impl Surface {
     }
 }
 
+fn along(from: Point, to: Point, share: f64) -> Point {
+    [0, 1, 2].map(|axis| from[axis] + (to[axis] - from[axis]) * share)
+}
+
+/// The square of how far a line between two points is from a triangle.
+fn apart(line: [Point; 2], triangle: [Point; 3]) -> f64 {
+    let square = |a: Point, b: Point| {
+        let away = minus(a, b);
+        dot(away, away)
+    };
+    let ends = line.map(|end| square(end, nearest_point(end, triangle)));
+    let nearest_end = ends[0].min(ends[1]);
+    if line[0] == line[1] {
+        return nearest_end;
+    }
+    if crosses(line, triangle) {
+        return 0.0;
+    }
+    let [a, b, c] = triangle;
+    [[a, b], [b, c], [c, a]]
+        .into_iter()
+        .map(|side| {
+            let [on_line, on_side] = nearest_points(line, side);
+            square(on_line, on_side)
+        })
+        .fold(nearest_end, f64::min)
+}
+
+/// Whether a line between two points goes through a triangle.
+fn crosses([from, to]: [Point; 2], [a, b, c]: [Point; 3]) -> bool {
+    let (way, ab, ac) = (minus(to, from), minus(b, a), minus(c, a));
+    let across = cross(way, ac);
+    let facing = dot(ab, across);
+    if facing == 0.0 {
+        return false;
+    }
+    let start = minus(from, a);
+    let around = cross(start, ab);
+    let (u, v) = (dot(start, across) / facing, dot(way, around) / facing);
+    let share = dot(ac, around) / facing;
+    u >= 0.0 && v >= 0.0 && u + v <= 1.0 && (0.0..=1.0).contains(&share)
+}
+
+/// The points of two lines that are closest to each other.
+fn nearest_points([a, b]: [Point; 2], [c, d]: [Point; 2]) -> [Point; 2] {
+    let (one, other, start) = (minus(b, a), minus(d, c), minus(a, c));
+    let (long, wide, both) = (dot(one, one), dot(other, other), dot(one, other));
+    let (ahead, beside) = (dot(one, start), dot(other, start));
+    // For parallel lines any place will do.
+    let whole = long * wide - both * both;
+    let share = if whole > 0.0 {
+        ((both * beside - ahead * wide) / whole).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let across = if wide > 0.0 {
+        ((both * share + beside) / wide).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let share = if long > 0.0 {
+        ((both * across - ahead) / long).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    [along(a, b, share), along(c, d, across)]
+}
+
 /// The point of a triangle that's closest to `point`.
 fn nearest_point(point: Point, [a, b, c]: [Point; 3]) -> Point {
-    let along = |from: Point, to: Point| {
+    let on_side = |from: Point, to: Point| {
         let side = minus(to, from);
         let length = dot(side, side);
         let share = if length > 0.0 {
@@ -107,7 +180,7 @@ fn nearest_point(point: Point, [a, b, c]: [Point; 3]) -> Point {
         } else {
             0.0
         };
-        [0, 1, 2].map(|axis| from[axis] + side[axis] * share)
+        along(from, to, share)
     };
     let (ab, ac, ap) = (minus(b, a), minus(c, a), minus(point, a));
     let (d00, d01, d11) = (dot(ab, ab), dot(ab, ac), dot(ac, ac));
@@ -125,7 +198,7 @@ fn nearest_point(point: Point, [a, b, c]: [Point; 3]) -> Point {
         let away = minus(*found, point);
         dot(away, away)
     };
-    let sides = [along(a, b), along(b, c), along(c, a)];
+    let sides = [on_side(a, b), on_side(b, c), on_side(c, a)];
     let nearest = sides.into_iter().min_by(|x, y| away(x).total_cmp(&away(y)));
     nearest.unwrap_or(a)
 }
@@ -181,13 +254,25 @@ mod tests {
         mesh.corners().position(near).unwrap() as u32
     }
 
+    impl Surface {
+        /// A triangle with this point on it.
+        fn under(&self, point: Point) -> u32 {
+            let mut all = 0..self.neighbours.len() as u32;
+            let here = |triangle: &u32| {
+                let corners = self.corners(*triangle, &Transform::IDENTITY);
+                apart([point; 2], corners) < 1e-20
+            };
+            all.find(here).unwrap()
+        }
+    }
+
     #[test]
     fn a_brush_stays_on_the_side_it_touches() {
         let mesh = Arc::new(plate());
         let surface = Surface::new(mesh.clone());
         let start = triangle_at(&mesh, 5.5, 5.5, 2.0);
         let point = [5.5, 5.5, 2.0];
-        let near = surface.near(start, point, 1.5, &Transform::IDENTITY);
+        let near = surface.swept(start, [point; 2], 1.5, &Transform::IDENTITY);
         for triangle in &near {
             let corners = mesh.corners().nth(*triangle as usize).unwrap();
             assert!(corners.iter().all(|corner| corner[2] == 2.0), "{corners:?}");
@@ -202,13 +287,71 @@ mod tests {
             [0.0, 0.0, 2.0, 0.0],
         ]);
         let point = point.map(|part| part * 2.0);
-        let fewer = surface.near(start, point, 1.5, &double.unwrap());
+        let fewer = surface.swept(start, [point; 2], 1.5, &double.unwrap());
         assert!(fewer.len() < near.len() && fewer.len() > 1);
         // Large enough, it goes around the edge.
-        let wide = surface.near(start, [5.5, 5.5, 2.0], 7.0, &Transform::IDENTITY);
+        let wide = surface.swept(start, [[5.5, 5.5, 2.0]; 2], 7.0, &Transform::IDENTITY);
         assert!(wide.contains(&triangle_at(&mesh, 5.5, 0.5, 0.0)));
         // The loose triangle is close, but it isn't connected.
         assert!(!wide.contains(&(mesh.triangles().len() as u32 - 1)));
+    }
+
+    #[test]
+    fn a_quick_stroke_covers_everything_on_its_way() {
+        let mesh = Arc::new(plate());
+        let surface = Surface::new(mesh.clone());
+        let line = [[0.5, 5.4, 2.0], [9.5, 5.6, 2.0]];
+        let end = surface.under(line[1]);
+        let stroke = surface.swept(end, line, 0.01, &Transform::IDENTITY);
+        for x in 0..10 {
+            let square = stroke.iter().filter(|triangle| {
+                let corners = mesh.corners().nth(**triangle as usize).unwrap();
+                let left = corners.iter().map(|corner| corner[0]).fold(10.0, f32::min);
+                left == x as f32
+            });
+            assert!((1..=2).contains(&square.count()), "{x}");
+        }
+        // The same as many small dabs, as long as those are close together.
+        let mut dabs = HashSet::new();
+        for step in 0..=9000 {
+            let point = along(line[0], line[1], f64::from(step) / 9000.0);
+            let start = surface.under(point);
+            dabs.extend(surface.swept(start, [point; 2], 0.01, &Transform::IDENTITY));
+        }
+        assert_eq!(dabs, stroke.into_iter().collect());
+    }
+
+    /// Compares with trying 2,000 points along the line.
+    #[test]
+    fn a_line_and_a_triangle_are_this_far_apart() {
+        // The same made-up numbers every time.
+        let mut state = 7u64;
+        let mut number = || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((state >> 33) % 41) as f64 / 4.0 - 5.0
+        };
+        let mut crossed = 0;
+        for _ in 0..3000 {
+            let mut point = || [number(), number(), number()];
+            let (line, triangle) = ([point(), point()], [point(), point(), point()]);
+            let steps = (0..=2000).map(|step| {
+                let point = along(line[0], line[1], f64::from(step) / 2000.0);
+                let away = minus(nearest_point(point, triangle), point);
+                dot(away, away).sqrt()
+            });
+            let tried = steps.fold(f64::INFINITY, f64::min);
+            let found = apart(line, triangle).sqrt();
+            // Half a step is as far as trying can be off.
+            let step = dot(minus(line[1], line[0]), minus(line[1], line[0])).sqrt() / 4000.0;
+            assert!(
+                found <= tried + 1e-9 && tried <= found + step + 1e-9,
+                "{line:?} {triangle:?}: {found}, {tried}"
+            );
+            crossed += usize::from(found == 0.0);
+        }
+        assert!(crossed > 100, "{crossed}");
     }
 
     #[test]
