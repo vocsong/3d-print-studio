@@ -17,7 +17,9 @@ fn what_is_found_is_listed_and_shown() {
     let (_folder, mut window, _) = with_model("overlapping-parts.3mf");
     check(&mut window);
     window.get_by_label("Object 1 and Object 2 overlap.");
-    window.get_by_label("2 things to look at.");
+    // They start at -7 and -1.5 mm.
+    window.get_by_label("Object 1: it isn't completely over the bed.");
+    window.get_by_label("4 things to look at.");
     shot(&mut window, "checks");
     click(&mut window, "Object 1 and Object 2 overlap.");
     // Both are picked, to do something about it.
