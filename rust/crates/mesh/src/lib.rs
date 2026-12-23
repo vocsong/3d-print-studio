@@ -18,7 +18,7 @@ mod xml;
 pub use gltf::MAX_GLTF_BYTES;
 pub use model::{
     Assembly, Colour, CornerColours, Filament, Finding, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS,
-    MAX_PAINTED, Model, Object, Plate, Role, Sampler, Source, Status, Step, Texture,
+    MAX_PAINTED, Model, Object, Plate, Role, Sampler, Source, Status, Step, Texture, clean_name,
 };
 pub use package::MAX_3MF_BYTES;
 pub use repair::{Repair, Repaired};

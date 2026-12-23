@@ -2,8 +2,8 @@
 
 use crate::{
     Format, Worker,
-    read::{Request, title},
-    worker::open_output,
+    read::{MAX_OUTPUT_BYTES, Request, title},
+    worker::{nonsense, open_output},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -74,6 +74,7 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
     let (scene, folder) = worker.run(request, &input, job.folder, || job.check())?;
 
     let mut files = BTreeMap::new();
+    let mut left = MAX_OUTPUT_BYTES;
     let scene = scene.map_files(|name| {
         job.check()?;
         if let Entry::Vacant(entry) = files.entry(name.clone()) {
@@ -83,7 +84,10 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
                 Some((_, "png")) => "texture",
                 _ => "texture corners",
             };
-            entry.insert(store.stage(&mut open_output(&folder, &name)?, &name, kind)?);
+            // The worker keeps to this limit too, but its word isn't enough.
+            let (file, size) = open_output(&folder, &name)?;
+            left = left.checked_sub(size).ok_or_else(nonsense)?;
+            entry.insert(store.stage(&mut file.take(size), &name, kind)?);
         }
         Ok::<_, Error>(name)
     })?;

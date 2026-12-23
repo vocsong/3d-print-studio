@@ -3,7 +3,7 @@
 //! The two share one folder. The app writes `request.json` and `input`. The worker writes the
 //! files it makes to `files`, and then `reply.json`.
 
-use crate::read::{MAX_OUTPUT_BYTES, Output, ReadError, Request, read};
+use crate::read::{Output, ReadError, Request, read};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     env, fs,
@@ -54,6 +54,10 @@ fn problem(message: &str) -> Error {
     Error::Job(message.to_owned())
 }
 
+pub(crate) fn nonsense() -> Error {
+    problem("The model reader gave an answer that doesn't make sense.")
+}
+
 /// The program that reads model files.
 #[derive(Debug, Clone)]
 pub struct Worker {
@@ -93,6 +97,7 @@ impl Worker {
     ) -> Result<(Scene<String>, PathBuf), Error> {
         let files = folder.join("files");
         fs::create_dir(&files)?;
+        let place = files.canonicalize()?;
         fs::write(folder.join("input"), input)?;
         let task = Task {
             request,
@@ -136,6 +141,11 @@ impl Worker {
                 "The model needs too much memory. Split or simplify it first.",
             ));
         }
+        // The worker has ended, so nothing changes under us from here. It could still have
+        // swapped a folder for a link to somewhere else.
+        if files.canonicalize().ok() != Some(place) {
+            return Err(nonsense());
+        }
         let reply = match load(&folder.join("reply.json"), MAX_REPLY_BYTES) {
             Ok(reply) if status.success() => reply,
             _ => {
@@ -158,6 +168,10 @@ impl Worker {
 }
 
 fn load<T: DeserializeOwned>(path: &Path, limit: u64) -> io::Result<T> {
+    // Opening anything but a plain file, such as a pipe, could wait forever.
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
     let mut bytes = Vec::new();
     fs::File::open(path)?
         .take(limit + 1)
@@ -168,22 +182,21 @@ fn load<T: DeserializeOwned>(path: &Path, limit: u64) -> io::Result<T> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-/// Opens a file the worker says it wrote. Its name must be one the worker could have chosen,
+/// Opens a file the worker says it wrote, and gives its size. Its name must be one the worker could have chosen,
 /// so a worker that a hostile file took over can't point at anything else.
-pub(crate) fn open_output(folder: &Path, name: &str) -> Result<fs::File, Error> {
-    let bad = || problem("The model reader gave an answer that doesn't make sense.");
-    let (hash, kind) = name.split_once('.').ok_or_else(bad)?;
+pub(crate) fn open_output(folder: &Path, name: &str) -> Result<(fs::File, u64), Error> {
+    let (hash, kind) = name.split_once('.').ok_or_else(nonsense)?;
     let good_hash =
         hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     if !good_hash || !["stl", "brep", "png", "uv"].contains(&kind) {
-        return Err(bad());
+        return Err(nonsense());
     }
     let path = folder.join(name);
     let found = fs::symlink_metadata(&path)?;
-    if !found.is_file() || found.len() > MAX_OUTPUT_BYTES {
-        return Err(bad());
+    if !found.is_file() {
+        return Err(nonsense());
     }
-    Ok(fs::File::open(path)?)
+    Ok((fs::File::open(path)?, found.len()))
 }
 
 /// What the worker process does. `main` returns this.

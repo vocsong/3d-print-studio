@@ -268,7 +268,7 @@ fn every_recorded_model_imports_as_in_python() {
             }
         }
     }
-    assert_eq!((made, refused), (22, 20));
+    assert_eq!((made, refused), (23, 21));
 }
 
 const TRIANGLE: &str = "solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\n\
@@ -287,6 +287,9 @@ fn a_worker_that_fails_saves_nothing_and_the_next_import_still_works() {
     for (input, worker, message) in [
         ("crash", worker(), "stopped before it finished"),
         ("reply nonsense", worker(), "stopped before it finished"),
+        ("reply is a folder", worker(), "stopped before it finished"),
+        #[cfg(unix)]
+        ("reply is a pipe", worker(), "stopped before it finished"),
         ("hang", impatient, "took too long"),
         ("eat memory", worker(), "too much memory"),
         ("anything", missing, "couldn't be used"),
@@ -306,6 +309,16 @@ fn a_worker_that_fails_saves_nothing_and_the_next_import_still_works() {
     assert_eq!(store.projects().unwrap()[0].title, "My part.v2");
     assert_eq!(scene.objects[0].name, "My part.v2");
     assert_eq!(scene.objects[0].bounds.size()[0] as f32, 25.4);
+    // An object keeps a longer name than a project does, as in Python.
+    let long = "n".repeat(130);
+    let job = import_bytes(
+        &store,
+        TRIANGLE.as_bytes(),
+        &format!("{long}.stl"),
+        Unit::Metre,
+    );
+    assert_eq!(scene_of(&store, &job).objects[0].name, long);
+    assert_eq!(store.projects().unwrap()[0].title, long[..120]);
     // The work folder is gone, whatever happened.
     assert_eq!(fs::read_dir(folder.path().join("work")).unwrap().count(), 0);
 }
@@ -393,6 +406,20 @@ fn answers_that_point_elsewhere_or_make_no_sense_are_refused() {
         let input = format!("reply {}", json!({ "Made": scene }));
         let job = import_bytes(&store, input.as_bytes(), "a.stl", Unit::Millimetre);
         assert_eq!(job.state, JobState::Failed, "{scene}");
+        assert_eq!(store.projects().unwrap().len(), 1);
+    }
+
+    // Too much in total, or read through a link that replaced the folder.
+    let part = |digit: &str| format!("{}.stl", digit.repeat(64));
+    let mut three = named(&part("a"));
+    three["objects"][0]["solid"] = part("b").into();
+    three["objects"][0]["texture"] =
+        json!({"image": part("c"), "corners": part("c"), "sampler": {}});
+    for (kind, scene) in [("large", three), ("linked", named(&part("a")))] {
+        let input = format!("{kind} reply {}", json!({ "Made": scene }));
+        let job = import_bytes(&store, input.as_bytes(), "a.stl", Unit::Millimetre);
+        let error = job.error.unwrap();
+        assert!(error.contains("doesn't make sense"), "{kind}: {error}");
         assert_eq!(store.projects().unwrap().len(), 1);
     }
 }

@@ -1,0 +1,107 @@
+{
+ "input": "rust/reference/inputs/solid-and-surface.step",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      10.0,
+      10.0,
+      10.0
+     ]
+    ],
+    "dimensions": [
+     10.0,
+     10.0,
+     10.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "imported_solid",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Solid 1",
+    "objectId": "obj-9d38551492ae287ff38d-0001",
+    "solid": {
+     "faces": 6,
+     "solids": 1,
+     "valid": true,
+     "volumeMm3": 999.9999999999998
+    },
+    "storedFiles": [
+     "mesh",
+     "preview",
+     "solid"
+    ]
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-9d38551492ae287ff38d-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "OCCT BREP occurrence retained alongside a 0.05 mm / 0.15 rad tessellation.",
+     "feature": "nativeSolid",
+     "status": "retained"
+    },
+    {
+     "detail": "Solid positions are retained; STEP assembly labels, mates and original CAD history are not recovered.",
+     "feature": "assemblyFeatures",
+     "status": "unsupported"
+    },
+    {
+     "detail": "Embedded STEP length units converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "step",
+   "originalFilename": "solid-and-surface.step",
+   "schemaVersion": 1,
+   "sourceUnits": "embedded"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "9d38551492ae287ff38da215cc6c89386f4abcacddf01a2e2c42b6244be3c1c4",
+ "units": "mm"
+}

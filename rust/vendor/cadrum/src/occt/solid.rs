@@ -43,8 +43,7 @@ fn read_color_trailer(tail: &[u8]) -> std::collections::HashMap<u32, Color> {
 	colormap
 }
 
-/// STEP cannot index like this — `try_sew_orphan_faces` shifts every index, so it
-/// carries explicit ids instead.
+/// STEP carries explicit ids instead.
 fn trailer_ids(solids: &cxx::CxxVector<ffi::TopoDS_Solid>) -> Vec<u64> {
 	// Every solid first, then every solid's faces in the same solid order.
 	let faces = solids.iter().flat_map(|s| ffi::solid_faces(s).iter().map(ffi::face_tshape_id).collect::<Vec<_>>());

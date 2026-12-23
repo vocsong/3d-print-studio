@@ -224,6 +224,9 @@ impl<'a> Records<'a> {
             }
             b'#' => {
                 let end = run(1, u8::is_ascii_digit);
+                if end > 11 {
+                    return Err(unreadable());
+                }
                 let id = self.rest[1..end].parse().map_err(|_| unreadable())?;
                 (Token::Reference(id), end)
             }

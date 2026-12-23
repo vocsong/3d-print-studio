@@ -8,6 +8,7 @@ It links OCCT 8.0.2 (LGPL-2.1 with the OCCT exception), downloaded at build time
 
 - `build.rs`: refuses an OCCT download unless its SHA-256 matches the pinned value for the target, and replaces any unpacked OCCT that didn't come from a checked download. `OCCT_ROOT` is refused. Upstream checks none of this. It doesn't protect against someone who can edit files in `rust/target`.
 - `src/ffi.h`, `src/ffi.cpp`, `src/ffi.rs`, `src/occt/solid.rs`: add `Solid::is_valid` and `Solid::exact_bounds`. Both return OCCT exceptions as errors.
+- `src/ffi.cpp`: `read_step` returns only the solids in the file. Upstream also sews loose faces and open shells into new solids without saying so.
 - `Cargo.toml`: drops examples, tests and dev-dependencies, turns off the default `png` feature and adds `sha2`.
 
 `examples/`, `tests/`, `docs/`, the makefile, the changelog and contributor files aren't copied.

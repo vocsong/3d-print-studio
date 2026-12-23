@@ -209,7 +209,7 @@ pub(crate) fn is_visible(c: char) -> bool {
 }
 
 /// A name from a file, without anything invisible, or `default` if nothing is left.
-pub(crate) fn clean_name(name: Option<&str>, default: &str) -> String {
+pub fn clean_name(name: Option<&str>, default: &str) -> String {
     let name: String = name
         .unwrap_or_default()
         .chars()

@@ -64,6 +64,7 @@ fn incomplete_or_malformed_files_are_refused() {
         ("ENDSEC;\nDATA;", "ENDSEC;\nANCHOR;\nENDSEC;\nDATA;"),
         ("#1=A();", ""),
         ("#1=A();", "#0=A();"),
+        ("#1=A();", "#00000000001=A();"),
         ("#1=A();", "#2147483648=A();"),
         ("#1=A();", "#1=A();#1=B();"),
         ("#1=A();", "#1=A(#2);"),

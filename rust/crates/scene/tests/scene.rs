@@ -86,6 +86,16 @@ fn scenes_that_contradict_themselves_are_refused() {
         // Flat, so nothing could be drawn or printed.
         ("/objects/0/transform/0", json!([0.0, 0.0, 0.0, 0.0])),
         ("/objects/0/role", json!("Unknown")),
+        ("/objects/0/bounds/min/0", json!(9.0)),
+        ("/objects/0/bounds/max/2", json!(1_000_001.0)),
+        ("/objects/0/report/triangles", json!(0)),
+        ("/objects/0/report/triangles", json!(250_001)),
+        ("/objects/0/report/degenerate", json!(1)),
+        ("/objects/0/report/components", json!(2)),
+        ("/objects/0/report/watertight", json!(true)),
+        ("/objects/0/report/volume", json!(5.0)),
+        // It's still marked as printable.
+        ("/objects/0/vendor_role", json!("negative_part")),
         (
             "/filaments/0",
             json!({"id": 1, "material": "PLA", "name": null, "colour": [0, 0, 0, 255], "new": 1}),

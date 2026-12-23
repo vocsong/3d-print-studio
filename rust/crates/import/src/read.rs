@@ -11,6 +11,7 @@ use std::{
 use studio_cad::Solid;
 use studio_mesh::{
     Bounds, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS, Mesh, Model, Role, Status, Transform, Unit,
+    clean_name,
 };
 use studio_scene::{FORMAT, Filament, Finding, Import, Object, Plate, Scene, Texture};
 
@@ -126,7 +127,8 @@ pub(crate) fn read(
     };
     scene.imports[0].file_name.clone_from(&request.file_name);
     if let (Format::Stl, [object]) = (request.format, &mut scene.objects[..]) {
-        object.name = title(&request.file_name);
+        let name = request.file_name.rsplit_once('.');
+        object.name = clean_name(name.map(|(name, _)| name), "Object");
     }
     Ok(scene)
 }

@@ -9,7 +9,8 @@ use std::{
     fmt,
 };
 use studio_mesh::{
-    Bounds, Colour, MAX_OBJECTS, MAX_PAINTED, Report, Role, Sampler, Source, Status, Transform,
+    Bounds, Colour, MAX_COORDINATE, MAX_OBJECTS, MAX_PAINTED, MAX_TRIANGLES, Report, Role, Sampler,
+    Source, Status, Transform,
 };
 
 /// Goes up when the saved form changes, so an older Studio won't misread a newer scene.
@@ -154,6 +155,30 @@ impl<F> Scene<F> {
         need(objects.is_empty(), "an object isn't on any plate")?;
 
         for object in &self.objects {
+            let report = &object.report;
+            let sound = report.boundary_edges == 0
+                && report.non_manifold_edges == 0
+                && report.degenerate == 0;
+            need(
+                (1..=MAX_TRIANGLES).contains(&report.triangles)
+                    && report.degenerate < report.triangles
+                    && (1..=report.triangles).contains(&report.components)
+                    && report.watertight == sound
+                    && report
+                        .volume
+                        .is_none_or(|volume| volume > 0.0 && sound && report.winding_consistent),
+                "an object's measurements contradict each other",
+            )?;
+            let within = |value: &f64| value.abs() <= MAX_COORDINATE;
+            let Bounds { min, max } = object.bounds;
+            need(
+                min.iter().chain(&max).all(within) && min.iter().zip(&max).all(|(a, b)| a <= b),
+                "an object's size doesn't make sense",
+            )?;
+            need(
+                object.vendor_role.is_none() || !object.printable,
+                "it would print a part that another slicer uses as a tool",
+            )?;
             let layers = [
                 object.face_filaments.last_key_value().map(|(face, _)| face),
                 object.corner_colours.last_key_value().map(|(face, _)| face),
