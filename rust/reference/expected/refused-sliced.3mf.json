@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-sliced.3mf",
+ "refused": "Executable or sliced artifacts aren't editable 3MF models",
+ "sha256": "93645a34fb7508fc78340a9f367c16223f87cdd31674a32815f344ed4c814013",
+ "units": "mm"
+}

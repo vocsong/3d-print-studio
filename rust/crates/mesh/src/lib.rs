@@ -1,17 +1,22 @@
 //! Triangle meshes, in millimetres, and the files they come in.
 
+mod bambu;
 mod gltf;
 mod json;
 mod model;
+mod package;
 mod report;
 mod stl;
+mod threemf;
 mod transform;
+mod xml;
 
 pub use gltf::MAX_GLTF_BYTES;
 pub use model::{
-    Colour, Finding, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS, MAX_PAINTED, Model, Object, Sampler,
-    Status, Texture,
+    Assembly, Colour, CornerColours, Filament, Finding, Image, MAX_MODEL_TRIANGLES, MAX_OBJECTS,
+    MAX_PAINTED, Model, Object, Plate, Role, Sampler, Source, Status, Step, Texture,
 };
+pub use package::MAX_3MF_BYTES;
 pub use report::{Bounds, Report};
 pub use transform::Transform;
 
@@ -36,12 +41,15 @@ pub enum MeshError {
     BadTransform,
     /// The glTF file can't be used. Completes the sentence "This glTF file can't be used: …".
     Gltf(&'static str),
+    /// The same, for a 3MF file.
+    ThreeMf(&'static str),
 }
 
 impl fmt::Display for MeshError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Gltf(reason) => return write!(f, "This glTF file can't be used: {reason}."),
+            Self::ThreeMf(reason) => return write!(f, "This 3MF file can't be used: {reason}."),
             Self::NoTriangles => "The model has no triangles.",
             Self::TooManyTriangles => "The model has more than 250,000 triangles.",
             Self::BadCoordinate => "The model has a coordinate that isn't usable.",

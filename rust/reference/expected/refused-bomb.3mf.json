@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-bomb.3mf",
+ "refused": "3MF archive expansion exceeds limit",
+ "sha256": "bc55f4f85434e19dc4884ed10c65eb4df4149046b3053f1c5857c203e1fb6bff",
+ "units": "mm"
+}

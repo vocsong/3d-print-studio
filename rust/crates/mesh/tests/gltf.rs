@@ -1,11 +1,11 @@
 mod common;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use common::describe;
-use serde_json::{Map, Value, json};
+use common::compare;
+use serde_json::{Value, json};
 use std::fs;
-use studio_mesh::{Colour, MeshError, Model, Object, Status};
-use studio_reference::{Answer, Case, cases, differences};
+use studio_mesh::{MeshError, Model};
+use studio_reference::{Answer, Case, cases};
 
 fn read(case: &Case) -> Result<Model, MeshError> {
     let bytes = fs::read(&case.path).unwrap();
@@ -14,81 +14,6 @@ fn read(case: &Case) -> Result<Model, MeshError> {
     } else {
         Model::from_gltf(&bytes)
     }
-}
-
-fn hex(colour: &Colour) -> String {
-    colour
-        .iter()
-        .fold("#".to_owned(), |text, part| format!("{text}{part:02X}"))
-}
-
-fn describe_object(object: &Object) -> Value {
-    let mut found = describe(
-        &object.mesh,
-        &object.mesh.placed_bounds(&object.transform).unwrap(),
-    );
-    let rows = object.transform.rows().iter().flatten().copied();
-    found["matrix"] = rows.chain([0.0, 0.0, 0.0, 1.0]).collect();
-    found["name"] = object.name.clone().into();
-    found["kind"] = "mesh".into();
-    found["sourceNode"] = object.source[0].into();
-    found["sourcePrimitive"] = object.source[1].into();
-    if let Some(colour) = &object.colour {
-        found["displayColor"] = hex(colour).into();
-    }
-    if let Some(faces) = &object.corner_colours {
-        let painted: Map<_, _> = faces
-            .iter()
-            .enumerate()
-            .map(|(i, corners)| (format!("f:{i}"), corners.iter().map(hex).collect()))
-            .collect();
-        found["annotations"] = json!({ "displayColors": painted });
-    }
-    found["storedFiles"] = if object.texture.is_some() {
-        json!(["mesh", "preview", "texture"])
-    } else {
-        json!(["mesh", "preview"])
-    };
-    found
-}
-
-/// What Python recorded, without the parts that aren't the importer's: IDs, checks it doesn't
-/// run, and its wording of the findings.
-fn compare(scene: &Value, model: &Model) -> Vec<String> {
-    let mut expected = scene["objects"].clone();
-    for object in expected.as_array_mut().unwrap() {
-        object.as_object_mut().unwrap().remove("objectId");
-        object["geometryReport"]
-            .as_object_mut()
-            .unwrap()
-            .retain(|_, value| value != "notTested");
-    }
-    let actual: Value = model.objects.iter().map(describe_object).collect();
-    let mut found = differences(&expected, &actual, 1e-9);
-    let wanted: Vec<_> = scene["preservation"]["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|finding| {
-            (
-                finding["feature"].as_str().unwrap(),
-                finding["status"].as_str().unwrap(),
-            )
-        })
-        .collect();
-    let status = |status| match status {
-        Status::Transformed => "transformed",
-        Status::Unsupported => "unsupported",
-    };
-    let findings: Vec<_> = model
-        .findings
-        .iter()
-        .map(|f| (f.feature, status(f.status)))
-        .collect();
-    if findings != wanted {
-        found.push(format!("findings: expected {wanted:?}, got {findings:?}"));
-    }
-    found
 }
 
 #[test]
@@ -108,7 +33,12 @@ fn every_recorded_gltf_matches_python() {
                 refused += 1;
             }
             (Answer::Scene(scene), Ok(model)) => {
-                assert_eq!(compare(scene, &model), [""; 0], "{}", case.name);
+                assert_eq!(
+                    compare(scene, &model, &fs::read(&case.path).unwrap()),
+                    [""; 0],
+                    "{}",
+                    case.name
+                );
                 matched += 1;
             }
             (_, Err(error)) => panic!("{}: {error}", case.name),

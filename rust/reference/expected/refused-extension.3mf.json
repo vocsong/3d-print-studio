@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-extension.3mf",
+ "refused": "Unsupported required 3MF extension",
+ "sha256": "1162fa4514f1c57f97bcb7a78e4818db727a622002fa75d6e94352b080318205",
+ "units": "mm"
+}

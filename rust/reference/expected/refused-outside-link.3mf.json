@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-outside-link.3mf",
+ "refused": "External 3MF package relationships are not supported",
+ "sha256": "b86b03371d7d2173ecec9ffe8e17fd9d53a0aec74f989b877b5ba285bba1e33c",
+ "units": "mm"
+}

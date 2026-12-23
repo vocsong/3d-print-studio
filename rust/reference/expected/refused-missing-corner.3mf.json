@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-missing-corner.3mf",
+ "refused": "Out-of-range 3MF vertex index",
+ "sha256": "f0991561ab775e27534d48a31149f2d4e5c60ddd62e152ba94b5e7b1a987ce19",
+ "units": "mm"
+}

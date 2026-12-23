@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-loop.3mf",
+ "refused": "Cyclic or too-deep 3MF component graph",
+ "sha256": "95e162276d0a2451e2b7ab6f24f6a93914ce799f4515515ad734b3b1230a034f",
+ "units": "mm"
+}

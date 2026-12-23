@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-outside-path.3mf",
+ "refused": "Unsafe 3MF package path",
+ "sha256": "9a4c88bd793d56d7fd9339625a16b91c309066914b4c613b1168c35f823b9b2f",
+ "units": "mm"
+}

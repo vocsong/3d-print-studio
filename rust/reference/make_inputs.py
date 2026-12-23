@@ -1,8 +1,10 @@
 """Write the small test models that tests/fixtures doesn't cover. Uses only the standard library."""
 
 import base64
+import io
 import json
 import struct
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -123,8 +125,113 @@ def glb(doc=None, binary=None):
     return struct.pack("<4sII", b"glTF", 2, 12 + len(chunks)) + chunks
 
 
+CORE = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
+OPC = "http://schemas.openxmlformats.org/package/2006"
+MODEL_LINK = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"
+
+
+def package(parts, compress=False):
+    """A zip with fixed dates, so the same parts always give the same bytes."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for name, text in parts.items():
+            info = zipfile.ZipInfo(name)
+            info.create_system = 0
+            info.compress_type = zipfile.ZIP_DEFLATED if compress else zipfile.ZIP_STORED
+            archive.writestr(info, text)
+    return out.getvalue()
+
+
+def links(target="/3D/3dmodel.model", kind=MODEL_LINK, extra=""):
+    return f'<Relationships xmlns="{OPC}/relationships"><Relationship Id="r1" Type="{kind}" Target="{target}"{extra}/></Relationships>'
+
+
+def mesh_xml(paint=None, size=10):
+    vertices = "".join('<vertex x="%g" y="%g" z="%g"/>' % tuple(size * c for c in corner) for corner in CORNERS)
+    triangles = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"{(paint or {}).get(i, "")}/>' for i, (a, b, c) in enumerate(FACES))
+    return f"<mesh><vertices>{vertices}</vertices><triangles>{triangles}</triangles></mesh>"
+
+
+def model_xml(resources, build, attributes=""):
+    return (f'<?xml version="1.0" encoding="UTF-8"?>\n<model xmlns="{CORE}" {attributes}>'
+            f"<resources>{resources}</resources><build>{build}</build></model>")
+
+
+ONE_CUBE = f'<object id="1">{mesh_xml()}</object>', '<item objectid="1"/>'
+
+
+def plain_3mf(resources=ONE_CUBE[0], build=ONE_CUBE[1], attributes="", **more):
+    return package({"_rels/.rels": links(), "3D/3dmodel.model": model_xml(resources, build, attributes), **more})
+
+
+def bambu_project():
+    """Two plates, parts kept in a second file, painting, a cut-out, and settings that must be ignored."""
+    production = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06"
+    material = "http://schemas.microsoft.com/3dmanufacturing/material/2015/02"
+    colours = "".join(f'<m:color color="{c}"/>' for c in ("#ff0000", "#00FF00FF", "#0000FF80"))
+    parts = (
+        '<basematerials id="1"><base name="Red PLA Basic" displaycolor="#D32F2F"/><base name="Clear PETG" displaycolor="#FFFFFF40"/></basematerials>'
+        f'<m:colorgroup id="2">{colours}</m:colorgroup>'
+        f'<object id="3" name="Body" pid="1" pindex="0">{mesh_xml({0: " p1=" + chr(34) + "1" + chr(34), 1: " paint_color=" + chr(34) + "1C0" + chr(34), 2: " slic3rpe:mmu_segmentation=" + chr(34) + "4" + chr(34), 3: " unknown=" + chr(34) + "x" + chr(34)})}</object>'
+        f'<object id="4" type="other">{mesh_xml(size=4)}</object>'
+        f'<object id="5" name="Badge" pid="2" pindex="2">{mesh_xml({5: " pid=" + chr(34) + "2" + chr(34) + " p1=" + chr(34) + "0" + chr(34) + " p2=" + chr(34) + "1" + chr(34) + " p3=" + chr(34) + "2" + chr(34)}, 6)}</object>'
+    )
+    group = ('<object id="8" name="Lamp" type="model"><components>'
+             '<component p:path="/3D/Objects/parts.model" objectid="3"/>'
+             '<component p:path="/3D/Objects/parts.model" objectid="4" transform="0 1 0 -1 0 0 0 0 1 5 5 5"/></components></object>'
+             '<object id="9"><components><component objectid="8" transform="-1 0 0 0 1 0 0 0 2 0 0 0"/></components></object>')
+    build = ('<item objectid="8" transform="1 0 0 0 1 0 0 0 1 50 60 0"/><item objectid="8" transform="1 0 0 0 1 0 0 0 1 90 60 0" printable="0"/>'
+             '<item objectid="9" transform="1 0 0 0 1 0 0 0 1 20 20 0"/><item p:path="/3D/Objects/parts.model" objectid="5"/>')
+    layout = """<?xml version="1.0" encoding="UTF-8"?>
+<config>
+  <object id="8">
+    <metadata key="name" value="Desk lamp"/><metadata key="extruder" value="2"/>
+    <part id="3" subtype="normal_part"><metadata key="name" value="Shade"/><metadata key="matrix" value="1 0 0 0"/></part>
+    <part id="4" subtype="negative_part"><metadata key="name" value="Cable hole"/><metadata key="extruder" value="0"/></part>
+  </object>
+  <object id="5"><metadata key="name" value="Logo"/><metadata key="extruder" value="3"/></object>
+  <plate>
+    <metadata key="plater_id" value="1"/><metadata key="plater_name" value="Lamp"/>
+    <model_instance><metadata key="object_id" value="8"/><metadata key="instance_id" value="0"/></model_instance>
+    <model_instance><metadata key="object_id" value="5"/></model_instance>
+  </plate>
+  <plate>
+    <metadata key="plater_id" value="4"/><metadata key="plater_name" value=""/>
+    <model_instance><metadata key="object_id" value="8"/><metadata key="instance_id" value="1"/></model_instance>
+  </plate>
+</config>"""
+    settings = {"layer_height": "0.2", "initial_layer_print_height": 0.25, "wall_loops": "3", "sparse_infill_density": "15%",
+                "enable_support": "2", "brim_width": "5%", "machine_start_gcode": "G28 ; home", "filament_colour": ["#00AE42", "#F5F5F5FF", "blue"],
+                "filament_type": ["PLA", "PETG-CF", "ABS"], "printer_model": "Bambu Lab P2S"}
+    types = (f'<Types xmlns="{OPC}/content-types"><Default Extension="model" ContentType="application/xml"/>'
+             '<Override PartName="/3D/Objects/parts.model" ContentType="application/xml"/></Types>')
+    root = f'xmlns:p="{production}" unit="millimeter" requiredextensions="p"'
+    part_root = f'xmlns:m="{material}" xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06" unit="millimeter"'
+    return package({
+        "[Content_Types].xml": types, "_rels/.rels": links(),
+        "3D/3dmodel.model": model_xml(group, build, root).replace("<resources>", '<metadata name="Application">Test</metadata><resources>'),
+        "3D/Objects/parts.model": model_xml(parts, "", part_root),
+        "3D/_rels/3dmodel.model.rels": links("/3D/Objects/parts.model"),
+        "Metadata/model_settings.config": layout, "Metadata/project_settings.config": json.dumps(settings),
+        "Metadata/plate_1.png": png(1, 1, [(0, 0, 0)]),
+    }, compress=True)
+
+
 def main():
+    triangle = '<triangle v1="0" v2="1" v3="3"/>'
+    loop = '<object id="{0}"><components><component objectid="{1}"/></components></object>'
     models = {
+        "bambu-project.3mf": bambu_project(),
+        "cube-inches.3mf": package({"3D/3dmodel.model": model_xml(*ONE_CUBE, 'unit="inch"')}),
+        "refused-loop.3mf": plain_3mf(loop.format(1, 2) + loop.format(2, 1)),
+        "refused-outside-path.3mf": plain_3mf(**{"../evil.txt": "x"}),
+        "refused-outside-link.3mf": package({"_rels/.rels": links("http://example.com/a.model", extra=' TargetMode="External"'), "3D/3dmodel.model": model_xml(*ONE_CUBE)}),
+        "refused-definitions.3mf": package({"_rels/.rels": links(), "3D/3dmodel.model": model_xml(*ONE_CUBE).replace("<model", '<!DOCTYPE m [<!ENTITY a "b">]><model', 1)}),
+        "refused-sliced.3mf": plain_3mf(**{"Metadata/plate_1.gcode": "G28"}),
+        "refused-bomb.3mf": package({"_rels/.rels": links(), "3D/3dmodel.model": model_xml(*ONE_CUBE), "Metadata/big.txt": bytes(8 * 1024 * 1024)}, compress=True),
+        "refused-missing-corner.3mf": plain_3mf(ONE_CUBE[0].replace(triangle, '<triangle v1="0" v2="1" v3="8"/>')),
+        "refused-same-number-twice.3mf": plain_3mf(ONE_CUBE[0] * 2),
+        "refused-extension.3mf": plain_3mf(attributes='xmlns:b="http://schemas.microsoft.com/3dmanufacturing/beamlattice/2017/02" requiredextensions="b"'),
         "cube-inches.stl": ascii_stl(FACES),
         "cube-binary.stl": binary_stl(FACES),
         "cube-open.stl": binary_stl(FACES[1:]),

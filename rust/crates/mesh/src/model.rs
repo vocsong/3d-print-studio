@@ -1,7 +1,7 @@
 //! What an importer makes of a file that can hold several objects.
 
 use crate::{Mesh, Transform};
-use std::sync::Arc;
+use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
 
 pub const MAX_OBJECTS: usize = 128;
 /// Counts a shared mesh once for each object that uses it.
@@ -12,11 +12,50 @@ pub const MAX_PAINTED: usize = 30_000;
 /// Red, green, blue and opacity.
 pub type Colour = [u8; 4];
 
-#[derive(Debug, Clone, PartialEq)]
+/// Colours for the three corners of some triangles, by triangle number.
+pub type CornerColours = Arc<BTreeMap<u32, [Colour; 3]>>;
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Model {
     pub objects: Vec<Object>,
+    pub plates: Vec<Plate>,
+    pub filaments: Vec<Filament>,
+    /// Print settings the file suggests. They're only shown, never used.
+    pub settings: BTreeMap<&'static str, f64>,
+    /// The unit the file was made in, as the file names it.
+    pub source_unit: String,
     /// What was changed or left out, for the user to read.
     pub findings: Vec<Finding>,
+    /// Parts of the file that weren't read at all.
+    pub unread_parts: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plate {
+    pub id: String,
+    pub name: Option<String>,
+    /// Positions in [`Model::objects`].
+    pub objects: Vec<usize>,
+}
+
+impl Plate {
+    /// The plate for a file that doesn't have any.
+    pub(crate) fn only(objects: usize) -> Self {
+        Self {
+            id: "1".to_owned(),
+            name: None,
+            objects: (0..objects).collect(),
+        }
+    }
+}
+
+/// A filament the model asks for. The user still picks a real spool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Filament {
+    /// Such as `PLA`, or `unknown`.
+    pub material: &'static str,
+    pub name: Option<String>,
+    pub colour: Colour,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,12 +63,76 @@ pub struct Object {
     pub name: String,
     pub transform: Transform,
     pub mesh: Arc<Mesh>,
+    pub role: Role,
+    pub printable: bool,
+    /// A position in [`Model::filaments`].
+    pub filament: Option<usize>,
+    /// Triangles that use a different filament from the rest.
+    pub face_filaments: Arc<BTreeMap<u32, usize>>,
     pub colour: Option<Colour>,
-    /// A colour for each corner of each triangle.
-    pub corner_colours: Option<Arc<Vec<[Colour; 3]>>>,
+    pub corner_colours: Option<CornerColours>,
+    /// Another slicer's painting, kept as it was written because we can't interpret it.
+    pub vendor_paint: Arc<BTreeMap<u32, BTreeMap<&'static str, String>>>,
+    /// Another slicer's use for this part, when it isn't a normal one. Such parts never print.
+    pub vendor_role: Option<String>,
     pub texture: Option<Arc<Texture>>,
-    /// Which part of the file this came from: a node, and a piece of its mesh.
-    pub source: [usize; 2],
+    pub source: Source,
+}
+
+impl Object {
+    pub(crate) fn new(mesh: Arc<Mesh>, transform: Transform, source: Source) -> Self {
+        Self {
+            name: String::new(),
+            transform,
+            mesh,
+            role: Role::Model,
+            printable: true,
+            filament: None,
+            face_filaments: Arc::default(),
+            colour: None,
+            corner_colours: None,
+            vendor_paint: Arc::default(),
+            vendor_role: None,
+            texture: None,
+            source,
+        }
+    }
+}
+
+/// What a 3MF file says an object is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Model,
+    Support,
+    SolidSupport,
+    Surface,
+    Other,
+}
+
+/// Which part of the file an object came from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Source {
+    Gltf { node: usize, part: usize },
+    ThreeMf(Assembly),
+}
+
+/// Where an object sits in the file's tree of parts, so the tree can be shown and written back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Assembly {
+    /// Counts the things the file asks to print, from 0.
+    pub build: usize,
+    pub root_id: usize,
+    pub root_name: String,
+    pub root_transform: Transform,
+    /// The steps from there to this object.
+    pub path: Vec<Step>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub index: usize,
+    pub name: String,
+    pub transform: Transform,
 }
 
 /// Only for display. It says nothing about which filament to print with.
@@ -57,34 +160,51 @@ pub struct Sampler {
     pub wrap_t: Option<u32>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
-    pub feature: &'static str,
+    pub feature: Cow<'static, str>,
     pub status: Status,
     pub detail: &'static str,
 }
 
+impl Finding {
+    pub(crate) fn new(
+        feature: impl Into<Cow<'static, str>>,
+        status: Status,
+        detail: &'static str,
+    ) -> Self {
+        Self {
+            feature: feature.into(),
+            status,
+            detail,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
+    Retained,
     Transformed,
     Unsupported,
 }
 
+/// Whether a character shows up when printed. Accents that join another letter do.
+pub(crate) fn is_visible(c: char) -> bool {
+    // Debug text escapes exactly the characters that don't show. The leading letter keeps it
+    // from escaping accents too.
+    matches!(c, '"' | '\'' | '\\') || format!("x{c}").escape_debug().count() == 2
+}
+
 /// A name from a file, without anything invisible, or `default` if nothing is left.
-pub(crate) fn clean_name(name: Option<&str>, default: String) -> String {
-    let visible = |c: &char| {
-        // Debug text escapes exactly the characters that don't show. The leading letter keeps
-        // it from escaping accents too, which are fine after another character.
-        matches!(c, '"' | '\'' | '\\') || format!("x{c}").escape_debug().count() == 2
-    };
+pub(crate) fn clean_name(name: Option<&str>, default: &str) -> String {
     let name: String = name
         .unwrap_or_default()
         .chars()
         .take(160)
-        .filter(visible)
+        .filter(|c| is_visible(*c))
         .collect();
     match name.trim() {
-        "" => default,
+        "" => default.to_owned(),
         name => name.to_owned(),
     }
 }

@@ -71,12 +71,12 @@ Source: `cargo metadata --locked` for [`rust/Cargo.lock`](../rust/Cargo.lock), i
 | --- | --- |
 | `eframe@0.38.1`, `egui_kittest@0.38.1` (dev) | `MIT OR Apache-2.0` |
 | `keyring@4`, `serde_json@1`, `sha2@0.11`, `tempfile@3` | `MIT OR Apache-2.0` |
-| `base64@0.22`, `image@0.25` (JPEG and PNG only), `serde@1` | `MIT OR Apache-2.0` |
+| `base64@0.22`, `crc32fast@1`, `flate2@1`, `image@0.25` (JPEG and PNG only), `roxmltree@0.21`, `serde@1` | `MIT OR Apache-2.0` |
 | `rusqlite@0.44`, which compiles SQLite into the app | MIT; SQLite is public domain |
 | `cadrum@0.9.3`, copied into [`rust/vendor/cadrum`](../rust/vendor/cadrum/STUDIO.md) with changes | MIT; its `LICENSE` is kept |
 | OCCT 8.0.2, downloaded by `cadrum` at build time and linked statically | LGPL-2.1 with the OCCT exception. Before sharing a build, include the licence and exception texts and give recipients a way to relink with their own OCCT. |
 
-All 276 packages from crates.io offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so keep those notices when packaging. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. The TLS packages (`aws-lc-sys`, `rustls`, `webpki-roots` and others) are only used by `cadrum`'s build script to download OCCT.
+All 277 packages from crates.io offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so keep those notices when packaging. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. The TLS packages (`aws-lc-sys`, `rustls`, `webpki-roots` and others) are only used by `cadrum`'s build script to download OCCT.
 
 ## Engines, protocol references and services
 

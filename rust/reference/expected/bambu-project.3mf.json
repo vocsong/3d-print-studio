@@ -1,0 +1,972 @@
+{
+ "input": "rust/reference/inputs/bambu-project.3mf",
+ "scene": {
+  "filaments": [
+   {
+    "color": "#D32F2F",
+    "id": "8433636649cd3125-filament-1",
+    "material": "PLA",
+    "name": "Red PLA Basic"
+   },
+   {
+    "color": "#FFFFFF",
+    "id": "8433636649cd3125-filament-2",
+    "material": "PETG",
+    "name": "Clear PETG",
+    "opacity": 64
+   },
+   {
+    "color": "#00AE42",
+    "id": "8433636649cd3125-filament-3",
+    "material": "PLA"
+   },
+   {
+    "color": "#F5F5F5",
+    "id": "8433636649cd3125-filament-4",
+    "material": "PETG"
+   }
+  ],
+  "importedSettings": {
+   "initial_layer_print_height": 0.25,
+   "layer_height": 0.2,
+   "sparse_infill_density": 15.0,
+   "wall_loops": 3
+  },
+  "objects": [
+   {
+    "annotations": {
+     "faceFilaments": {
+      "f:0": "8433636649cd3125-filament-2"
+     },
+     "vendor": {
+      "f:1": {
+       "paint_color": "1C0"
+      },
+      "f:2": {
+       "mmu_segmentation": "4"
+      }
+     }
+    },
+    "assembly": {
+     "buildKey": "8433636649cd312599cf-build-1",
+     "path": [
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Body"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      50.0,
+      0.0,
+      1.0,
+      0.0,
+      60.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Lamp",
+     "sourceObjectId": "8"
+    },
+    "bounds": [
+     [
+      50.0,
+      60.0,
+      0.0
+     ],
+     [
+      60.0,
+      70.0,
+      10.0
+     ]
+    ],
+    "dimensions": [
+     10.0,
+     10.0,
+     10.0
+    ],
+    "filamentId": "8433636649cd3125-filament-4",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     50.0,
+     0.0,
+     1.0,
+     0.0,
+     60.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Shade",
+    "objectId": "obj-8433636649cd312599cf-0001",
+    "objectType": "model",
+    "partId": "part-obj-8433636649cd312599cf-0001",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+   },
+   {
+    "assembly": {
+     "buildKey": "8433636649cd312599cf-build-1",
+     "path": [
+      {
+       "index": 1,
+       "matrix": [
+        0.0,
+        -1.0,
+        0.0,
+        5.0,
+        1.0,
+        0.0,
+        0.0,
+        5.0,
+        0.0,
+        0.0,
+        1.0,
+        5.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Object 4"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      50.0,
+      0.0,
+      1.0,
+      0.0,
+      60.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Lamp",
+     "sourceObjectId": "8"
+    },
+    "bounds": [
+     [
+      51.0,
+      65.0,
+      5.0
+     ],
+     [
+      55.0,
+      69.0,
+      9.0
+     ]
+    ],
+    "dimensions": [
+     4.0,
+     4.0,
+     4.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 64.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     0.0,
+     -1.0,
+     0.0,
+     55.0,
+     1.0,
+     0.0,
+     0.0,
+     65.0,
+     0.0,
+     0.0,
+     1.0,
+     5.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Cable hole",
+    "objectId": "obj-8433636649cd312599cf-0002",
+    "objectType": "other",
+    "partId": "part-obj-8433636649cd312599cf-0002",
+    "printable": false,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54",
+    "vendorPartRole": "negative_part"
+   },
+   {
+    "annotations": {
+     "faceFilaments": {
+      "f:0": "8433636649cd3125-filament-2"
+     },
+     "vendor": {
+      "f:1": {
+       "paint_color": "1C0"
+      },
+      "f:2": {
+       "mmu_segmentation": "4"
+      }
+     }
+    },
+    "assembly": {
+     "buildKey": "8433636649cd312599cf-build-2",
+     "path": [
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Body"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      90.0,
+      0.0,
+      1.0,
+      0.0,
+      60.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Lamp",
+     "sourceObjectId": "8"
+    },
+    "bounds": [
+     [
+      90.0,
+      60.0,
+      0.0
+     ],
+     [
+      100.0,
+      70.0,
+      10.0
+     ]
+    ],
+    "dimensions": [
+     10.0,
+     10.0,
+     10.0
+    ],
+    "filamentId": "8433636649cd3125-filament-4",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     90.0,
+     0.0,
+     1.0,
+     0.0,
+     60.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Shade",
+    "objectId": "obj-8433636649cd312599cf-0003",
+    "objectType": "model",
+    "partId": "part-obj-8433636649cd312599cf-0003",
+    "printable": false,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+   },
+   {
+    "assembly": {
+     "buildKey": "8433636649cd312599cf-build-2",
+     "path": [
+      {
+       "index": 1,
+       "matrix": [
+        0.0,
+        -1.0,
+        0.0,
+        5.0,
+        1.0,
+        0.0,
+        0.0,
+        5.0,
+        0.0,
+        0.0,
+        1.0,
+        5.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Object 4"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      90.0,
+      0.0,
+      1.0,
+      0.0,
+      60.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Lamp",
+     "sourceObjectId": "8"
+    },
+    "bounds": [
+     [
+      91.0,
+      65.0,
+      5.0
+     ],
+     [
+      95.0,
+      69.0,
+      9.0
+     ]
+    ],
+    "dimensions": [
+     4.0,
+     4.0,
+     4.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 64.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     0.0,
+     -1.0,
+     0.0,
+     95.0,
+     1.0,
+     0.0,
+     0.0,
+     65.0,
+     0.0,
+     0.0,
+     1.0,
+     5.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Cable hole",
+    "objectId": "obj-8433636649cd312599cf-0004",
+    "objectType": "other",
+    "partId": "part-obj-8433636649cd312599cf-0004",
+    "printable": false,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54",
+    "vendorPartRole": "negative_part"
+   },
+   {
+    "annotations": {
+     "faceFilaments": {
+      "f:0": "8433636649cd3125-filament-2"
+     },
+     "vendor": {
+      "f:1": {
+       "paint_color": "1C0"
+      },
+      "f:2": {
+       "mmu_segmentation": "4"
+      }
+     }
+    },
+    "assembly": {
+     "buildKey": "8433636649cd312599cf-build-3",
+     "path": [
+      {
+       "index": 0,
+       "matrix": [
+        -1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Lamp"
+      },
+      {
+       "index": 0,
+       "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Body"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      20.0,
+      0.0,
+      1.0,
+      0.0,
+      20.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Object 9",
+     "sourceObjectId": "9"
+    },
+    "bounds": [
+     [
+      10.0,
+      20.0,
+      0.0
+     ],
+     [
+      20.0,
+      30.0,
+      20.0
+     ]
+    ],
+    "dimensions": [
+     10.0,
+     10.0,
+     20.0
+    ],
+    "filamentId": "8433636649cd3125-filament-1",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     -1.0,
+     0.0,
+     0.0,
+     20.0,
+     0.0,
+     1.0,
+     0.0,
+     20.0,
+     0.0,
+     0.0,
+     2.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Body",
+    "objectId": "obj-8433636649cd312599cf-0005",
+    "objectType": "model",
+    "partId": "part-obj-8433636649cd312599cf-0005",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "64c0dbf0d495849de74aedd9a6874b3af2a141e6de29f16fc3c2da18ae9ad6d5"
+   },
+   {
+    "assembly": {
+     "buildKey": "8433636649cd312599cf-build-3",
+     "path": [
+      {
+       "index": 0,
+       "matrix": [
+        -1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Lamp"
+      },
+      {
+       "index": 1,
+       "matrix": [
+        0.0,
+        -1.0,
+        0.0,
+        5.0,
+        1.0,
+        0.0,
+        0.0,
+        5.0,
+        0.0,
+        0.0,
+        1.0,
+        5.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "Object 4"
+      }
+     ],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      20.0,
+      0.0,
+      1.0,
+      0.0,
+      20.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Object 9",
+     "sourceObjectId": "9"
+    },
+    "bounds": [
+     [
+      15.0,
+      25.0,
+      10.0
+     ],
+     [
+      19.0,
+      29.0,
+      18.0
+     ]
+    ],
+    "dimensions": [
+     4.0,
+     4.0,
+     8.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 64.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     0.0,
+     1.0,
+     0.0,
+     15.0,
+     1.0,
+     0.0,
+     0.0,
+     25.0,
+     0.0,
+     0.0,
+     2.0,
+     10.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Object 4",
+    "objectId": "obj-8433636649cd312599cf-0006",
+    "objectType": "other",
+    "partId": "part-obj-8433636649cd312599cf-0006",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "4ad1547d25949ea3a3787b781d93c5075c2fbac6df061632372f762fb51d1b54"
+   },
+   {
+    "annotations": {
+     "displayColors": {
+      "f:5": [
+       "#FF0000FF",
+       "#00FF00FF",
+       "#0000FF80"
+      ]
+     }
+    },
+    "assembly": {
+     "buildKey": "8433636649cd312599cf-build-4",
+     "path": [],
+     "rootMatrix": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "rootName": "Badge",
+     "sourceObjectId": "5"
+    },
+    "bounds": [
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      6.0,
+      6.0,
+      6.0
+     ]
+    ],
+    "dimensions": [
+     6.0,
+     6.0,
+     6.0
+    ],
+    "displayColor": "#0000FF80",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 216.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Logo",
+    "objectId": "obj-8433636649cd312599cf-0007",
+    "objectType": "model",
+    "partId": "part-obj-8433636649cd312599cf-0007",
+    "printable": true,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "c0815f2cf06e8788b3e3414eee595658952f90b8d78d17e42989264aa79efb88"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "name": "Lamp",
+    "objectIds": [
+     "obj-8433636649cd312599cf-0001",
+     "obj-8433636649cd312599cf-0002",
+     "obj-8433636649cd312599cf-0007"
+    ]
+   },
+   {
+    "id": "4",
+    "name": "Plate 4",
+    "objectIds": [
+     "obj-8433636649cd312599cf-0003",
+     "obj-8433636649cd312599cf-0004"
+    ]
+   },
+   {
+    "id": "unassigned",
+    "name": "Unassigned",
+    "objectIds": [
+     "obj-8433636649cd312599cf-0005",
+     "obj-8433636649cd312599cf-0006"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "Allowlisted values retained for inspection only, not adopted.",
+     "feature": "declarativeSettings",
+     "status": "transformed"
+    },
+    {
+     "detail": "Raw slicer settings and printer scripts are original-only; not applied or exported.",
+     "feature": "machineAndExecutableSettings",
+     "status": "unsupported"
+    },
+    {
+     "detail": "Known Bambu/Orca plate/instance records mapped to scene plates.",
+     "feature": "vendorPlates",
+     "status": "transformed"
+    },
+    {
+     "detail": "Names and known logical filament assignments are supported; unknown settings and assemble data are original-only.",
+     "feature": "vendorModelSettings",
+     "status": "transformed"
+    },
+    {
+     "detail": "Unmapped vendor part roles are retained nonprintable, not emitted as positive model geometry.",
+     "feature": "vendorModifiers",
+     "status": "unsupported"
+    },
+    {
+     "detail": "Recognized encodings retained as inert face metadata; engine-specific painting is not verified.",
+     "feature": "vendorTrianglePaint",
+     "status": "retained"
+    },
+    {
+     "detail": "Only the supported geometry and properties were converted; remainder stays in original.",
+     "feature": "modelMetadata",
+     "status": "unsupported"
+    },
+    {
+     "detail": "Only the supported geometry and properties were converted; remainder stays in original.",
+     "feature": "triangleExtensions",
+     "status": "unsupported"
+    },
+    {
+     "detail": "Unparsed archive parts are original-only, never copied into derived archives.",
+     "feature": "additionalParts",
+     "status": "unsupported"
+    },
+    {
+     "detail": "Core build and component instances retained as an editable hierarchy in millimetres.",
+     "feature": "geometryComponentsAndTransforms",
+     "status": "transformed"
+    },
+    {
+     "detail": "Supported base materials mapped to logical filaments; no physical spool assigned.",
+     "feature": "logicalMaterials",
+     "status": "transformed"
+    }
+   ],
+   "format": "3mf",
+   "originalFilename": "bambu-project.3mf",
+   "originalOnlyParts": [
+    "Metadata/plate_1.png"
+   ],
+   "schemaVersion": 1,
+   "sourceUnits": "millimeter"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "8433636649cd312599cf85b2dd39caf280c35434985367b2f3fe8eedf4b5c693",
+ "units": "mm"
+}
