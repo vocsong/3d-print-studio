@@ -147,6 +147,16 @@ impl Brush {
         }
     }
 
+    /// Where the brush was a pixel earlier, if the surface goes on from there. It doesn't if that
+    /// was the edge of something in front.
+    fn came_from(&self, dab: &Dab, context: &Context<'_>) -> Option<[f64; 3]> {
+        let (before, wide) = dab.before?;
+        let ends = [before, dab.hit].map(|hit| (hit.triangle, hit.point));
+        let place = context.object(self.object)?.transform;
+        let goes_on = self.surface.as_ref()?.goes_on(ends, wide, &place);
+        goes_on.then_some(before.point)
+    }
+
     fn take_back(&mut self) {
         self.down = false;
         let stroke = self.strokes.pop().unwrap_or_default();
@@ -252,12 +262,14 @@ impl Form for Brush {
     }
 
     fn brush(&mut self, dabs: &[Dab], context: &Context<'_>) {
+        let from = |dab: &Dab| self.came_from(dab, context);
+        let from: Vec<_> = dabs.iter().map(from).collect();
         let mut start = None;
         for (number, dab) in dabs.iter().enumerate() {
             let point = dab.hit.point;
-            let from = *start.get_or_insert(dab.from.unwrap_or(point));
             // A large brush doesn't have to stop at every pixel.
-            let goes_on = dabs.get(number + 1).is_some_and(|next| next.from.is_some());
+            let goes_on = from.get(number + 1).is_some_and(Option::is_some);
+            let from = *start.get_or_insert(from[number].unwrap_or(point));
             let away = (0..3)
                 .map(|axis| (point[axis] - from[axis]).powi(2))
                 .sum::<f64>();

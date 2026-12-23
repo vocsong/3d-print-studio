@@ -415,13 +415,7 @@ impl View {
         let hits = pick::pick_row(self.targets.as_ref().unwrap_or(&self.items), &rays);
         let mut dabs = Vec::new();
         for (hit, ray) in hits.into_iter().zip(rays) {
-            if let Some(hit) = hit {
-                let from = before.filter(|before| before.goes_on_to(&hit, ray));
-                dabs.push(Dab {
-                    hit,
-                    from: from.map(|from| from.point),
-                });
-            }
+            dabs.extend(hit.map(|hit| Dab::new(hit, before, ray)));
             before = hit;
         }
         (dabs, before)
@@ -703,19 +697,22 @@ mod tests {
                 let found: Vec<Hit> = dabs.iter().map(|dab| dab.hit).collect();
                 let expected: Vec<Hit> = clicks.iter().copied().flatten().collect();
                 assert_eq!(found, expected);
-                // It never goes on from one object to another.
+                // Each knows what came before, unless that was another object or nothing.
                 for pair in dabs.windows(2) {
-                    let joined = pair[1].from.is_some();
-                    assert!(!joined || pair[0].hit.object == pair[1].hit.object);
-                    assert!(!joined || pair[1].from == Some(pair[0].hit.point));
-                    jumps += usize::from(!joined);
+                    let Some((before, wide)) = pair[1].before else {
+                        jumps += 1;
+                        continue;
+                    };
+                    assert_eq!(before, pair[0].hit);
+                    assert_eq!(before.object, pair[1].hit.object);
+                    assert!((0.0..1.0).contains(&wide), "{wide}");
                 }
                 hits += found.len();
                 nothing += clicks.len() - found.len();
             }
         }
         assert!(hits > 500 && nothing > 100, "{hits} {nothing}");
-        // Onto the other object or after a gap. Everywhere else the surface goes on.
+        // Onto the other object, or back after a gap.
         assert!((1..40).contains(&jumps), "{jumps}");
     }
 
@@ -1031,7 +1028,8 @@ mod tests {
                     .collect();
                 let (dabs, _) = app.view.stroke(&places, Vec2::new(1600.0, 1200.0), None);
                 for dab in dabs.iter().step_by(6) {
-                    let line = [dab.from.unwrap_or(dab.hit.point), dab.hit.point];
+                    let from = dab.before.map_or(dab.hit.point, |(before, _)| before.point);
+                    let line = [from, dab.hit.point];
                     let covered = surface.swept(dab.hit.triangle, line, 3.0, &Transform::IDENTITY);
                     corners.extend(covered.into_iter().map(|triangle| (triangle, [RED; 3])));
                 }

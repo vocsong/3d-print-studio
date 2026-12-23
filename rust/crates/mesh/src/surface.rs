@@ -79,6 +79,13 @@ impl Surface {
         })
     }
 
+    /// Whether the surface goes on in a straight line from a point on one triangle to a point on
+    /// another, within `room` of that line. Otherwise there's a gap or a step in between.
+    pub fn goes_on(&self, [one, other]: [(u32, Point); 2], room: f64, place: &Transform) -> bool {
+        let along = self.swept(other.0, [one.1, other.1], room, place);
+        along.contains(&one.0)
+    }
+
     /// The area around `start` where the surface never turns by more than `degrees` from one
     /// triangle to the next.
     pub fn smooth(&self, start: u32, degrees: f64, place: &Transform) -> Vec<u32> {
@@ -319,6 +326,51 @@ mod tests {
             dabs.extend(surface.swept(start, [point; 2], 0.01, &Transform::IDENTITY));
         }
         assert_eq!(dabs, stroke.into_iter().collect());
+    }
+
+    #[test]
+    fn a_surface_goes_on_however_steep_it_is_but_not_across_a_gap() {
+        // A tall wall, a floor, and a flat top, as one sheet that's folded like a step.
+        let (mut corners, mut triangles) = (Vec::new(), Vec::new());
+        let mut add = |face: [Point; 4]| {
+            let first = corners.len() as u32;
+            corners.extend(face);
+            triangles.extend([[first, first + 1, first + 2], [first, first + 2, first + 3]]);
+        };
+        for n in 0..20 {
+            let (low, high) = (f64::from(n), f64::from(n + 1));
+            add([
+                [low, 0.0, 20.0],
+                [high, 0.0, 20.0],
+                [high, 9.0, 20.0],
+                [low, 9.0, 20.0],
+            ]);
+            add([
+                [20.0, 0.0, low],
+                [20.0, 0.0, high],
+                [20.0, 9.0, high],
+                [20.0, 9.0, low],
+            ]);
+            let (near, far) = (20.0 + low, 20.0 + high);
+            add([
+                [near, 0.0, 0.0],
+                [far, 0.0, 0.0],
+                [far, 9.0, 0.0],
+                [near, 9.0, 0.0],
+            ]);
+        }
+        let surface = Surface::new(Arc::new(Mesh::new(&corners, &triangles).unwrap()));
+        let goes_on = |from: Point, to: Point, room: f64| {
+            let ends = [from, to].map(|point| (surface.under(point), point));
+            surface.goes_on(ends, room, &Transform::IDENTITY)
+        };
+        // Straight up the wall, almost all of it.
+        assert!(goes_on([20.0, 4.0, 0.5], [20.0, 5.0, 19.5], 0.01));
+        // Over the edge, by a little.
+        assert!(goes_on([19.95, 4.0, 20.0], [20.0, 4.0, 19.5], 0.1));
+        // From the edge to the floor behind the step, past the wall that can't be seen.
+        assert!(!goes_on([19.9, 4.0, 20.0], [30.0, 4.0, 0.0], 0.1));
+        assert!(goes_on([22.0, 4.0, 0.0], [38.0, 4.0, 0.0], 0.1));
     }
 
     /// Compares with trying 2,000 points along the line.

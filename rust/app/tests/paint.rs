@@ -255,6 +255,59 @@ fn a_quick_stroke_covers_as_much_as_a_slow_one() {
     }
 }
 
+/// Seen from above, this is almost edge-on. One pixel to the next goes far down, but it's still the
+/// same surface.
+#[test]
+fn a_quick_stroke_leaves_no_gaps_on_a_steep_slope() {
+    let (mut corners, mut triangles) = (Vec::new(), Vec::new());
+    for (x, y) in (0..=200).flat_map(|x| (0..=10).map(move |y| (x, y))) {
+        let x = f64::from(x) * 0.05;
+        corners.push([x, f64::from(y), 15.0 * x]);
+    }
+    for (x, y) in (0..200u32).flat_map(|x| (0..10u32).map(move |y| (x, y))) {
+        let corner = |x: u32, y: u32| x * 11 + y;
+        let [a, b, c, d] = [
+            corner(x, y),
+            corner(x + 1, y),
+            corner(x + 1, y + 1),
+            corner(x, y + 1),
+        ];
+        triangles.extend([[a, b, c], [a, c, d]]);
+    }
+    let place = tempfile::tempdir().unwrap();
+    let path = place.path().join("slope.stl");
+    let mesh = studio_mesh::Mesh::new(&corners, &triangles).unwrap();
+    std::fs::write(&path, mesh.to_stl()).unwrap();
+    let (folder, mut window, _) = with_file(&path);
+    press(&mut window, "slope");
+    click(&mut window, "From above");
+    start_painting(&mut window);
+    set_number(&mut window, "Brush size", "0.1");
+    let at = middle(&window);
+    drag_in(
+        &mut window,
+        1,
+        at - egui::vec2(6.0, 0.0),
+        at + egui::vec2(6.0, 0.0),
+    );
+    ready(&mut window);
+    shot(&mut window, "paint-steep");
+    apply(&mut window);
+    let (_, scene) = saved(folder.path());
+    // The stroke crosses a row of narrow strips, and has to cover each one on its way.
+    let strips: Vec<_> = scene.objects[0]
+        .face_filaments
+        .keys()
+        .map(|triangle| triangle / 20)
+        .collect();
+    let (first, last) = (strips[0], *strips.last().unwrap());
+    assert!(last - first > 40, "{first} to {last}");
+    let missing: Vec<_> = (first..=last)
+        .filter(|strip| !strips.contains(strip))
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
 #[test]
 fn lost_paint_is_pointed_out_until_that_is_fine() {
     let (folder, mut window, _) = with_model("cube-binary.stl");
