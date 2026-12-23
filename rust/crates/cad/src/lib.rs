@@ -10,7 +10,7 @@ mod turn;
 
 pub use step::check_step;
 
-use cadrum::{DVec3, Step, SurfaceKind, Tessellation};
+use cadrum::{DMat3, DQuat, DVec3, Step, SurfaceKind, Tessellation};
 use std::fmt;
 
 pub const MAX_FILE_BYTES: usize = 24 * 1024 * 1024;
@@ -131,9 +131,15 @@ impl Solid {
     }
 
     pub fn to_step(&self) -> Result<Vec<u8>, CadError> {
+        Self::all_to_step(std::slice::from_ref(self))
+    }
+
+    /// One STEP file with all of these in it, in millimetres.
+    pub fn all_to_step(solids: &[Self]) -> Result<Vec<u8>, CadError> {
         let _turn = turn::take();
         let mut out = Vec::new();
-        cadrum::Solid::write_step([&self.0], &mut out, Step::default()).map_err(kernel)?;
+        let solids = solids.iter().map(|solid| &solid.0);
+        cadrum::Solid::write_step(solids, &mut out, Step::default()).map_err(kernel)?;
         Ok(out)
     }
 
@@ -170,6 +176,58 @@ impl Solid {
             return Err(CadError::Invalid);
         }
         Self::checked(cadrum::Solid::cylinder(radius, axis).translate(start))
+    }
+
+    /// A ball around the origin.
+    pub fn sphere(radius: f64) -> Result<Self, CadError> {
+        let _turn = turn::take();
+        if !usable_length(radius) {
+            return Err(CadError::Invalid);
+        }
+        Self::checked(cadrum::Solid::sphere(radius))
+    }
+
+    /// Everything inside any of them. Solids that don't touch stay apart.
+    pub fn join(solids: &[Self]) -> Result<Vec<Self>, CadError> {
+        // Each clause takes in the solid with that number, counted from 1.
+        let all: Vec<i64> = (1..=solids.len() as i64).flat_map(|n| [n, 0]).collect();
+        Self::boolean(solids, &all)
+    }
+
+    /// The first without the others. That can leave several pieces, or none.
+    pub fn subtract(solids: &[Self]) -> Result<Vec<Self>, CadError> {
+        let first = (1..=solids.len() as i64).map(|n| if n == 1 { 1 } else { -n });
+        Self::boolean(solids, &first.chain([0]).collect::<Vec<_>>())
+    }
+
+    fn boolean(solids: &[Self], clauses: &[i64]) -> Result<Vec<Self>, CadError> {
+        let _turn = turn::take();
+        let inner = solids.iter().map(|solid| &solid.0);
+        let made = cadrum::Solid::boolean_build(inner, clauses).map_err(kernel)?;
+        made.into_iter().map(Self::checked).collect()
+    }
+
+    /// Moves, turns, mirrors and scales it. The rows are the first three of a 4×4 matrix, which has
+    /// to scale by the same amount in every direction.
+    pub fn placed(&self, rows: &[[f64; 4]; 3]) -> Result<Self, CadError> {
+        let _turn = turn::take();
+        let column = |axis: usize| DVec3::new(rows[0][axis], rows[1][axis], rows[2][axis]);
+        let columns = DMat3::from_cols(column(0), column(1), column(2));
+        let scale = columns.determinant().abs().cbrt();
+        let turned = columns * (1.0 / scale);
+        let even = (turned.transpose() * turned).abs_diff_eq(DMat3::IDENTITY, 1e-9);
+        if !(1e-6..=1e6).contains(&scale) || !even || !usable_point(column(3)) {
+            return Err(CadError::Invalid);
+        }
+        let mirrored = turned.determinant() < 0.0;
+        let mut solid = self.0.scale(DVec3::ZERO, scale);
+        let mut turned = turned;
+        if mirrored {
+            solid = solid.mirror(DVec3::ZERO, DVec3::X);
+            turned.x_axis = -turned.x_axis;
+        }
+        let (axis, angle) = DQuat::from_mat3(&turned).to_axis_angle();
+        Self::checked(solid.rotate(DVec3::ZERO, axis, angle).translate(column(3)))
     }
 
     /// Removes `tool`. Fails if that leaves nothing or splits the solid.

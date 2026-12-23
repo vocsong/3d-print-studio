@@ -26,6 +26,150 @@ impl From<studio_cad::CadError> for EditError {
     }
 }
 
+/// What parts are built with: triangles to print, or exact surfaces for other CAD programs. Every
+/// part is described once, so both are the same part.
+pub trait Shape: Sized {
+    fn block(corner: [f64; 3], size: [f64; 3]) -> Result<Self>;
+    /// Around the origin.
+    fn ball(radius: f64) -> Result<Self>;
+    /// A round rod from `start` along `direction`. `sides` stand in for the circle, if it needs
+    /// them.
+    fn rod(
+        start: [f64; 3],
+        direction: [f64; 3],
+        diameter: f64,
+        depth: f64,
+        sides: i32,
+    ) -> Result<Self>;
+    fn moved(self, by: [f64; 3]) -> Result<Self>;
+    fn joined(parts: Vec<Self>) -> Result<Self>;
+    /// The first without the others.
+    fn subtracted(parts: Vec<Self>) -> Result<Self>;
+    fn with_edges(width: f64, depth: f64, height: f64, edges: Edges) -> Result<Self>;
+    fn volume_of(&self) -> Result<f64>;
+}
+
+impl Shape for Solid {
+    fn block(corner: [f64; 3], size: [f64; 3]) -> Result<Self> {
+        let solid = Self::cuboid(size)?;
+        // Most start at zero, and moving by nothing would still round.
+        if corner == [0.0; 3] {
+            return Ok(solid);
+        }
+        Ok(solid.translate(corner)?)
+    }
+
+    fn ball(radius: f64) -> Result<Self> {
+        Ok(Self::sphere(radius, BALL)?)
+    }
+
+    fn rod(
+        start: [f64; 3],
+        direction: [f64; 3],
+        diameter: f64,
+        depth: f64,
+        sides: i32,
+    ) -> Result<Self> {
+        need(length(direction) >= 1e-8, "It needs a direction.")?;
+        let z = unit(direction);
+        // Any direction that isn't nearly the same as `z` will do to find the other two.
+        let mut aside = 0;
+        for axis in 1..3 {
+            if z[axis].abs() < z[aside].abs() {
+                aside = axis;
+            }
+        }
+        let mut seed = [0.0; 3];
+        seed[aside] = 1.0;
+        let x = unit(cross(seed, z));
+        let y = cross(z, x);
+        Ok(Self::cylinder(depth, diameter / 2.0, sides)?.transform([x, y, z, start])?)
+    }
+
+    fn moved(self, by: [f64; 3]) -> Result<Self> {
+        Ok(self.translate(by)?)
+    }
+
+    fn joined(parts: Vec<Self>) -> Result<Self> {
+        join(&parts)
+    }
+
+    fn subtracted(parts: Vec<Self>) -> Result<Self> {
+        subtract(&parts)
+    }
+
+    fn with_edges(width: f64, depth: f64, height: f64, edges: Edges) -> Result<Self> {
+        let Exact(solids) = Exact::with_edges(width, depth, height, edges)?;
+        Ok(mesh_of(&solids[0])?.to_solid()?)
+    }
+
+    fn volume_of(&self) -> Result<f64> {
+        Ok(self.volume()?)
+    }
+}
+
+/// One exact solid, or several that don't touch.
+pub struct Exact(pub Vec<studio_cad::Solid>);
+
+impl Shape for Exact {
+    fn block(corner: [f64; 3], size: [f64; 3]) -> Result<Self> {
+        Self(vec![studio_cad::Solid::cuboid(size)?]).moved(corner)
+    }
+
+    fn ball(radius: f64) -> Result<Self> {
+        Ok(Self(vec![studio_cad::Solid::sphere(radius)?]))
+    }
+
+    fn rod(
+        start: [f64; 3],
+        direction: [f64; 3],
+        diameter: f64,
+        depth: f64,
+        _: i32,
+    ) -> Result<Self> {
+        need(length(direction) >= 1e-8, "It needs a direction.")?;
+        let axis = unit(direction).map(|part| part * depth);
+        let rod = studio_cad::Solid::cylinder(start, axis, diameter / 2.0)?;
+        Ok(Self(vec![rod]))
+    }
+
+    fn moved(self, [x, y, z]: [f64; 3]) -> Result<Self> {
+        let rows = [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, z]];
+        let moved = self.0.iter().map(|solid| solid.placed(&rows));
+        Ok(Self(moved.collect::<std::result::Result<_, _>>()?))
+    }
+
+    fn joined(parts: Vec<Self>) -> Result<Self> {
+        let all: Vec<_> = parts.into_iter().flat_map(|part| part.0).collect();
+        Ok(Self(studio_cad::Solid::join(&all)?))
+    }
+
+    fn subtracted(mut parts: Vec<Self>) -> Result<Self> {
+        let tools: Vec<_> = parts.drain(1..).flat_map(|part| part.0).collect();
+        let mut left = Vec::new();
+        for solid in parts.into_iter().flat_map(|part| part.0) {
+            let all: Vec<_> = std::iter::once(solid)
+                .chain(tools.iter().cloned())
+                .collect();
+            left.extend(studio_cad::Solid::subtract(&all)?);
+        }
+        Ok(Self(left))
+    }
+
+    fn with_edges(width: f64, depth: f64, height: f64, edges: Edges) -> Result<Self> {
+        let block = studio_cad::Solid::cuboid([width, depth, height])?;
+        let shaped = match edges.kind {
+            EdgeKind::Round => block.fillet_upright_edges(edges.size),
+            EdgeKind::Bevel => block.chamfer_upright_edges(edges.size),
+        };
+        Ok(Self(vec![shaped?]))
+    }
+
+    fn volume_of(&self) -> Result<f64> {
+        Ok(self.0.iter().map(studio_cad::Solid::volume).sum())
+    }
+}
+
 pub fn join(solids: &[Solid]) -> Result<Solid> {
     Ok(Solid::combine(Operation::Join, solids)?)
 }
@@ -40,12 +184,12 @@ pub fn overlap(a: &Solid, b: &Solid) -> Result<f64> {
     Ok(a.inside(b)?.volume()?)
 }
 
-fn minus(a: Solid, b: Solid) -> Result<Solid> {
-    subtract(&[a, b])
+fn minus<S: Shape>(a: S, b: S) -> Result<S> {
+    S::subtracted(vec![a, b])
 }
 
-fn plus(a: Solid, b: Solid) -> Result<Solid> {
-    join(&[a, b])
+fn plus<S: Shape>(a: S, b: S) -> Result<S> {
+    S::joined(vec![a, b])
 }
 
 fn length(vector: [f64; 3]) -> f64 {
@@ -73,41 +217,28 @@ pub fn rod(
     depth: f64,
     sides: i32,
 ) -> Result<Solid> {
-    need(length(direction) >= 1e-8, "It needs a direction.")?;
-    let z = unit(direction);
-    // Any direction that isn't nearly the same as `z` will do to find the other two.
-    let mut aside = 0;
-    for axis in 1..3 {
-        if z[axis].abs() < z[aside].abs() {
-            aside = axis;
-        }
-    }
-    let mut seed = [0.0; 3];
-    seed[aside] = 1.0;
-    let x = unit(cross(seed, z));
-    let y = cross(z, x);
-    Ok(Solid::cylinder(depth, diameter / 2.0, sides)?.transform([x, y, z, start])?)
+    Shape::rod(start, direction, diameter, depth, sides)
 }
 
-fn upright(x: f64, y: f64, z: f64, diameter: f64, height: f64, sides: i32) -> Result<Solid> {
-    rod([x, y, z], UP, diameter, height, sides)
+fn upright<S: Shape>(x: f64, y: f64, z: f64, diameter: f64, height: f64, sides: i32) -> Result<S> {
+    S::rod([x, y, z], UP, diameter, height, sides)
 }
 
 pub fn block(corner: [f64; 3], size: [f64; 3]) -> Result<Solid> {
     Ok(Solid::cuboid(size)?.translate(corner)?)
 }
 
-fn base(base: &Base) -> Result<Solid> {
+fn base<S: Shape>(base: &Base) -> Result<S> {
     match *base {
         Base::Block {
             width,
             depth,
             height,
-        } => Ok(Solid::cuboid([width, depth, height])?),
+        } => S::block([0.0; 3], [width, depth, height]),
         Base::Cylinder { diameter, height } => upright(0.0, 0.0, 0.0, diameter, height, ROUND),
         Base::Sphere { diameter } => {
             let radius = diameter / 2.0;
-            Ok(Solid::sphere(radius, BALL)?.translate([0.0, 0.0, radius])?)
+            S::ball(radius)?.moved([0.0, 0.0, radius])
         }
         Base::OpenBox {
             width,
@@ -122,12 +253,12 @@ fn base(base: &Base) -> Result<Solid> {
             wall,
             dividers,
         } => {
-            let mut tray = open_box(width, depth, height, wall)?;
+            let mut tray: S = open_box(width, depth, height, wall)?;
             let space = (width - 2.0 * wall) / f64::from(dividers + 1);
             for divider in 0..dividers {
                 let x = wall + f64::from(divider + 1) * space - wall / 2.0;
                 let corner = [x, wall / 2.0, 0.0];
-                tray = plus(tray, block(corner, [wall, depth - wall, height])?)?;
+                tray = plus(tray, S::block(corner, [wall, depth - wall, height])?)?;
             }
             Ok(tray)
         }
@@ -138,14 +269,14 @@ fn base(base: &Base) -> Result<Solid> {
             wall,
             hole,
         } => {
-            let flat = Solid::cuboid([width, depth, wall])?;
-            let tall = Solid::cuboid([width, wall, height])?;
+            let flat = S::block([0.0; 3], [width, depth, wall])?;
+            let tall = S::block([0.0; 3], [width, wall, height])?;
             let through = wall + 2.0 * PAST;
             let middle = width / 2.0;
             let down = [middle, (depth + wall) / 2.0, -PAST];
             let back = [middle, -PAST, (height + wall) / 2.0];
-            let body = minus(plus(flat, tall)?, rod(down, UP, hole, through, ROUND)?)?;
-            minus(body, rod(back, [0.0, 1.0, 0.0], hole, through, ROUND)?)
+            let body = minus(plus(flat, tall)?, S::rod(down, UP, hole, through, ROUND)?)?;
+            minus(body, S::rod(back, [0.0, 1.0, 0.0], hole, through, ROUND)?)
         }
         Base::Spacer {
             diameter,
@@ -179,35 +310,38 @@ fn base(base: &Base) -> Result<Solid> {
     }
 }
 
-fn open_box(width: f64, depth: f64, height: f64, wall: f64) -> Result<Solid> {
+fn open_box<S: Shape>(width: f64, depth: f64, height: f64, wall: f64) -> Result<S> {
     let inside = [width - 2.0 * wall, depth - 2.0 * wall, height - wall + PAST];
     minus(
-        Solid::cuboid([width, depth, height])?,
-        block([wall; 3], inside)?,
+        S::block([0.0; 3], [width, depth, height])?,
+        S::block([wall; 3], inside)?,
     )
 }
 
-fn plate(
+fn plate<S: Shape>(
     width: f64,
     depth: f64,
     height: f64,
     hole: f64,
     places: impl IntoIterator<Item = [f64; 2]>,
-) -> Result<Solid> {
+) -> Result<S> {
     let drills = places
         .into_iter()
         .map(|[x, y]| upright(x, y, -PAST, hole, height + 2.0 * PAST, ROUND));
     let drills = drills.collect::<Result<Vec<_>>>()?;
-    minus(Solid::cuboid([width, depth, height])?, join(&drills)?)
+    minus(
+        S::block([0.0; 3], [width, depth, height])?,
+        S::joined(drills)?,
+    )
 }
 
 /// A peg and a ring side by side, flat on the bed. There are 4 mm between them, and the ring's
 /// wall is at least 2 mm whatever the sizes.
-fn fit_test(peg: f64, clearance: f64) -> Result<Solid> {
+fn fit_test<S: Shape>(peg: f64, clearance: f64) -> Result<S> {
     const FOOT: f64 = 16.0;
     const THICK: f64 = 3.0;
     const TALL: f64 = 5.0;
-    let round = |x, z, diameter, height| upright(x, 8.0, z, diameter, height, VERY_ROUND);
+    let round = |x, z, diameter, height| upright::<S>(x, 8.0, z, diameter, height, VERY_ROUND);
     // Adding hundredths in binary leaves a tiny error.
     let hole = ((peg + clearance) * 100.0).round() / 100.0;
     let stem = round(8.0, THICK - PAST, peg, TALL + PAST)?;
@@ -215,15 +349,6 @@ fn fit_test(peg: f64, clearance: f64) -> Result<Solid> {
     let drill = round(28.0, -PAST, hole, THICK + 2.0 * PAST)?;
     let ring = minus(round(28.0, 0.0, FOOT, THICK)?, drill)?;
     plus(foot, ring)
-}
-
-fn with_edges(width: f64, depth: f64, height: f64, edges: Edges) -> Result<Solid> {
-    let block = studio_cad::Solid::cuboid([width, depth, height])?;
-    let shaped = match edges.kind {
-        EdgeKind::Round => block.fillet_upright_edges(edges.size),
-        EdgeKind::Bevel => block.chamfer_upright_edges(edges.size),
-    };
-    Ok(mesh_of(&shaped?)?.to_solid()?)
 }
 
 /// The triangles that stand in for an exact shape.
@@ -238,13 +363,13 @@ pub fn mesh_of(solid: &studio_cad::Solid) -> Result<Mesh> {
 }
 
 /// Drills every hole of a pattern. Fails if that removes nothing.
-fn drill(target: Solid, holes: &Holes) -> Result<Solid> {
-    let before = target.volume()?;
+fn drill<S: Shape>(target: S, holes: &Holes) -> Result<S> {
+    let before = target.volume_of()?;
     let mut solids = vec![target];
     for number in 0..holes.count {
         let along = |axis: usize| holes.start[axis] + holes.step[axis] * f64::from(number);
         let start = std::array::from_fn(along);
-        solids.push(rod(
+        solids.push(S::rod(
             start,
             holes.direction,
             holes.diameter,
@@ -252,9 +377,9 @@ fn drill(target: Solid, holes: &Holes) -> Result<Solid> {
             ROUND,
         )?);
     }
-    let result = subtract(&solids)?;
+    let result = S::subtracted(solids)?;
     need(
-        removed_something(before, result.volume()?),
+        removed_something(before, result.volume_of()?),
         "The holes don't touch the part.",
     )?;
     Ok(result)
@@ -264,7 +389,7 @@ pub fn removed_something(before: f64, after: f64) -> bool {
     after < before - (before * 1e-10).max(1e-10)
 }
 
-pub fn build(recipe: &Recipe) -> Result<Mesh> {
+fn whole<S: Shape>(recipe: &Recipe) -> Result<S> {
     recipe.check().map_err(EditError::new)?;
     let mut solid = match (&recipe.base, recipe.edges) {
         (
@@ -274,11 +399,21 @@ pub fn build(recipe: &Recipe) -> Result<Mesh> {
                 height,
             },
             Some(edges),
-        ) => with_edges(*width, *depth, *height, edges)?,
+        ) => S::with_edges(*width, *depth, *height, edges)?,
         (shape, _) => base(shape)?,
     };
     for holes in &recipe.holes {
         solid = drill(solid, holes)?;
     }
-    Ok(Mesh::from_solid(&solid)?)
+    Ok(solid)
+}
+
+pub fn build(recipe: &Recipe) -> Result<Mesh> {
+    Ok(Mesh::from_solid(&whole(recipe)?)?)
+}
+
+/// The exact solids of a part. A fit test has two, other parts one, unless holes cut it up.
+pub fn build_exact(recipe: &Recipe) -> Result<Vec<studio_cad::Solid>> {
+    let Exact(solids) = whole(recipe)?;
+    Ok(solids)
 }
