@@ -2,6 +2,7 @@
 
 mod camera;
 mod draw;
+mod marks;
 mod pick;
 
 use camera::Camera;
@@ -11,6 +12,8 @@ use eframe::{
     egui_wgpu::RenderState,
 };
 use glam::{DVec2, DVec3};
+pub use marks::Mark;
+use marks::Screen;
 pub use pick::Hit;
 use std::{collections::BTreeMap, sync::Arc};
 use studio_mesh::{Bounds, Colour, Mesh, Transform};
@@ -72,6 +75,8 @@ impl Colours {
 pub struct View {
     painter: Painter,
     items: Vec<Item>,
+    /// What a click finds, if it isn't what's shown.
+    targets: Option<Vec<Item>>,
     camera: Camera,
     /// Look at everything the next time it's drawn, when the size is known.
     fitting: bool,
@@ -108,6 +113,7 @@ impl View {
         Self {
             painter: Painter::new(state),
             items: Vec::new(),
+            targets: None,
             camera: Camera::bed(),
             fitting: true,
             dragging: None,
@@ -119,7 +125,14 @@ impl View {
     pub fn show_items(&mut self, items: Vec<Item>, fit: bool) {
         self.painter.show(&items);
         self.items = items;
+        self.targets = None;
         self.fitting |= fit || !self.sees_something();
+    }
+
+    /// Makes clicks find these from now on, until something else is shown. They're what a tool
+    /// works on, while the view shows what it would make of them.
+    pub fn pick_from(&mut self, targets: Vec<Item>) {
+        self.targets = Some(targets);
     }
 
     fn sees_something(&self) -> bool {
@@ -157,14 +170,15 @@ impl View {
         }
     }
 
-    /// Draws the view and handles the pointer. Dragging a selected object moves it if `movable`,
-    /// and dragging anything else turns the view.
+    /// Draws the view with `marks` over it, and handles the pointer. Dragging a selected object
+    /// moves it if `movable`, and dragging anything else turns the view.
     pub fn show(
         &mut self,
         ui: &mut Ui,
         size: Vec2,
         selected: &[u32],
         movable: bool,
+        marks: &[Mark],
     ) -> Option<Pointed> {
         let size = size.max(Vec2::splat(40.0)).round();
         if self.fitting {
@@ -178,6 +192,8 @@ impl View {
             .bg_fill(Color32::BLACK)
             .sense(Sense::click_and_drag());
         let response = ui.add(image);
+        let screen = Screen::new(&self.camera, response.rect);
+        marks::draw(&ui.painter_at(response.rect), &screen, marks);
         let held = self.dragging.is_some();
         let cursor = if held {
             CursorIcon::Grabbing
@@ -280,7 +296,7 @@ impl View {
 
     fn hit(&self, at: DVec2, size: Vec2) -> Option<Hit> {
         let ray = self.camera.ray(at, f64::from(size.x / size.y));
-        pick::pick(&self.items, ray)
+        pick::pick(self.targets.as_ref().unwrap_or(&self.items), ray)
     }
 }
 
@@ -306,13 +322,14 @@ mod tests {
     struct App {
         view: View,
         selected: Vec<u32>,
+        marks: Vec<Mark>,
         pointed: Vec<Pointed>,
         state: RenderState,
     }
 
     impl eframe::App for App {
         fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
-            let pointed = self.view.show(ui, SIZE, &self.selected, true);
+            let pointed = self.view.show(ui, SIZE, &self.selected, true, &self.marks);
             self.pointed.extend(pointed);
         }
     }
@@ -397,6 +414,7 @@ mod tests {
                 App {
                     view,
                     selected: Vec::new(),
+                    marks: Vec::new(),
                     pointed: Vec::new(),
                     state,
                 }
@@ -481,6 +499,51 @@ mod tests {
             assert!(differ * 50 < all, "{differ} of {all} differ, seen {seen:?}");
             assert!(seen.iter().all(|count| *count > 30), "{seen:?}");
         }
+    }
+
+    #[test]
+    fn a_click_says_where_it_landed_and_which_way_the_surface_faces() {
+        let mut window = window();
+        let view = &mut window.state_mut().view;
+        // It looks straight at one side of the cube otherwise.
+        view.camera.orbit(DVec2::new(0.15, 0.0));
+        let place = pick::as_matrix(&view.items[0].transform);
+        let mut sides = std::collections::HashSet::new();
+        for (x, y) in (0..60).flat_map(|x| (0..40).map(move |y| (x, y))) {
+            let at = DVec2::new((f64::from(x) + 0.5) / 60.0, (f64::from(y) + 0.5) / 40.0);
+            let Some(hit) = view.hit(at, SIZE).filter(|hit| hit.object == 7) else {
+                continue;
+            };
+            let ray = view.camera.ray(at, f64::from(SIZE.x / SIZE.y));
+            let point = DVec3::from(hit.point);
+            assert!((point - ray.from).cross(ray.direction).length() < 1e-9);
+            // On the cube itself, that's where one side is 0 or 1.
+            let there = place.inverse().transform_point3(point);
+            let out = |axis: usize| [0.0, 1.0].map(|side| (there[axis] - side).abs() < 1e-6);
+            let axis = (0..3).find(|axis| out(*axis).contains(&true)).unwrap();
+            let way = DVec3::AXES[axis] * if out(axis)[1] { 1.0 } else { -1.0 };
+            let expected = place.transform_vector3(way).normalize();
+            assert!(DVec3::from(hit.facing).distance(expected) < 1e-9, "{hit:?}");
+            sides.insert((axis, out(axis)[1]));
+        }
+        assert_eq!(sides.len(), 3, "a cube shows three sides");
+
+        // A tool can have clicks find something else than what's shown.
+        let middle = DVec2::splat(0.5);
+        let aim = view.camera.ray(middle, 1.5);
+        let front = |away: f64| {
+            let [x, y, z] = (aim.from + aim.direction * away).to_array();
+            let rows = [
+                [9.0, 0.0, 0.0, x - 4.5],
+                [0.0, 9.0, 0.0, y - 4.5],
+                [0.0, 0.0, 9.0, z - 4.5],
+            ];
+            item(5, "cube-binary.stl", rows, RED)
+        };
+        view.pick_from(vec![front(40.0)]);
+        assert_eq!(view.hit(middle, SIZE).map(|hit| hit.object), Some(5));
+        view.show_items(Vec::new(), false);
+        assert_eq!(view.hit(middle, SIZE), None);
     }
 
     /// Parts right in front of the eye aren't drawn, so a click must go through them.

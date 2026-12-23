@@ -1,121 +1,12 @@
+mod common;
+
+use common::*;
 use eframe::egui::{self, accesskit::Role};
-use egui_kittest::{Harness, kittest::Queryable as _};
-use std::{
-    ops::{Deref, DerefMut},
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-    thread,
-    time::{Duration, Instant},
-};
-use studio_app::{Engine, StudioApp, TITLE};
+use egui_kittest::kittest::Queryable as _;
+use std::{thread, time::Duration};
+use studio_app::TITLE;
 use studio_core::{Error, Store};
 use studio_reference::repository;
-use studio_worker::{Limits, Worker};
-
-/// Windows' own software renderer crashes when several windows draw at once, so the tests take
-/// turns.
-static TURN: Mutex<()> = Mutex::new(());
-
-struct Window {
-    harness: Harness<'static, StudioApp>,
-    // Last, so the window is gone before the next one opens.
-    _turn: MutexGuard<'static, ()>,
-}
-
-impl Deref for Window {
-    type Target = Harness<'static, StudioApp>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.harness
-    }
-}
-
-impl DerefMut for Window {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.harness
-    }
-}
-
-/// The file the user will pick next.
-type Picked = Arc<Mutex<Option<PathBuf>>>;
-
-fn open(folder: &Path) -> (Window, Picked) {
-    let picked = Picked::default();
-    let (choice, folder) = (picked.clone(), folder.to_owned());
-    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
-    let harness = Harness::builder()
-        .with_size([1280.0, 800.0])
-        .wgpu()
-        .build_eframe(move |context| {
-            let egui = context.egui_ctx.clone();
-            let engine = Store::open(&folder).and_then(|store| {
-                let worker = Worker {
-                    program: env!("CARGO_BIN_EXE_vocs-3d-studio").into(),
-                    limits: Limits::default(),
-                };
-                Engine::start(store, worker, Arc::new(move || egui.request_repaint()))
-            });
-            let choose = Box::new(move || choice.lock().unwrap().take());
-            StudioApp::new(context, engine, choose)
-        });
-    let window = Window {
-        harness,
-        _turn: turn,
-    };
-    (window, picked)
-}
-
-/// Draws until this text shows up. Imports run in the background, so they take a moment.
-fn wait_for(window: &mut Window, text: &str) {
-    wait_until(window, |window| {
-        window.query_by_label_contains(text).is_some()
-    });
-}
-
-fn wait_until(window: &mut Window, ready: impl Fn(&Window) -> bool) {
-    let started = Instant::now();
-    loop {
-        window.run_steps(2);
-        if ready(window) {
-            return;
-        }
-        if started.elapsed() > Duration::from_secs(20) {
-            shot(window, "stuck");
-            panic!("it never happened");
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-}
-
-fn click(window: &mut Window, label: &str) {
-    window.get_by_label(label).click();
-    window.run_steps(4);
-}
-
-fn type_into(window: &mut Window, label: &str, text: &str) {
-    let find = |window: &Window| window.get_by_role_and_label(Role::TextInput, label).focus();
-    find(window);
-    window.run_steps(2);
-    window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
-    window.run_steps(1);
-    window
-        .get_by_role_and_label(Role::TextInput, label)
-        .type_text(text);
-    window.run_steps(3);
-}
-
-/// Set STUDIO_SHOTS to a folder to look at the screens.
-fn shot(window: &mut Window, name: &str) {
-    let image = window.render().expect("the window should render");
-    if let Some(folder) = std::env::var_os("STUDIO_SHOTS") {
-        image
-            .save(Path::new(&folder).join(format!("{name}.png")))
-            .unwrap();
-    }
-    let background = *image.get_pixel(image.width() - 3, image.height() - 3);
-    let drawn = image.pixels().filter(|pixel| **pixel != background).count();
-    assert!(drawn > 5000, "{name}: only {drawn} pixels were drawn");
-}
 
 #[test]
 fn a_model_can_be_imported_tagged_found_and_opened_again_after_a_restart() {
@@ -229,6 +120,7 @@ fn a_file_that_cannot_be_used_is_explained_and_can_be_dismissed() {
     *picked.lock().unwrap() = Some(repository().join("rust/reference/inputs/refused-sliced.3mf"));
     click(&mut window, "Import model");
     wait_for(&mut window, "refused-sliced.3mf wasn't imported.");
+    shot(&mut window, "refused");
     click(&mut window, "Dismiss");
     assert!(window.query_by_label_contains("refused-sliced").is_none());
 
@@ -295,80 +187,6 @@ fn each_plate_shows_its_own_objects() {
     click(&mut window, "Body");
     window.get_by_label("Red PLA Basic");
     shot(&mut window, "plate-3");
-}
-
-/// Opens a project made from one of the recorded models.
-fn with_model(name: &str) -> (tempfile::TempDir, Window, Picked) {
-    let folder = tempfile::tempdir().unwrap();
-    let (mut window, picked) = open(folder.path());
-    window.run_steps(3);
-    *picked.lock().unwrap() = Some(repository().join("rust/reference/inputs").join(name));
-    click(&mut window, "Import model");
-    if name.ends_with(".stl") {
-        click(&mut window, "Import");
-    }
-    wait_for(&mut window, &format!("{name} is in your library."));
-    click(&mut window, "Open it");
-    wait_until(&mut window, |window| {
-        window
-            .query_by_label_contains("Reading the shapes")
-            .is_none()
-    });
-    (folder, window, picked)
-}
-
-fn press(window: &mut Window, label: &str) {
-    window.get_by_role_and_label(Role::Button, label).click();
-    window.run_steps(4);
-}
-
-/// For when several things have the same name.
-fn press_last(window: &mut Window, label: &str) {
-    let found = window.get_all_by_role_and_label(Role::Button, label);
-    found.last().unwrap().click();
-    window.run_steps(4);
-}
-
-/// Types into one of the number boxes, as after a double click on it.
-fn set_number(window: &mut Window, label: &str, value: &str) {
-    let find = |window: &Window| {
-        window
-            .get_by_role_and_label(Role::SpinButton, label)
-            .rect()
-            .center()
-    };
-    let at = find(window);
-    window.drag_at(at);
-    window.run_steps(1);
-    window.drop_at(at);
-    window.run_steps(2);
-    window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
-    window.run_steps(1);
-    window.event(egui::Event::Text(value.to_owned()));
-    window.run_steps(1);
-    window.key_press(egui::Key::Enter);
-    window.run_steps(4);
-}
-
-fn saved(folder: &Path) -> (i64, studio_scene::Scene<i64>) {
-    // The window has the library open, so this looks at a copy.
-    let copy = tempfile::tempdir().unwrap();
-    for name in ["studio.sqlite3", "studio.sqlite3-wal"] {
-        let from = folder.join(name);
-        if from.exists() {
-            std::fs::copy(from, copy.path().join(name)).unwrap();
-        }
-    }
-    let store = Store::open(copy.path()).unwrap();
-    let project = store.projects().unwrap().remove(0);
-    let scene = store
-        .revision(project.id, project.current_revision)
-        .unwrap()
-        .scene;
-    (
-        project.current_revision,
-        serde_json::from_value(scene).unwrap(),
-    )
 }
 
 #[test]
@@ -506,16 +324,6 @@ fn a_part_can_be_dragged_and_plates_keep_things_apart() {
     let (_, scene) = saved(folder.path());
     assert_eq!(scene.plates[1].name.as_deref(), Some("Spares"));
     assert_eq!(scene.plates[1].objects.len(), 1);
-}
-
-fn hold(window: &mut Window, at: egui::Pos2, pressed: bool) {
-    window.event(egui::Event::PointerButton {
-        pos: at,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    });
-    window.run_steps(2);
 }
 
 #[test]

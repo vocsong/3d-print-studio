@@ -1,12 +1,14 @@
 //! One project: its plates in 3D, and everything that can be done to what's on them.
 
+mod boxes;
 mod facts;
 mod form;
+mod tool;
 mod versions;
 
 use crate::{
-    ChooseFile, Go,
-    engine::{Engine, Loading, Meshes},
+    Choose, ChooseFile, Go,
+    engine::{Engine, Meshes, Working},
     imports::Imports,
     theme::{self, chip, field, main_button},
     view::{Colours, Item, Pointed, View},
@@ -19,22 +21,26 @@ use eframe::{
     egui_wgpu::RenderState,
 };
 use form::Form;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 use studio_core::{Error, Project, ProjectId, Steps, Version};
-use studio_edit::Edit;
+use studio_edit::{Edit, File, Preview, Saved};
 use studio_import::Place;
+use studio_mesh::Mesh;
 use studio_scene::{Object, Plate, Scene};
+use tool::{Context, Start, Tool};
 
 const SIDE: f32 = 292.0;
 /// How many versions the list shows.
 const VERSIONS: u32 = 300;
+/// Meshes that aren't in use any more are kept for undo, up to this many triangles in all.
+const KEPT_TRIANGLES: usize = 1_500_000;
 /// The usual space around arranged objects, in millimetres.
 const GAP: f64 = 6.0;
 const MARGIN: f64 = 8.0;
 pub const BED: f64 = 256.0;
 
 pub struct ProjectPage {
-    id: ProjectId,
+    pub id: ProjectId,
     changes: u64,
     loaded: Option<Result<Loaded, String>>,
     /// The id of the plate that's shown.
@@ -45,10 +51,14 @@ pub struct ProjectPage {
     view: Option<View>,
     /// Every mesh that was read so far.
     meshes: Meshes,
-    loading: Option<Loading>,
+    loading: Option<Working<Meshes>>,
     shown: Option<Shown>,
     /// Shown in the view, but not saved.
     draft: Option<Edit>,
+    /// The open tool. Nothing else changes the project while there is one.
+    tool: Option<Tool>,
+    /// What to open next.
+    start: Option<Start>,
     problem: Option<String>,
     form: Form,
     dialog: Option<Dialog>,
@@ -67,6 +77,16 @@ struct Shown {
     revision: i64,
     plate: String,
     draft: Option<Edit>,
+    preview: Option<Same>,
+}
+
+/// Two of these are equal only if they're one and the same.
+struct Same(Arc<Preview>);
+
+impl PartialEq for Same {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 enum Dialog {
@@ -99,6 +119,8 @@ impl ProjectPage {
             loading: None,
             shown: None,
             draft: None,
+            tool: None,
+            start: None,
             problem: None,
             form: Form::default(),
             dialog: None,
@@ -112,20 +134,25 @@ impl ProjectPage {
         imports: &mut Imports,
         choose_file: &mut ChooseFile,
     ) -> Option<Go> {
+        // First, so the shapes it saved don't have to be read again.
+        if let Some(saved) = self.tool.as_mut().and_then(Tool::receive) {
+            self.finish(saved);
+        }
         self.load(engine);
         self.receive();
         self.update_view();
+        // The key that closes a tool does nothing else.
+        let tool_open = self.tool.is_some();
         let mut go = None;
         let mut act = None;
         match self.loaded.take() {
             Some(Ok(loaded)) => {
                 act = self.show_header(ui, engine, &loaded, imports, choose_file, &mut go);
-                go = imports.show(ui, engine, Some(self.id)).or(go);
                 self.show_problem(ui);
                 act = self.show_plates(ui, &loaded.scene).or(act);
-                act = self.show_body(ui, &loaded).or(act);
+                act = self.show_body(ui, engine, &loaded).or(act);
                 act = self.show_dialog(ui, &loaded).or(act);
-                if act.is_none() {
+                if act.is_none() && !tool_open {
                     act = self.shortcuts(ui, &loaded.scene);
                 }
                 self.loaded = Some(Ok(loaded));
@@ -147,7 +174,49 @@ impl ProjectPage {
             self.perform(engine, act);
             ui.ctx().request_repaint();
         }
+        if let Some(start) = self.start.take() {
+            self.open(start, choose_file);
+            ui.ctx().request_repaint();
+        }
         go
+    }
+
+    fn open(&mut self, start: Start, choose_file: &mut ChooseFile) {
+        let Some(Ok(loaded)) = &self.loaded else {
+            return;
+        };
+        self.problem = None;
+        let form = match start {
+            Start::Tool(form) => form,
+            Start::Picture { onto } => {
+                let Some(path) = choose_file(Choose::Picture) else {
+                    return;
+                };
+                let mut objects = loaded.scene.objects.iter();
+                let onto = onto.and_then(|id| objects.find(|object| object.id == id));
+                match tool::open_picture(&path, onto) {
+                    Ok(form) => form,
+                    Err(problem) => {
+                        self.problem = Some(problem);
+                        return;
+                    }
+                }
+            }
+        };
+        self.draft = None;
+        self.tool = Some(Tool::new(form));
+    }
+
+    /// Closes the tool and picks what it made.
+    fn finish(&mut self, saved: Saved) {
+        self.tool = None;
+        let new = saved.scene.objects.iter();
+        let new = new.filter(|object| saved.meshes.contains_key(&object.mesh));
+        self.selected = new.map(|object| object.id).collect();
+        self.meshes.extend(saved.meshes);
+        self.form.forget();
+        // The new version is there already, even if the window hasn't been told yet.
+        self.changes = 0;
     }
 
     /// Reads the project again if anything was saved.
@@ -162,11 +231,28 @@ impl ProjectPage {
             if scene.plates.iter().all(|plate| plate.id != self.plate) {
                 self.plate.clone_from(&scene.plates[0].id);
             }
-            let files = scene.objects.iter().map(|object| object.mesh);
-            let missing: BTreeSet<i64> = files
-                .filter(|file| !self.meshes.contains_key(file))
-                .collect();
+            let used: BTreeSet<i64> = scene.objects.iter().map(|object| object.mesh).collect();
+            let kept: usize = self
+                .meshes
+                .values()
+                .map(|mesh| mesh.triangles().len())
+                .sum();
+            if kept > KEPT_TRIANGLES {
+                self.meshes.retain(|file, _| used.contains(file));
+            }
+            let missing = used
+                .into_iter()
+                .filter(|file| !self.meshes.contains_key(file));
+            let missing: BTreeSet<_> = missing.collect();
             self.loading = (!missing.is_empty()).then(|| engine.load_meshes(missing));
+            let gone = |id: &u32| scene.objects.iter().all(|object| object.id != *id);
+            if self
+                .tool
+                .as_ref()
+                .is_some_and(|tool| tool.objects().iter().any(gone))
+            {
+                self.tool = None;
+            }
         }
         self.loaded = Some(new);
         self.keep_selection();
@@ -181,7 +267,7 @@ impl ProjectPage {
     }
 
     fn receive(&mut self) {
-        match self.loading.as_ref().and_then(Loading::answer) {
+        match self.loading.as_ref().and_then(Working::answer) {
             None => {}
             Some(Ok(meshes)) => {
                 self.meshes.extend(meshes);
@@ -194,16 +280,18 @@ impl ProjectPage {
         }
     }
 
-    /// Shows the plate, with the draft if there is one.
+    /// Shows the plate, with the draft or what a tool would make of it if there is one.
     fn update_view(&mut self) {
         let (Some(Ok(loaded)), Some(view), None) = (&self.loaded, &mut self.view, &self.loading)
         else {
             return;
         };
+        let preview = self.tool.as_ref().and_then(Tool::preview);
         let wanted = Shown {
             revision: loaded.project.current_revision,
             plate: self.plate.clone(),
             draft: self.draft.clone(),
+            preview: preview.cloned().map(Same),
         };
         if self.shown.as_ref() == Some(&wanted) {
             return;
@@ -222,18 +310,18 @@ impl ProjectPage {
                 }
             },
         };
-        let scene = changed.as_ref().unwrap_or(&loaded.scene);
-        let items = on_plate(scene, find_plate(scene, &self.plate)).filter_map(|object| {
-            Some(Item {
-                id: object.id,
-                mesh: mesh(&object.mesh)?,
-                transform: object.transform,
-                bounds: object.bounds,
-                colours: Colours::new(object, scene),
-            })
-        });
         let same_plate = self.shown.as_ref().map(|shown| &shown.plate) == Some(&self.plate);
-        view.show_items(items.collect(), !same_plate);
+        if let Some(preview) = preview {
+            let made = |file: &File| match file {
+                File::Saved(file) => mesh(file),
+                File::New(name) => preview.meshes.get(name).cloned(),
+            };
+            view.show_items(items(&preview.scene, &self.plate, made), !same_plate);
+            view.pick_from(items(&loaded.scene, &self.plate, mesh));
+        } else {
+            let scene = changed.as_ref().unwrap_or(&loaded.scene);
+            view.show_items(items(scene, &self.plate, mesh), !same_plate);
+        }
         self.shown = Some(wanted);
     }
 
@@ -317,6 +405,9 @@ impl ProjectPage {
                 *go = Some(Go::Library);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if self.tool.is_some() {
+                    ui.disable();
+                }
                 if main_button(ui, "Import here").clicked() {
                     let place = Place {
                         project: self.id.0,
@@ -324,6 +415,7 @@ impl ProjectPage {
                     };
                     imports.choose(engine, choose_file, Some(place));
                 }
+                self.start = tool::show_add(ui).or(self.start.take());
                 if ui.button("Versions").clicked() {
                     self.dialog = Some(Dialog::Versions);
                 }
@@ -354,23 +446,28 @@ impl ProjectPage {
     }
 
     fn show_problem(&mut self, ui: &mut Ui) {
-        let Some(problem) = &self.problem else {
-            return;
-        };
-        let mut done = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.colored_label(theme::ERROR, problem);
-            done = ui.button("Dismiss").clicked();
+        theme::sometimes(ui, |ui| {
+            let Some(problem) = &self.problem else {
+                return;
+            };
+            let mut done = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(theme::ERROR, problem);
+                done = ui.button("Dismiss").clicked();
+            });
+            if done {
+                self.problem = None;
+            }
         });
-        if done {
-            self.problem = None;
-        }
     }
 
     fn show_plates(&mut self, ui: &mut Ui, scene: &Scene<i64>) -> Option<Act> {
         let mut act = None;
         let before = self.plate.clone();
         ui.horizontal_wrapped(|ui| {
+            if self.tool.is_some() {
+                ui.disable();
+            }
             for (position, plate) in scene.plates.iter().enumerate() {
                 let name = plate_name(plate, position);
                 ui.selectable_value(&mut self.plate, plate.id.clone(), name);
@@ -407,7 +504,7 @@ impl ProjectPage {
         act
     }
 
-    fn show_body(&mut self, ui: &mut Ui, loaded: &Loaded) -> Option<Act> {
+    fn show_body(&mut self, ui: &mut Ui, engine: &Engine, loaded: &Loaded) -> Option<Act> {
         let scene = &loaded.scene;
         let plate = find_plate(scene, &self.plate);
         let height = ui.available_height();
@@ -417,13 +514,18 @@ impl ProjectPage {
             let middle = (ui.available_width() - SIDE - gap).max(200.0);
             let downward = Layout::top_down(Align::Min);
             ui.allocate_ui_with_layout(vec2(middle, height), downward, |ui| {
-                act = self.show_view(ui, scene, plate);
+                act = self.show_view(ui, engine, loaded, plate);
             });
             ui.allocate_ui_with_layout(vec2(SIDE, height), downward, |ui| {
+                if self.show_tool(ui, engine, loaded) {
+                    return;
+                }
                 let side = ScrollArea::vertical().auto_shrink(false);
                 side.show(ui, |ui| {
                     facts::show_list(ui, scene, plate, &mut self.selected);
                     if !self.selected.is_empty() {
+                        let start = tool::show_change(ui, scene, &self.selected);
+                        self.start = start.or(self.start.take());
                         let revision = loaded.project.current_revision;
                         let changed = self.form.show(ui, scene, revision, &self.selected);
                         act = changed.or(act.take());
@@ -438,8 +540,43 @@ impl ProjectPage {
         act
     }
 
-    fn show_view(&mut self, ui: &mut Ui, scene: &Scene<i64>, plate: &Plate) -> Option<Act> {
+    /// Shows the open tool. Returns false if there's none.
+    fn show_tool(&mut self, ui: &mut Ui, engine: &Engine, loaded: &Loaded) -> bool {
+        let Some(mut tool) = self.tool.take() else {
+            return false;
+        };
+        if !tool.show(ui, &self.context(engine, loaded)) {
+            self.tool = Some(tool);
+        }
+        true
+    }
+
+    fn context<'a>(&'a self, engine: &'a Engine, loaded: &'a Loaded) -> Context<'a> {
+        Context {
+            engine,
+            project: self.id,
+            revision: loaded.project.current_revision,
+            scene: &loaded.scene,
+            plate: &self.plate,
+            meshes: &self.meshes,
+        }
+    }
+
+    fn show_view(
+        &mut self,
+        ui: &mut Ui,
+        engine: &Engine,
+        loaded: &Loaded,
+        plate: &Plate,
+    ) -> Option<Act> {
+        let scene = &loaded.scene;
+        let mut tool = self.tool.take();
+        let marks = tool
+            .as_ref()
+            .map(|t| t.marks(&self.context(engine, loaded)));
+        let marks = marks.unwrap_or_default();
         let Some(view) = &mut self.view else {
+            self.tool = tool;
             theme::panel().show(ui, |ui| {
                 ui.label(
                     "This computer can't show models in 3D. You can still pick objects from the \
@@ -452,21 +589,37 @@ impl ProjectPage {
         ui.horizontal_wrapped(|ui| {
             view.show_tools(ui);
             ui.separator();
-            act = form::show_actions(ui, scene, &self.selected);
+            ui.add_enabled_ui(tool.is_none(), |ui| {
+                act = form::show_actions(ui, scene, &self.selected);
+            });
             if self.loading.is_some() {
                 ui.spinner();
                 ui.label("Reading the shapes…");
-            } else if plate.objects.is_empty() {
+            } else if plate.objects.is_empty() && tool.is_none() {
                 ui.label("Nothing on this plate yet");
             }
         });
         let hint = ui.text_style_height(&TextStyle::Small) + 10.0;
         let size = vec2(ui.available_width(), ui.available_height() - hint);
-        let movable = self.loading.is_none();
-        let pointed = view.show(ui, size, &self.selected, movable);
-        let hint = "Click a part to pick it, then drag it to move it. Drag anywhere else to turn. \
-                    Hold Shift to slide. Scroll to zoom.";
+        let movable = self.loading.is_none() && tool.is_none();
+        let preview = tool.as_ref().and_then(Tool::preview);
+        let made: Option<Vec<u32>> = preview.map(|preview| preview.changed().collect());
+        let bright = made.as_ref().unwrap_or(&self.selected);
+        let pointed = view.show(ui, size, bright, movable, &marks);
+        let hint = match &tool {
+            None => "Click a part to pick it, then drag it to move it. Drag anywhere else to turn.",
+            Some(tool) => tool.click_hint().unwrap_or("Drag to turn."),
+        };
+        let hint = format!("{hint} Hold Shift to slide. Scroll to zoom.");
         ui.small(RichText::new(hint).weak());
+        if let Some(open) = &mut tool {
+            if let Some(Pointed::Clicked { hit: Some(hit), .. }) = pointed {
+                open.click(&hit, &self.context(engine, loaded));
+                ui.ctx().request_repaint();
+            }
+            self.tool = tool;
+            return None;
+        }
 
         let slide = |[x, y]: [f64; 2]| Edit::Move {
             objects: self.selected.clone(),
@@ -532,7 +685,7 @@ impl ProjectPage {
     fn shortcuts(&mut self, ui: &Ui, scene: &Scene<i64>) -> Option<Act> {
         // While something is held, such as a part that's being dragged, only that can change it.
         let held = ui.input(|input| input.pointer.any_down());
-        if held || ui.ctx().egui_wants_keyboard_input() || self.dialog.is_some() {
+        if held || self.dialog.is_some() || ui.ctx().egui_wants_keyboard_input() {
             return None;
         }
         let pressed = |modifiers, key| {
@@ -606,6 +759,21 @@ fn load(engine: &Engine, id: ProjectId) -> Result<Loaded, Error> {
         project,
         scene,
     })
+}
+
+/// What's on this plate, ready to draw.
+fn items<F>(scene: &Scene<F>, plate: &str, mesh: impl Fn(&F) -> Option<Arc<Mesh>>) -> Vec<Item> {
+    let objects = on_plate(scene, find_plate(scene, plate));
+    let item = |object: &Object<F>| {
+        Some(Item {
+            id: object.id,
+            mesh: mesh(&object.mesh)?,
+            transform: object.transform,
+            bounds: object.bounds,
+            colours: Colours::new(object, scene),
+        })
+    };
+    objects.filter_map(item).collect()
 }
 
 fn find_plate<'a, F>(scene: &'a Scene<F>, id: &str) -> &'a Plate {

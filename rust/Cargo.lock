@@ -3391,6 +3391,7 @@ dependencies = [
  "eframe",
  "egui_kittest",
  "glam",
+ "image",
  "rfd",
  "serde_json",
  "studio-core",
