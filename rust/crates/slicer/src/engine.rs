@@ -313,8 +313,19 @@ impl Profile {
     }
 }
 
-/// A profile with made-up settings, for tests that have no slicer.
-#[cfg(test)]
+/// A slicer that isn't there, with made-up settings, for tests of the screens.
+#[cfg(feature = "made-up")]
+pub fn made_up_engine() -> Engine {
+    Engine {
+        program: PathBuf::from("nowhere").join(PROGRAM),
+        version: "02.09.01.70".to_owned(),
+        variant: "made-up".to_owned(),
+        profiles: ["PLA", "PETG"].map(made_up).into(),
+    }
+}
+
+/// A profile with made-up settings.
+#[cfg(any(test, feature = "made-up"))]
 pub(crate) fn made_up(material: &str) -> Profile {
     let text = |keys: &str, value: &str| -> Settings {
         let keys = keys.split_whitespace();
@@ -342,8 +353,8 @@ pub(crate) fn made_up(material: &str) -> Profile {
         "filament",
     );
     Profile {
-        id: "made-up".to_owned(),
-        label: "Made up".to_owned(),
+        id: format!("made-up-{}", material.to_lowercase()),
+        label: format!("Made up / {material}"),
         machine: "Printer".to_owned(),
         material: material.to_owned(),
         bed: "Textured PEI Plate".to_owned(),

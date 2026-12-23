@@ -8,7 +8,7 @@ use std::{
 };
 use studio_cad::Solid;
 use studio_core::{AssetId, Error, Job, JobState, ProjectId, Store};
-use studio_import::{Place, import, queue_import, save_import};
+use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_mesh::{Mesh, Role, Source, Status, Transform, Unit};
 use studio_reference::{Answer, cases, differences, repository};
 use studio_scene::{Object, Scene};
@@ -23,7 +23,7 @@ fn worker() -> Worker {
 
 /// Runs the waiting job.
 fn run(store: &Store, worker: &Worker) -> Job {
-    let job = store.run_next_job(|job| import(store, job, worker), save_import);
+    let job = store.run_next_job(IMPORT, |job| import(store, job, worker), save_import);
     job.unwrap().expect("a job was waiting")
 }
 

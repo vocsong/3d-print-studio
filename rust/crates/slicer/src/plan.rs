@@ -143,3 +143,188 @@ pub fn left_out<F>(scene: &Scene<F>, plate: &Plate, profile: &Profile) -> Vec<St
     }
     found
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::made_up;
+    use std::collections::BTreeMap;
+    use studio_mesh::{Bounds, Report, Transform};
+    use studio_scene::{Filament, Force, LostPaint};
+
+    fn part(id: u32, name: &str) -> Object<i64> {
+        Object {
+            id,
+            name: name.to_owned(),
+            transform: Transform::IDENTITY,
+            mesh: 0,
+            solid: None,
+            report: Report {
+                triangles: 12,
+                vertices: 8,
+                components: 1,
+                degenerate: 0,
+                boundary_edges: 0,
+                non_manifold_edges: 0,
+                watertight: true,
+                winding_consistent: true,
+                volume: Some(1000.0),
+            },
+            bounds: Bounds {
+                min: [10.0, 10.0, 0.0],
+                max: [20.0, 20.0, 10.0],
+            },
+            role: Role::Model,
+            printable: true,
+            filament: Some(1),
+            colour: None,
+            face_filaments: BTreeMap::new(),
+            support_paint: BTreeMap::new(),
+            seam_paint: BTreeMap::new(),
+            corner_colours: BTreeMap::new(),
+            vendor_paint: BTreeMap::new(),
+            vendor_role: None,
+            lost_paint: LostPaint::default(),
+            recipe: None,
+            texture: None,
+            group: None,
+            import: None,
+            source: None,
+        }
+    }
+
+    /// One plate with two parts of PLA.
+    fn scene() -> Scene<i64> {
+        let mut scene = Scene::blank();
+        let filament = |id: u32, material: &str| Filament {
+            id,
+            material: material.to_owned(),
+            name: None,
+            colour: [0, 0, 0, 255],
+        };
+        scene.filaments = vec![
+            filament(1, "PLA"),
+            filament(2, "PETG"),
+            filament(3, "pla silk"),
+        ];
+        scene.objects = vec![part(1, "Cube"), part(2, "Lid")];
+        scene.plates[0].objects = vec![1, 2];
+        scene
+    }
+
+    fn problems(change: fn(&mut Scene<i64>)) -> Vec<String> {
+        let mut scene = scene();
+        change(&mut scene);
+        obstacles(&scene, &scene.plates[0], &made_up("PLA"))
+    }
+
+    #[test]
+    fn a_plain_plate_can_be_sliced() {
+        let scene = scene();
+        let (plate, pla) = (&scene.plates[0], made_up("PLA"));
+        assert_eq!(obstacles(&scene, plate, &pla), [""; 0]);
+        assert_eq!(left_out(&scene, plate, &pla), [""; 0]);
+        assert_eq!(material(&scene, plate), Some("PLA"));
+        // Parts that are switched off don't count, whatever is wrong with them.
+        let off = problems(|scene| {
+            scene.objects[1].printable = false;
+            scene.objects[1].report.volume = None;
+        });
+        assert_eq!(off, [""; 0]);
+    }
+
+    #[test]
+    fn everything_in_the_way_is_listed_at_once() {
+        let all = problems(|scene| {
+            scene.objects[0].bounds.min[0] = -1.0;
+            scene.objects[0].report.volume = None;
+            scene.objects[1].face_filaments = BTreeMap::from([(3, 2)]);
+        });
+        assert_eq!(
+            all,
+            [
+                "Cube isn't closed. Repair it first.",
+                "Cube isn't completely over the bed. Move it.",
+                "Lid is painted. Studio can't slice that yet. Export a 3MF and slice it in Bambu \
+                 Studio.",
+            ]
+        );
+        let one = |change: fn(&mut Scene<i64>), words: &str| {
+            let found = problems(change);
+            assert!(found.len() == 1 && found[0].contains(words), "{found:?}");
+        };
+        one(|scene| scene.plates[0].objects.clear(), "nothing to print");
+        one(
+            |scene| scene.objects[0].bounds.max[2] = 300.0,
+            "higher than the printer",
+        );
+        one(
+            |scene| scene.objects[0].seam_paint = BTreeMap::from([(0, Force::Block)]),
+            "painted",
+        );
+        one(
+            |scene| scene.objects[0].lost_paint.colours = 3,
+            "Paint on Cube was lost",
+        );
+        one(
+            |scene| {
+                scene.objects[0].printable = false;
+                scene.objects[0].vendor_role = Some("modifier_part".to_owned());
+            },
+            "isn't an ordinary part",
+        );
+        one(
+            |scene| scene.objects[0].role = Role::Support,
+            "isn't an ordinary part",
+        );
+        one(
+            |scene| scene.objects[0].filament = Some(2),
+            "several filaments",
+        );
+        one(
+            |scene| scene.objects[0].filament = None,
+            "several filaments",
+        );
+        one(
+            |scene| {
+                for part in &mut scene.objects {
+                    part.filament = Some(2);
+                }
+            },
+            "The parts are PETG, but these settings are for PLA.",
+        );
+        one(
+            |scene| scene.objects[0].report.triangles = MAX_TRIANGLES,
+            "too detailed",
+        );
+        let long = problems(|scene| {
+            scene.objects[0].name = "é".repeat(90);
+            scene.objects[0].report.volume = None;
+        });
+        assert!(long[0].starts_with(&format!("{}… isn't", "é".repeat(NAME))));
+    }
+
+    #[test]
+    fn what_the_print_leaves_out_is_said_first() {
+        let mut scene = scene();
+        for part in &mut scene.objects {
+            part.filament = Some(3);
+            part.colour = Some([1, 2, 3, 255]);
+        }
+        let pla = made_up("PLA");
+        let said = |scene: &Scene<i64>| left_out(scene, &scene.plates[0], &pla);
+        // The filament's colour shows, so the file's colours aren't missed.
+        assert_eq!(
+            said(&scene),
+            ["pla silk is sliced with the settings for PLA Basic."]
+        );
+        assert_eq!(obstacles(&scene, &scene.plates[0], &pla), [""; 0]);
+        for part in &mut scene.objects {
+            part.filament = None;
+        }
+        assert_eq!(
+            said(&scene),
+            ["Colours and pictures from the file aren't printed."]
+        );
+    }
+}

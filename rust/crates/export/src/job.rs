@@ -39,7 +39,19 @@ pub fn export(
     }
     let mut file = made.open(&reply.file)?;
     check()?;
-    put(&mut file, path).map_err(|error| match error.kind() {
+    save(&mut file, path)?;
+    Ok(Exported { notes: reply.notes })
+}
+
+/// Saves a file from the library as it is.
+pub fn export_file(store: &Store, file: AssetId, path: &Path) -> Result<Exported, Error> {
+    let bytes = store.read_asset(file)?;
+    save(&mut &bytes[..], path)?;
+    Ok(Exported { notes: Vec::new() })
+}
+
+fn save(from: &mut impl io::Read, path: &Path) -> Result<(), Error> {
+    put(from, path).map_err(|error| match error.kind() {
         io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Error::DiskFull,
         io::ErrorKind::PermissionDenied => Error::Job(
             "It can't be saved there. The folder is protected, or the old file is still open."
@@ -47,8 +59,7 @@ pub fn export(
         ),
         io::ErrorKind::NotFound => Error::Job("That folder isn't there any more.".to_owned()),
         _ => Error::Io(error),
-    })?;
-    Ok(Exported { notes: reply.notes })
+    })
 }
 
 /// Writes next to the old file first, so nobody ever sees half of the new one.

@@ -1,4 +1,5 @@
-//! Background jobs, one at a time, oldest first.
+//! Background jobs. Those of one kind run one at a time, oldest first. Different kinds don't wait
+//! for each other.
 //!
 //! A job works in its own folder and changes nothing else. Its results and its "completed"
 //! mark are then saved together, so stopping at any moment leaves either all of it or none.
@@ -7,10 +8,11 @@ use crate::{Changes, Error, JobId, Store, create_private_dir, read_json};
 use rusqlite::{Connection, OptionalExtension as _, Row};
 use serde_json::Value;
 use std::{
+    collections::BTreeSet,
     fs,
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{Mutex, PoisonError, atomic::Ordering},
 };
 
 /// How many times a job may start before we stop retrying after interruptions.
@@ -121,12 +123,16 @@ fn finish(
     Ok(())
 }
 
-/// Settles jobs left marked as running. Only call this when no job is active.
-pub(crate) fn recover(changes: &Changes<'_>) -> Result<(), Error> {
+/// Settles jobs of this kind, or of all kinds, that were left marked as running. Only call this
+/// when none of them is active.
+pub(crate) fn recover(changes: &Changes<'_>, kind: Option<&str>) -> Result<(), Error> {
     let db = &changes.tx;
     let interrupted: Vec<(i64, bool, i64)> = db
-        .prepare("SELECT id, cancel_requested, attempts FROM jobs WHERE state = 'running'")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .prepare(
+            "SELECT id, cancel_requested, attempts FROM jobs
+             WHERE state = 'running' AND kind = ifnull(?1, kind)",
+        )?
+        .query_map([kind], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect::<Result<_, _>>()?;
     for (id, cancel_requested, attempts) in interrupted {
         let (state, error) = if cancel_requested {
@@ -142,12 +148,29 @@ pub(crate) fn recover(changes: &Changes<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// Lets the next job start when this one ends, however it ends.
-struct Turn<'a>(&'a AtomicBool);
+/// The kinds of jobs that are running now.
+pub(crate) type Active = Mutex<BTreeSet<String>>;
+
+/// Lets the next job of a kind start when this one ends, however it ends.
+struct Turn<'a> {
+    active: &'a Active,
+    kind: &'a str,
+}
+
+impl<'a> Turn<'a> {
+    /// `None` if one of that kind is running.
+    fn take(active: &'a Active, kind: &'a str) -> Option<Self> {
+        let mut kinds = active.lock().unwrap_or_else(PoisonError::into_inner);
+        kinds
+            .insert(kind.to_owned())
+            .then_some(Self { active, kind })
+    }
+}
 
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
+        let mut kinds = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        kinds.remove(self.kind);
     }
 }
 
@@ -214,23 +237,23 @@ impl Store {
         self.closing.store(true, Ordering::Release);
     }
 
-    /// Runs the oldest waiting job and returns how it ended, or `None` if there's nothing to do
-    /// or a job is already running.
+    /// Runs the oldest waiting job of this kind and returns how it ended, or `None` if there's
+    /// nothing to do or one of that kind is already running.
     ///
     /// `work` does the slow part. `publish` saves its output, together with the job's result.
     pub fn run_next_job<T>(
         &self,
+        kind: &str,
         work: impl FnOnce(&RunningJob<'_>) -> Result<T, Error>,
         publish: impl FnOnce(&Changes<'_>, T) -> Result<Value, Error>,
     ) -> Result<Option<Job>, Error> {
         if self.closing.load(Ordering::Acquire) {
             return Ok(None);
         }
-        if self.job_active.swap(true, Ordering::Acquire) {
+        let Some(_turn) = Turn::take(&self.active_jobs, kind) else {
             return Ok(None);
-        }
-        let _turn = Turn(&self.job_active);
-        let Some(job) = self.save(claim)? else {
+        };
+        let Some(job) = self.save(|changes| claim(changes, kind))? else {
             return Ok(None);
         };
 
@@ -291,14 +314,14 @@ impl Store {
     }
 }
 
-fn claim(changes: &Changes<'_>) -> Result<Option<Job>, Error> {
-    // Nothing is active, so a job still marked as running couldn't record how it ended.
-    recover(changes)?;
+fn claim(changes: &Changes<'_>, kind: &str) -> Result<Option<Job>, Error> {
+    // None of them is active, so one still marked as running couldn't record how it ended.
+    recover(changes, Some(kind))?;
     let next: Option<i64> = changes
         .tx
         .query_row(
-            "SELECT id FROM jobs WHERE state = 'queued' ORDER BY id LIMIT 1",
-            [],
+            "SELECT id FROM jobs WHERE state = 'queued' AND kind = ?1 ORDER BY id LIMIT 1",
+            [kind],
             |row| row.get(0),
         )
         .optional()?;

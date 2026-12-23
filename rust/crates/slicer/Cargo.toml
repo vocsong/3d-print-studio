@@ -24,6 +24,10 @@ name = "sandbox"
 [[test]]
 name = "slicer"
 
+[features]
+# A slicer that isn't there, for tests of the screens.
+made-up = []
+
 [dependencies]
 md-5 = "0.11"
 roxmltree = "0.21.3"

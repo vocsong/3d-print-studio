@@ -64,6 +64,7 @@ fn work(kind: &str, request: Value, folder: &Path, made: &mut Output) -> Result<
         studio_export::EXPORT => studio_export::work(request, folder, made),
         studio_inspect::INSPECT => studio_inspect::work(request, folder, made),
         studio_inspect::MEASURE => studio_inspect::measure(request, folder, made),
+        studio_slicer::SLICE => studio_slicer::work(request, folder, made),
         _ => Err(Failure::refused("This Studio can't do that.")),
     }
 }

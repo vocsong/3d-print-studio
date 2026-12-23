@@ -53,6 +53,8 @@ pub struct SliceRequest {
     pub hash: String,
     /// The user agreed that the print leaves things out.
     pub accepted: bool,
+    /// What people call it, such as "Lamp, Plate 1".
+    pub name: String,
 }
 
 /// Which settings were used, and where they came from.
@@ -97,6 +99,8 @@ struct Part {
 
 #[derive(Serialize, Deserialize)]
 struct Request {
+    /// Where Bambu Studio is, if that isn't the usual place.
+    folder: Option<PathBuf>,
     profile: String,
     hash: String,
     parts: Vec<Part>,
@@ -153,8 +157,18 @@ fn refused(failure: Failure) -> Error {
     }
 }
 
+/// Looks for the slicer. `folder` is where Bambu Studio is, if that isn't the usual place.
+pub fn find_slicer(folder: Option<&Path>) -> Result<Engine, Error> {
+    Engine::find(folder).map_err(refused)
+}
+
 /// The slow part. Changes nothing in the library.
-pub fn slice(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Sliced, Error> {
+pub fn slice(
+    store: &Store,
+    job: &RunningJob<'_>,
+    worker: &Worker,
+    folder: Option<&Path>,
+) -> Result<Sliced, Error> {
     let request = slice_request(job.job)?;
     let scene = store.revision(ProjectId(request.project), request.revision)?;
     let scene: Scene<i64> = serde_json::from_value(scene.scene)?;
@@ -164,7 +178,7 @@ pub fn slice(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Sli
     let plate = scene.plates.iter().find(|plate| plate.id == request.plate);
     let plate = plate.ok_or(Error::NotFound("plate"))?;
     // The screen checked all this already, but the slicer could have been updated since.
-    let engine = Engine::find(None).map_err(refused)?;
+    let engine = find_slicer(folder)?;
     let profile = engine.profile(&request.profile);
     let profile = profile.filter(|profile| profile.hash == request.hash);
     let profile = profile.ok_or_else(|| {
@@ -201,6 +215,7 @@ pub fn slice(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Sli
         _elsewhere: elsewhere,
     };
     let task = Request {
+        folder: folder.map(Path::to_owned),
         profile: request.profile,
         hash: request.hash,
         parts: wanted,
@@ -281,13 +296,14 @@ fn container_name() -> String {
 /// The helper's side.
 pub fn work(request: Value, folder: &Path, output: &mut Output) -> Result<Value, Failure> {
     let Request {
+        folder: slicer,
         profile,
         hash: expected,
         parts,
         stage,
         container,
     } = serde_json::from_value(request)?;
-    let engine = Engine::find(None)?;
+    let engine = Engine::find(slicer.as_deref())?;
     let profile = engine.profile(&profile);
     let profile = profile.filter(|profile| profile.hash == expected);
     let profile = profile.ok_or_else(|| Failure::refused("The slicer's settings changed."))?;

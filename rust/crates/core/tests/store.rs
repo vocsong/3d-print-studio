@@ -189,7 +189,7 @@ fn a_failed_job_never_saves_text_from_other_libraries() {
     for leak in leaks {
         store.save(|c| c.queue_job("search", &json!({}))).unwrap();
         let job = store
-            .run_next_job(|_| Err::<(), _>(leak(key)), |_, ()| Ok(json!(1)))
+            .run_next_job("search", |_| Err::<(), _>(leak(key)), |_, ()| Ok(json!(1)))
             .unwrap()
             .unwrap();
         assert_eq!(job.state, JobState::Failed);
@@ -215,12 +215,11 @@ fn jobs_run_in_order_and_save_their_results() {
         .unwrap();
     for id in [first, second] {
         let job = store
-            .run_next_job(
-                |running| {
+            .run_next_job("import", |running| {
                     fs::write(running.folder.join("part.tmp"), b"working")?;
                     // Only one job runs at a time.
                     assert_eq!(
-                        store.run_next_job(|_| Ok(()), |_, ()| Ok(json!(null)))?,
+                        store.run_next_job("import", |_| Ok(()), |_, ()| Ok(json!(null)))?,
                         None
                     );
                     Ok(running.job.payload["n"].clone())
@@ -241,7 +240,7 @@ fn jobs_run_in_order_and_save_their_results() {
     }
     assert_eq!(
         store
-            .run_next_job(|_| Ok(()), |_, ()| Ok(json!(null)))
+            .run_next_job("import", |_| Ok(()), |_, ()| Ok(json!(null)))
             .unwrap(),
         None
     );
@@ -255,8 +254,7 @@ fn a_job_that_fails_or_panics_saves_nothing_and_the_next_one_runs() {
         store.save(|c| c.queue_job("edit", &json!({}))).unwrap();
     }
     let failed = store
-        .run_next_job(
-            |_| Err::<(), _>(Error::Job("No solid in the file.".into())),
+        .run_next_job("edit", |_| Err::<(), _>(Error::Job("No solid in the file.".into())),
             |_, ()| Ok(json!(1)),
         )
         .unwrap()
@@ -265,8 +263,7 @@ fn a_job_that_fails_or_panics_saves_nothing_and_the_next_one_runs() {
     assert_eq!(failed.error.as_deref(), Some("No solid in the file."));
 
     let panicked = store
-        .run_next_job(
-            |_| -> Result<(), Error> { panic!("test panic") },
+        .run_next_job("edit", |_| -> Result<(), Error> { panic!("test panic") },
             |_, ()| Ok(json!(1)),
         )
         .unwrap()
@@ -277,12 +274,12 @@ fn a_job_that_fails_or_panics_saves_nothing_and_the_next_one_runs() {
         changes.create_project("Half done", &json!({}), &json!({}))?;
         Err(Error::DiskFull)
     };
-    let unsaved = store.run_next_job(|_| Ok(()), publish).unwrap().unwrap();
+    let unsaved = store.run_next_job("edit", |_| Ok(()), publish).unwrap().unwrap();
     assert_eq!(unsaved.state, JobState::Failed);
     assert_eq!(store.projects().unwrap(), []);
 
     let last = store
-        .run_next_job(|_| Ok(()), |_, ()| Ok(json!(1)))
+        .run_next_job("edit", |_| Ok(()), |_, ()| Ok(json!(1)))
         .unwrap()
         .unwrap();
     assert_eq!(last.state, JobState::Completed);
@@ -300,8 +297,7 @@ fn cancelling_stops_waiting_and_running_jobs_but_not_finished_ones() {
 
     let noticed = queue();
     let job = store
-        .run_next_job(
-            |running| {
+        .run_next_job("slice", |running| {
                 running.check()?;
                 store.cancel_job(noticed)?;
                 running.check()
@@ -315,8 +311,7 @@ fn cancelling_stops_waiting_and_running_jobs_but_not_finished_ones() {
     // Even if the work never checks, its output isn't saved.
     let ignored = queue();
     let job = store
-        .run_next_job(
-            |_| store.cancel_job(ignored).map(|_| ()),
+        .run_next_job("slice", |_| store.cancel_job(ignored).map(|_| ()),
             |changes, ()| {
                 changes
                     .create_project("Too late", &json!({}), &json!({}))
@@ -330,7 +325,7 @@ fn cancelling_stops_waiting_and_running_jobs_but_not_finished_ones() {
 
     let done = queue();
     store
-        .run_next_job(|_| Ok(()), |_, ()| Ok(json!(1)))
+        .run_next_job("slice", |_| Ok(()), |_, ()| Ok(json!(1)))
         .unwrap();
     let job = store.cancel_job(done).unwrap();
     assert_eq!(
@@ -394,8 +389,7 @@ fn a_job_waiting_for_the_database_does_not_start_after_closing() {
         let runner = store.save(|_| {
             // This change holds the database, so the runner can't get past taking the job.
             let runner = scope.spawn(|| {
-                store.run_next_job(
-                    |_| -> Result<(), Error> { panic!("it ran") },
+                store.run_next_job("slow", |_| -> Result<(), Error> { panic!("it ran") },
                     |_, ()| Ok(json!({})),
                 )
             });
@@ -422,8 +416,7 @@ fn closing_puts_the_running_job_back_without_using_up_an_attempt() {
                 .save(|changes| changes.queue_job("slow", &json!({})))
                 .unwrap();
         }
-        let job = store.run_next_job(
-            |job| {
+        let job = store.run_next_job("slow", |job| {
                 job.check()?;
                 store.close_jobs();
                 job.check()
@@ -433,11 +426,11 @@ fn closing_puts_the_running_job_back_without_using_up_an_attempt() {
         let job = job.unwrap().unwrap();
         assert_eq!((job.state, job.attempts), (JobState::Queued, 0));
         // Nothing starts while closing.
-        let next = store.run_next_job(|_| Ok(()), |_, ()| Ok(json!({})));
+        let next = store.run_next_job("slow", |_| Ok(()), |_, ()| Ok(json!({})));
         assert_eq!(next.unwrap(), None);
     }
     let store = Store::open(folder.path()).unwrap();
-    let job = store.run_next_job(|job| job.check(), |_, ()| Ok(json!({})));
+    let job = store.run_next_job("slow", |job| job.check(), |_, ()| Ok(json!({})));
     assert_eq!(job.unwrap().unwrap().state, JobState::Completed);
 }
 
@@ -584,4 +577,28 @@ fn undo_takes_no_longer_after_thousands_of_changes() {
         many < few * 5 + std::time::Duration::from_millis(50),
         "{few:?}, then {many:?}"
     );
+}
+
+/// Slicing can take minutes, and an import shouldn't have to wait for that.
+#[test]
+fn different_kinds_of_jobs_do_not_wait_for_each_other() {
+    let (_folder, store) = new_store();
+    let queue = |kind: &str| store.save(|c| c.queue_job(kind, &json!({}))).unwrap();
+    let (slow, quick, next) = (queue("slow"), queue("quick"), queue("slow"));
+    let run = |kind: &str| store.run_next_job(kind, |_| Ok(()), |_, ()| Ok(json!({})));
+    let ended = store.run_next_job(
+        "slow",
+        |running| {
+            assert_eq!(running.job.id, slow);
+            // Another one of the same kind waits. The quick one doesn't, and leaves this one alone.
+            assert_eq!(run("slow")?, None);
+            assert_eq!(run("quick")?.map(|job| (job.id, job.state)), Some((quick, JobState::Completed)));
+            assert_eq!(store.job(slow)?.state, JobState::Running);
+            Ok(())
+        },
+        |_, ()| Ok(json!({})),
+    );
+    assert_eq!(ended.unwrap().unwrap().state, JobState::Completed);
+    assert_eq!(run("quick").unwrap(), None);
+    assert_eq!(run("slow").unwrap().unwrap().id, next);
 }
