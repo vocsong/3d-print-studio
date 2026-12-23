@@ -1,6 +1,6 @@
 //! A program that tries to get out of the sandbox. It's small, so it needs nothing that isn't there.
 
-use std::{env, ffi::OsString, path::PathBuf, process::ExitCode};
+use std::{env, ffi::OsString, process::ExitCode};
 
 fn main() -> ExitCode {
     let mut arguments = env::args_os().skip(1);
@@ -19,6 +19,7 @@ fn probe(what: &str, rest: Vec<OsString>) -> ExitCode {
         fs,
         io::Write as _,
         net::{SocketAddr, TcpStream, UdpSocket},
+        path::PathBuf,
         process::Command,
         thread,
         time::{Duration, Instant},
