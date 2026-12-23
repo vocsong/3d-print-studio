@@ -23,7 +23,7 @@ fn open(folder: &Path) -> (Window, Picked) {
         .wgpu()
         .build_eframe(move |context| {
             let egui = context.egui_ctx.clone();
-            let engine = Store::open(&folder).map(|store| {
+            let engine = Store::open(&folder).and_then(|store| {
                 let worker = Worker {
                     program: env!("CARGO_BIN_EXE_vocs-3d-studio").into(),
                     limits: Limits::default(),
@@ -164,6 +164,14 @@ fn a_file_that_cannot_be_used_is_explained_and_can_be_dismissed() {
     // Closing the file window without choosing changes nothing.
     click(&mut window, "Import model");
     window.get_by_label("Your library is empty.");
+
+    // The import may be over before the window draws again. It still has to be reported.
+    *picked.lock().unwrap() = Some(repository().join("rust/reference/inputs/refused-sliced.3mf"));
+    window.get_by_label("Import model").click();
+    window.run_steps(1);
+    thread::sleep(Duration::from_secs(3));
+    wait_for(&mut window, "refused-sliced.3mf wasn't imported.");
+    click(&mut window, "Dismiss");
 
     *picked.lock().unwrap() = Some(repository().join("rust/reference/inputs/refused-sliced.3mf"));
     click(&mut window, "Import model");

@@ -248,6 +248,10 @@ impl Store {
         work: impl FnOnce(&RunningJob<'_>) -> Result<T, Error>,
         publish: impl FnOnce(&Changes<'_>, T) -> Result<Value, Error>,
     ) -> Result<(), Error> {
+        // Closing may have begun while this waited for the database.
+        if self.closing.load(Ordering::Acquire) {
+            return Err(Error::Closing);
+        }
         let folder = WorkFolder(self.root.join("work").join(job.id.0.to_string()));
         create_private_dir(&folder.0)?;
         let output = work(&RunningJob {

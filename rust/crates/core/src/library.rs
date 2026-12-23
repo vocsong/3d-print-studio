@@ -92,8 +92,15 @@ impl Details {
     }
 }
 
+/// The same for texts that differ only in case. Going through capitals first makes `ß` match `SS`
+/// and both small sigmas match each other.
+fn fold(text: &str) -> String {
+    let capitals = text.chars().flat_map(char::to_uppercase);
+    capitals.flat_map(char::to_lowercase).collect()
+}
+
 impl Filter {
-    /// `text` is this filter's text in lower case.
+    /// `text` is this filter's text after [`fold`].
     fn matches(&self, project: &Project, text: &str) -> bool {
         let filed = |wanted: &Option<String>| wanted.is_none() || *wanted == project.collection;
         if !filed(&self.collection)
@@ -108,14 +115,14 @@ impl Filter {
             || std::iter::once(&project.title)
                 .chain(&project.collection)
                 .chain(&project.tags)
-                .any(|field| field.to_lowercase().contains(text))
+                .any(|field| fold(field).contains(text))
     }
 }
 
 impl Store {
     /// The first `limit` projects that match.
     pub fn library(&self, filter: &Filter, limit: usize) -> Result<Shelf, Error> {
-        let text = filter.text.trim().to_lowercase();
+        let text = fold(filter.text.trim());
         let db = self.db()?;
         let mut query = db.prepare(&format!(
             "SELECT {COLUMNS} FROM projects ORDER BY updated_at DESC, id DESC"

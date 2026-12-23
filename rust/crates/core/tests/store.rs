@@ -385,6 +385,34 @@ fn printing_a_secret_hides_it() {
 }
 
 #[test]
+fn a_job_waiting_for_the_database_does_not_start_after_closing() {
+    let (_folder, store) = new_store();
+    let id = store
+        .save(|changes| changes.queue_job("slow", &json!({})))
+        .unwrap();
+    std::thread::scope(|scope| {
+        let runner = store.save(|_| {
+            // This change holds the database, so the runner can't get past taking the job.
+            let runner = scope.spawn(|| {
+                store.run_next_job(
+                    |_| -> Result<(), Error> { panic!("it ran") },
+                    |_, ()| Ok(json!({})),
+                )
+            });
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            store.close_jobs();
+            Ok(runner)
+        });
+        runner.unwrap().join().unwrap().unwrap();
+    });
+    let job = store.job(id).unwrap();
+    assert_eq!(
+        (job.state, job.attempts, job.error),
+        (JobState::Queued, 0, None)
+    );
+}
+
+#[test]
 fn closing_puts_the_running_job_back_without_using_up_an_attempt() {
     let folder = tempdir().unwrap();
     for _ in 0..5 {

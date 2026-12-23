@@ -2,7 +2,7 @@
 
 use crate::{
     ChooseFile, Go,
-    engine::Engine,
+    engine::{Engine, RECENT_JOBS},
     text::{ago, file_size},
     theme::{self, chip, field, main_button},
 };
@@ -20,8 +20,6 @@ use studio_scene::Scene;
 const PAGE: usize = 48;
 const CARD_WIDTH: f32 = 250.0;
 const CARD_HEIGHT: f32 = 150.0;
-/// Enough to notice every import that's waiting or has just ended.
-const RECENT_JOBS: u32 = 100;
 const UNITS: [(Unit, &str); 6] = [
     (Unit::Millimetre, "Millimetres"),
     (Unit::Centimetre, "Centimetres"),
@@ -38,8 +36,6 @@ pub struct LibraryPage {
     pages: usize,
     loaded: Option<Loaded>,
     problem: Option<String>,
-    /// Imports seen waiting or running since the window opened. Older failures aren't news.
-    watched: HashSet<JobId>,
     dismissed: HashSet<JobId>,
     dialog: Option<Dialog>,
 }
@@ -161,7 +157,7 @@ impl LibraryPage {
             let store = &engine.store;
             let mut imports = Vec::new();
             for job in store.recent_jobs(RECENT_JOBS)? {
-                if job.kind == IMPORT {
+                if job.kind == IMPORT && engine.is_news(job.id) {
                     let name = import_file_name(store, &job)?;
                     imports.push((job, name));
                 }
@@ -177,11 +173,6 @@ impl LibraryPage {
         };
         match read() {
             Ok(loaded) => {
-                for (job, _) in &loaded.imports {
-                    if matches!(job.state, JobState::Queued | JobState::Running) {
-                        self.watched.insert(job.id);
-                    }
-                }
                 self.loaded = Some(loaded);
                 self.problem = None;
             }
@@ -232,7 +223,7 @@ impl LibraryPage {
         let mut go = None;
         let imports = self.loaded.iter().flat_map(|loaded| &loaded.imports);
         for (job, name) in imports {
-            if !self.watched.contains(&job.id) || self.dismissed.contains(&job.id) {
+            if self.dismissed.contains(&job.id) {
                 continue;
             }
             theme::panel().show(ui, |ui| {

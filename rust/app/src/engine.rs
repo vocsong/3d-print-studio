@@ -1,6 +1,7 @@
 //! Slow work, kept off the window's thread: copying files in, and running jobs.
 
 use std::{
+    collections::HashSet,
     fs::File,
     mem,
     path::PathBuf,
@@ -11,9 +12,12 @@ use std::{
     },
     thread::{self, JoinHandle},
 };
-use studio_core::{Error, JobId, Store};
+use studio_core::{Error, JobId, JobState, Store};
 use studio_import::{IMPORT, Worker, import, queue_import, save_import};
 use studio_mesh::Unit;
+
+/// Enough to notice every import that's waiting or has just ended.
+pub const RECENT_JOBS: u32 = 100;
 
 /// Asks the window to draw again. Called from other threads.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -25,6 +29,9 @@ pub struct Engine {
     files: Option<Sender<(PathBuf, Unit)>>,
     jobs: Option<Sender<()>>,
     threads: Vec<JoinHandle<()>>,
+    /// The newest job from before the window opened, and the ones that hadn't ended yet.
+    last_old_job: i64,
+    unfinished: HashSet<JobId>,
 }
 
 struct Shared {
@@ -48,7 +55,15 @@ impl Shared {
 }
 
 impl Engine {
-    pub fn start(store: Store, worker: Worker, wake: Wake) -> Self {
+    pub fn start(store: Store, worker: Worker, wake: Wake) -> Result<Self, Error> {
+        // Read before any thread starts, so even an import that fails at once counts as new.
+        let old = store.recent_jobs(RECENT_JOBS)?;
+        let last_old_job = old.first().map_or(0, |job| job.id.0);
+        let unfinished = old
+            .iter()
+            .filter(|job| matches!(job.state, JobState::Queued | JobState::Running))
+            .map(|job| job.id)
+            .collect();
         let store = Arc::new(store);
         let shared = Arc::new(Shared {
             wake,
@@ -102,13 +117,20 @@ impl Engine {
                 }
             })
         };
-        Self {
+        Ok(Self {
             store,
             shared,
             files: Some(files),
             jobs: Some(jobs),
             threads: vec![copy, run],
-        }
+            last_old_job,
+            unfinished,
+        })
+    }
+
+    /// Whether the job is from this session, or was still going when it began.
+    pub fn is_news(&self, job: JobId) -> bool {
+        job.0 > self.last_old_job || self.unfinished.contains(&job)
     }
 
     /// Goes up whenever saved data may have changed, so the window knows to read it again.

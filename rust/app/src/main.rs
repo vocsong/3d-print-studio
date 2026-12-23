@@ -114,7 +114,7 @@ fn open(context: &egui::Context, folder: Option<PathBuf>) -> StudioApp {
         let store = Store::open(&folder)?;
         let context = context.clone();
         let wake = Arc::new(move || context.request_repaint());
-        Ok(Engine::start(store, Worker::this_program()?, wake))
+        Engine::start(store, Worker::this_program()?, wake)
     };
     let choose_file: ChooseFile = Box::new(|| {
         rfd::FileDialog::new()

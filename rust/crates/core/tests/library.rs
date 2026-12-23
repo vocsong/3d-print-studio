@@ -112,6 +112,13 @@ fn the_library_finds_projects_by_text_collection_and_tag() {
     assert_eq!(titles(&store, &text("%")), [""; 0]);
     // Text has to be within one field.
     assert_eq!(titles(&store, &text("bracket garage")), [""; 0]);
+    for (title, search) in [("Straße", "STRASSE"), ("ΟΔΟΣ", "οδος"), ("οδός", "ΟΔΌΣ")]
+    {
+        let id = add(&store, title);
+        assert_eq!(titles(&store, &text(search)), [title], "{search}");
+        let hide = details("Other", None, &[]);
+        store.save(|c| c.set_details(id, 1, &hide)).unwrap();
+    }
     let in_garage = Filter {
         collection: Some("Garage".to_owned()),
         ..Filter::default()
