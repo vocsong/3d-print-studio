@@ -334,12 +334,39 @@ fn sharing_a_large_table_does_not_multiply_the_work() {
     assert!(file(128, 1, 128).is_err());
 }
 
+/// Positions may be negative, but colours may not, even when both come from the same table.
+#[test]
+fn a_table_used_twice_is_checked_for_both_uses() {
+    let with_corner = |value: f32| {
+        Model::from_gltf(&edited(|doc| {
+            let uri = doc["buffers"][0]["uri"].as_str().unwrap().to_owned();
+            let (kind, text) = uri.split_once(',').unwrap();
+            let mut data = STANDARD.decode(text).unwrap();
+            data[..4].copy_from_slice(&value.to_le_bytes());
+            doc["buffers"][0]["uri"] = format!("{kind},{}", STANDARD.encode(data)).into();
+            let part = doc["meshes"][0]["primitives"][0].clone();
+            let mut coloured = part.clone();
+            coloured["attributes"]["COLOR_0"] = json!(0);
+            // The first part has already checked the table as positions.
+            doc["meshes"][0]["primitives"] = json!([part, coloured]);
+        }))
+    };
+    assert!(
+        with_corner(0.001).unwrap().objects[1]
+            .corner_colours
+            .is_some()
+    );
+    assert!(with_corner(-0.001).is_err());
+}
+
 #[test]
 fn a_description_over_the_limit_is_refused_as_in_python() {
-    // Three bytes each here, but six characters in the form that's measured.
-    let text = |count: usize| "\u{4e00}".repeat(count);
-    assert_eq!(refusal(|doc| doc["extras"] = text(690_000).into()), None);
-    assert!(refusal(|doc| doc["extras"] = text(700_000).into()).is_some());
+    // One or three bytes each here, but six characters in the form that's measured.
+    for letter in ["\u{7f}", "\u{4e00}"] {
+        let text = |count: usize| letter.repeat(count);
+        assert_eq!(refusal(|doc| doc["extras"] = text(690_000).into()), None);
+        assert!(refusal(|doc| doc["extras"] = text(700_000).into()).is_some());
+    }
 }
 
 #[test]

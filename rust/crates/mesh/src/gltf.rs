@@ -244,8 +244,11 @@ fn split_gltf(bytes: &[u8]) -> Result<(Value, Vec<u8>)> {
     }
     root.insert("bufferViews".into(), views.into());
     root["buffers"][0]["byteLength"] = data.len().into();
-    // Counted with other letters written as \uXXXX, like the Python version does.
-    let escaped = |c: char| if c.is_ascii() { 1 } else { 6 * c.len_utf16() };
+    // Counted with everything but plain ASCII written as \uXXXX, like the Python version does.
+    let escaped = |c: char| match c {
+        ' '..='~' => 1,
+        c => 6 * c.len_utf16(),
+    };
     let size: usize = doc.to_string().chars().map(escaped).sum();
     need(size <= MAX_JSON, "its description is too large")?;
     Ok((doc, data))
@@ -677,8 +680,8 @@ struct Reader<'a> {
     materials: Vec<Material<'a>>,
     images: Images<'a>,
     triangles: usize,
-    /// Tables whose every row has been checked, and how many more rows we'll check.
-    checked: HashSet<u64>,
+    /// Tables whose every row has been checked, with what for, and how many more rows we'll check.
+    checked: HashSet<(u64, &'static str)>,
     rows_left: usize,
     /// Something about the look of the model was left out.
     effects: bool,
@@ -686,7 +689,7 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     /// Checks every number in a table, used or not. Files often share one table between many
-    /// parts, so each is only checked once.
+    /// parts, so each is only checked once for each `reason` to refuse it.
     fn check_rows(
         &mut self,
         index: Option<&Value>,
@@ -694,10 +697,9 @@ impl Reader<'_> {
         usable: impl Fn(f64) -> bool,
         reason: &'static str,
     ) -> Result<()> {
-        if !self
-            .checked
-            .insert(index.and_then(Value::as_u64).unwrap_or(u64::MAX))
-        {
+        let index = index.and_then(Value::as_u64).unwrap_or(u64::MAX);
+        // One table can be both positions and colours, which have different limits.
+        if !self.checked.insert((index, reason)) {
             return Ok(());
         }
         self.rows_left = self
