@@ -111,8 +111,23 @@ pub fn type_into(window: &mut Window, label: &str, text: &str) {
     window.run_steps(3);
 }
 
+/// Number boxes have a fixed width, so a long name next to one could end up under it.
+fn nothing_is_covered(window: &Window, name: &str) {
+    for number in window.query_all_by_role(Role::SpinButton) {
+        for label in window.query_all_by_role(Role::Label) {
+            let covered = number.rect().intersect(label.rect());
+            assert!(
+                covered.width() < 1.0 || covered.height() < 1.0,
+                "{name}: a number is on top of {:?}",
+                label.value()
+            );
+        }
+    }
+}
+
 /// Set STUDIO_SHOTS to a folder to look at the screens.
 pub fn shot(window: &mut Window, name: &str) {
+    nothing_is_covered(window, name);
     let image = window.render().expect("the window should render");
     if let Some(folder) = std::env::var_os("STUDIO_SHOTS") {
         image
@@ -126,10 +141,16 @@ pub fn shot(window: &mut Window, name: &str) {
 
 /// Opens a project made from one of the recorded models.
 pub fn with_model(name: &str) -> (tempfile::TempDir, Window, Picked) {
+    with_file(&repository().join("rust/reference/inputs").join(name))
+}
+
+/// Opens a project made from this model.
+pub fn with_file(path: &Path) -> (tempfile::TempDir, Window, Picked) {
+    let name = path.file_name().unwrap().to_str().unwrap();
     let folder = tempfile::tempdir().unwrap();
     let (mut window, picked) = open(folder.path());
     window.run_steps(3);
-    *picked.lock().unwrap() = Some(repository().join("rust/reference/inputs").join(name));
+    *picked.lock().unwrap() = Some(path.to_owned());
     click(&mut window, "Import model");
     if name.ends_with(".stl") {
         click(&mut window, "Import");

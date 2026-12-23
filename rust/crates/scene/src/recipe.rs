@@ -9,6 +9,8 @@ const MAX_FEATURES: usize = 16;
 /// In one row.
 const MAX_HOLES: u32 = 16;
 const SMALLEST: f64 = 0.02;
+/// How much deeper than the longest part a hole can be, so it goes all the way through.
+const PAST_THE_END: f64 = 1.0;
 const FURTHEST: f64 = 1_000_000.0;
 
 /// All lengths are in millimetres. The part stands on the bed with its corner at zero, or its
@@ -372,7 +374,8 @@ impl Holes {
             "The holes need a direction.",
         )?;
         need(
-            DIMENSIONS.contains(&self.diameter) && DIMENSIONS.contains(&self.depth),
+            DIMENSIONS.contains(&self.diameter)
+                && (*DIMENSIONS.start()..=DIMENSIONS.end() + PAST_THE_END).contains(&self.depth),
             "Holes must be between 0.02 and 10,000 mm wide and deep.",
         )?;
         need(

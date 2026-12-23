@@ -10,7 +10,7 @@ use crate::{
 use eframe::egui::{ComboBox, ScrollArea, Ui};
 use std::{collections::BTreeSet, slice};
 use studio_edit::{Edit, How};
-use studio_mesh::{Bounds, MAX_OBJECTS, Mesh, Transform};
+use studio_mesh::{Bounds, Mesh, Transform};
 use studio_scene::Object;
 
 pub struct Split {
@@ -57,18 +57,21 @@ struct Found {
     owners: Vec<u32>,
 }
 
-fn find_pieces(mesh: &Mesh, transform: &Transform) -> Result<Found, String> {
+/// Stops as soon as `check` fails.
+fn find_pieces<E>(
+    mesh: &Mesh,
+    transform: &Transform,
+    check: &dyn Fn() -> Result<(), E>,
+) -> Result<Found, E> {
     let mut owners = vec![0; mesh.triangles().len()];
     let mut pieces = Vec::new();
-    for (number, triangles) in mesh.bodies().into_iter().enumerate() {
+    for (number, triangles) in mesh.bodies_while(check)?.into_iter().enumerate() {
         for triangle in &triangles {
             owners[*triangle as usize] = number as u32;
         }
-        let part = mesh.only(&triangles);
-        let bounds = part.and_then(|part| part.placed_bounds(transform));
         pieces.push(Piece {
             number: number as u32,
-            bounds: bounds.map_err(|error| error.to_string())?,
+            bounds: mesh.placed_bounds_of(&triangles, transform),
             triangles: triangles.len(),
         });
     }
@@ -106,9 +109,11 @@ impl Pieces {
             && let Some(mesh) = context.shapes.meshes.get(&object.mesh)
         {
             let (mesh, transform) = (mesh.clone(), object.transform);
-            self.looking = Some(context.engine.work(false, move |_, _| {
-                find_pieces(&mesh, &transform).map_err(studio_core::Error::Job)
-            }));
+            self.looking = Some(
+                context
+                    .engine
+                    .work(false, move |_, check| find_pieces(&mesh, &transform, check)),
+            );
         }
     }
 
@@ -148,11 +153,9 @@ impl Form for Pieces {
         if pieces.len() == 1 {
             return;
         }
-        let small = pieces.iter().skip(1).take(MAX_OBJECTS);
-        let small: BTreeSet<_> = small.map(|piece| piece.number).collect();
         ui.horizontal(|ui| {
             if ui.button("Keep only the largest").clicked() {
-                self.removed = small;
+                self.removed = pieces.iter().skip(1).map(|piece| piece.number).collect();
             }
             if ui.button("Keep all").clicked() {
                 self.removed.clear();
@@ -194,16 +197,13 @@ impl Form for Pieces {
             }
             Some(Ok(_)) => {}
         }
-        match self.removed.len() {
-            0 => Err("Untick the pieces you don't want.".to_owned()),
-            many if many > MAX_OBJECTS => {
-                Err("Up to 128 pieces can go at once. Repair can remove small ones.".to_owned())
-            }
-            _ => Ok(Edit::RemovePieces {
-                object: self.object,
-                pieces: self.removed.iter().copied().collect(),
-            }),
+        if self.removed.is_empty() {
+            return Err("Untick the pieces you don't want.".to_owned());
         }
+        Ok(Edit::RemovePieces {
+            object: self.object,
+            pieces: self.removed.iter().copied().collect(),
+        })
     }
 
     fn click_hint(&self) -> Option<&'static str> {
@@ -330,8 +330,15 @@ impl Form for Fix {
         ui.weak("Removes empty and repeated triangles, and what you pick here.");
         ui.checkbox(&mut self.fix_normals, "Turn faces the right way");
         ui.checkbox(&mut self.fill_small_holes, "Fill holes with 3 or 4 sides");
-        let name = "Smallest piece, in triangles";
-        number(ui, name, "", 1..=1000, 0.5, &mut self.smallest_piece);
+        let unit = " triangles";
+        number(
+            ui,
+            "Smallest piece",
+            unit,
+            1..=1000,
+            0.5,
+            &mut self.smallest_piece,
+        );
     }
 
     fn edit(&self, _: &Context<'_>) -> Result<Edit, String> {

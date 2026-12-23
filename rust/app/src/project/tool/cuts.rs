@@ -7,7 +7,7 @@ use crate::{
 };
 use eframe::egui::Ui;
 use std::slice;
-use studio_edit::{Edit, LONGEST, SHORTEST, Side};
+use studio_edit::{Edit, LONGEST_CUT, SHORTEST, Side};
 use studio_mesh::Bounds;
 use studio_scene::Object;
 
@@ -201,13 +201,17 @@ impl Form for Drill {
 
     fn edit(&self, context: &Context<'_>) -> Result<Edit, String> {
         let (start, way, depth) = self.path(context).ok_or("The hole needs a direction.")?;
-        let past = if self.through { 2.0 * PAST } else { PAST };
+        let depth = depth + if self.through { 2.0 * PAST } else { PAST };
+        if depth > LONGEST_CUT {
+            return Err("The other side is too far. A hole can be 10,000 mm deep.".to_owned());
+        }
         Ok(Edit::Drill {
             object: self.object,
             start: along(start, way, -PAST),
             direction: way,
             diameter: self.diameter,
-            depth: (depth + past).clamp(SHORTEST, LONGEST),
+            // It can start beyond the part. Then there's nothing to drill, and it says so.
+            depth: depth.max(SHORTEST),
         })
     }
 
