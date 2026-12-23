@@ -141,6 +141,18 @@ impl eframe::App for StudioApp {
             };
             go = next.or(go.take());
         });
+        let closing = ui.ctx().input(|input| input.viewport().close_requested());
+        if (go.is_some() || closing)
+            && let Some(project) = &mut self.project
+            && !project.may_leave()
+        {
+            if closing {
+                let stay = egui::ViewportCommand::CancelClose;
+                ui.ctx().send_viewport_cmd(stay);
+            }
+            ui.ctx().request_repaint();
+            return;
+        }
         match go {
             Some(Go::Library) => self.project = None,
             Some(Go::Project(id)) => {

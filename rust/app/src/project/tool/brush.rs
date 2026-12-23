@@ -10,7 +10,7 @@ use crate::{
     text::count,
     view::{Dab, Hit, Layer, Mark},
 };
-use eframe::egui::{Key, KeyboardShortcut, Modifiers, Ui};
+use eframe::egui::{Button, Key, KeyboardShortcut, Modifiers, Ui};
 use std::{
     collections::{BTreeMap, HashSet},
     slice,
@@ -31,6 +31,13 @@ enum Reach {
 /// A triangle in one of the layers.
 type Spot = (Layer, u32);
 
+/// A stroke that's done, so it can be taken back and done again.
+struct Done {
+    paint: Paint,
+    /// What it covered, and the paint that was there before.
+    spots: Vec<(Spot, Option<Paint>)>,
+}
+
 pub struct Brush {
     object: u32,
     layer: Layer,
@@ -46,10 +53,13 @@ pub struct Brush {
     looking: Option<Working<Surface>>,
     /// The newest paint on each triangle.
     painted: BTreeMap<Spot, Paint>,
-    /// What each stroke covered, so it can be taken back.
-    strokes: Vec<Vec<(Spot, Option<Paint>)>>,
+    strokes: Vec<Done>,
+    /// Strokes that were taken back, the last one first.
+    undone: Vec<Done>,
     /// The last stroke isn't finished yet.
     down: bool,
+    /// The user gave up on this stroke, but still holds the button.
+    dropped: bool,
     /// The areas and pieces in it. They don't have to be found again for each of their triangles.
     filled: HashSet<u32>,
     over: Option<Hit>,
@@ -71,7 +81,9 @@ impl Brush {
             looking: None,
             painted: BTreeMap::new(),
             strokes: Vec::new(),
+            undone: Vec::new(),
             down: false,
+            dropped: false,
             filled: HashSet::new(),
             over: None,
         }
@@ -113,15 +125,8 @@ impl Brush {
         let (Some(surface), Some(object)) = (&self.surface, context.object(self.object)) else {
             return;
         };
-        if hit.object != self.object {
-            return;
-        }
-        if !self.down {
-            self.strokes.push(Vec::new());
-            self.filled.clear();
-            self.down = true;
-        }
-        if self.filled.contains(&hit.triangle) {
+        let known = self.down && self.filled.contains(&hit.triangle);
+        if hit.object != self.object || known {
             return;
         }
         let place = &object.transform;
@@ -131,41 +136,94 @@ impl Brush {
             Reach::Smooth => surface.smooth(hit.triangle, self.angle, place),
             Reach::Round => surface.swept(hit.triangle, [from, hit.point], self.size / 2.0, place),
         };
+        self.cover(&covered);
         if matches!(self.reach, Reach::Piece | Reach::Smooth) {
-            self.filled.extend(&covered);
+            self.filled.extend(covered);
         }
+    }
+
+    /// Puts paint on these triangles, as part of the stroke that's going on.
+    fn cover(&mut self, triangles: &[u32]) {
         let paint = self.paint();
+        if !self.down {
+            self.strokes.push(Done {
+                paint,
+                spots: Vec::new(),
+            });
+            self.undone.clear();
+            self.filled.clear();
+            self.down = true;
+        }
         let Some(stroke) = self.strokes.last_mut() else {
             return;
         };
-        for triangle in covered {
-            let spot = (self.layer, triangle);
+        for triangle in triangles {
+            let spot = (self.layer, *triangle);
             let before = self.painted.insert(spot, paint);
             if before != Some(paint) {
-                stroke.push((spot, before));
+                stroke.spots.push((spot, before));
             }
         }
     }
 
-    /// Where the brush was a pixel earlier, if the surface goes on from there. It doesn't if that
-    /// was the edge of something in front.
-    fn came_from(&self, dab: &Dab, context: &Context<'_>) -> Option<[f64; 3]> {
-        let (before, wide) = dab.before?;
+    /// The triangles between where the brush was a pixel earlier and where it is now, if the
+    /// surface goes on. It doesn't if that was the edge of something in front.
+    fn way(&self, dab: &Dab, context: &Context<'_>) -> Option<Vec<u32>> {
+        // The surface is only about the part that's being painted.
+        let (before, wide) = dab.before.filter(|_| dab.hit.object == self.object)?;
         let ends = [before, dab.hit].map(|hit| (hit.triangle, hit.point));
         let place = context.object(self.object)?.transform;
-        let goes_on = self.surface.as_ref()?.goes_on(ends, wide, &place);
-        goes_on.then_some(before.point)
+        let surface = self.surface.as_ref()?;
+        surface.way(ends, wide, dab.looking, &place)
     }
 
     fn take_back(&mut self) {
         self.down = false;
-        let stroke = self.strokes.pop().unwrap_or_default();
-        for (spot, before) in stroke.into_iter().rev() {
+        let Some(stroke) = self.strokes.pop() else {
+            return;
+        };
+        for (spot, before) in stroke.spots.iter().rev() {
             match before {
-                Some(paint) => self.painted.insert(spot, paint),
-                None => self.painted.remove(&spot),
+                Some(paint) => self.painted.insert(*spot, *paint),
+                None => self.painted.remove(spot),
             };
         }
+        self.undone.push(stroke);
+    }
+
+    fn do_again(&mut self) {
+        let Some(stroke) = self.undone.pop() else {
+            return;
+        };
+        let spots = stroke.spots.iter().map(|(spot, _)| (*spot, stroke.paint));
+        self.painted.extend(spots);
+        self.strokes.push(stroke);
+    }
+
+    /// The buttons and keys for going back and forth between strokes.
+    fn show_steps(&mut self, ui: &mut Ui) {
+        // In a box that's being typed in, these keys are about the text.
+        let free = !self.down && !ui.ctx().egui_wants_keyboard_input();
+        let pressed = |modifiers, key| {
+            let shortcut = KeyboardShortcut::new(modifiers, key);
+            free && ui.input_mut(|input| input.consume_shortcut(&shortcut))
+        };
+        // The longer one first, or the shorter one would use it up.
+        let again = pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
+            || pressed(Modifiers::COMMAND, Key::Y);
+        let back = pressed(Modifiers::COMMAND, Key::Z);
+        ui.horizontal(|ui| {
+            let button = |ui: &mut Ui, name: &str, any: bool| {
+                ui.add_enabled(any, Button::new(name)).clicked()
+            };
+            if button(ui, "Undo stroke", !self.strokes.is_empty()) || back {
+                self.take_back();
+            }
+            if button(ui, "Redo stroke", !self.undone.is_empty()) || again {
+                self.do_again();
+            }
+        });
+        ui.weak(format!("{} triangles", count(self.painted.len())));
     }
 }
 
@@ -215,16 +273,7 @@ impl Form for Brush {
                 ui.label("Getting the brush ready…");
             });
         }
-        let back = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
-        let pressed = !self.down && ui.input_mut(|input| input.consume_shortcut(&back));
-        ui.horizontal(|ui| {
-            let any = !self.strokes.is_empty();
-            let button = eframe::egui::Button::new("Undo stroke");
-            if ui.add_enabled(any, button).clicked() || pressed && any {
-                self.take_back();
-            }
-            ui.weak(format!("{} triangles", count(self.painted.len())));
-        });
+        self.show_steps(ui);
         ui.small("Paint covers whole triangles, so large flat ones change all at once.");
     }
 
@@ -262,14 +311,24 @@ impl Form for Brush {
     }
 
     fn brush(&mut self, dabs: &[Dab], context: &Context<'_>) {
-        let from = |dab: &Dab| self.came_from(dab, context);
-        let from: Vec<_> = dabs.iter().map(from).collect();
+        self.over = dabs.last().map(|dab| dab.hit);
+        if self.dropped {
+            return;
+        }
+        let ways: Vec<_> = dabs.iter().map(|dab| self.way(dab, context)).collect();
         let mut start = None;
         for (number, dab) in dabs.iter().enumerate() {
-            let point = dab.hit.point;
+            let (point, way) = (dab.hit.point, &ways[number]);
+            let came_from = dab.before.filter(|_| way.is_some());
+            let from = *start.get_or_insert(came_from.map_or(point, |(before, _)| before.point));
+            // However small the brush is, the line it draws has no gaps.
+            if let Some(way) = way
+                && matches!(self.reach, Reach::Round | Reach::One)
+            {
+                self.cover(way);
+            }
             // A large brush doesn't have to stop at every pixel.
-            let goes_on = from.get(number + 1).is_some_and(Option::is_some);
-            let from = *start.get_or_insert(from[number].unwrap_or(point));
+            let goes_on = ways.get(number + 1).is_some_and(Option::is_some);
             let away = (0..3)
                 .map(|axis| (point[axis] - from[axis]).powi(2))
                 .sum::<f64>();
@@ -279,15 +338,37 @@ impl Form for Brush {
             self.dab(from, &dab.hit, context);
             start = None;
         }
-        self.over = dabs.last().map(|dab| dab.hit);
     }
 
     fn lift(&mut self) {
-        self.down = false;
+        (self.down, self.dropped) = (false, false);
     }
 
-    fn hover(&mut self, hit: Option<Hit>) {
-        self.over = hit.filter(|hit| hit.object == self.object);
+    fn escape(&mut self) -> bool {
+        if !self.down {
+            return self.dropped;
+        }
+        self.take_back();
+        // It was never finished, so there's nothing to do again.
+        self.undone.pop();
+        self.dropped = true;
+        true
+    }
+
+    fn losing(&self) -> Option<String> {
+        let triangles = match self.painted.len() {
+            0 => return None,
+            1 => "one triangle".to_owned(),
+            many => format!("{} triangles", count(many)),
+        };
+        Some(format!("The paint on {triangles} isn't saved yet."))
+    }
+
+    fn hover(&mut self, hit: Option<Hit>) -> bool {
+        let over = hit.filter(|hit| hit.object == self.object);
+        let moved = self.over != over;
+        self.over = over;
+        moved
     }
 
     fn layer(&self) -> Layer {

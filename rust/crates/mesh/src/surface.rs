@@ -5,39 +5,73 @@ use crate::{
     edges::{edges, sides},
     report::{cross, dot, minus, wide},
 };
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::Arc,
+};
 
 type Point = [f64; 3];
 
-/// Where a side has no neighbour, or more than one.
+/// Where a side has no neighbour.
 const NOBODY: u32 = u32::MAX;
+/// Where it has more than one.
+const CROWD: u32 = u32::MAX - 1;
 
 /// A mesh that knows which of its triangles touch.
 pub struct Surface {
     mesh: Arc<Mesh>,
     /// Across each side of each triangle.
     neighbours: Vec<[u32; 3]>,
+    /// Everyone at a side where more than two triangles meet.
+    crowds: HashMap<(u32, usize), Arc<[u32]>>,
 }
 
 impl Surface {
     pub fn new(mesh: Arc<Mesh>) -> Self {
         let triangles = mesh.triangles();
         let mut neighbours = vec![[NOBODY; 3]; triangles.len()];
+        let mut crowds = HashMap::new();
         let sides = sides(triangles);
         for edge in edges(&sides) {
-            let [one, other] = edge else {
-                continue;
-            };
-            for (from, to) in [(one, other), (other, one)] {
+            let crowd: Option<Arc<[u32]>> =
+                (edge.len() > 2).then(|| edge.iter().map(|side| side.triangle).collect());
+            for (position, from) in edge.iter().enumerate() {
                 let [a, b, c] = triangles[from.triangle as usize];
                 let same = |(x, y): (u32, u32)| (x.min(y), x.max(y)) == (from.low, from.high);
-                let side = [(a, b), (b, c), (c, a)].into_iter().position(same);
-                if let Some(side) = side {
-                    neighbours[from.triangle as usize][side] = to.triangle;
+                let Some(side) = [(a, b), (b, c), (c, a)].into_iter().position(same) else {
+                    continue;
+                };
+                let neighbour = &mut neighbours[from.triangle as usize][side];
+                if let Some(crowd) = &crowd {
+                    *neighbour = CROWD;
+                    crowds.insert((from.triangle, side), crowd.clone());
+                } else if let Some(other) = edge.get(1 - position) {
+                    *neighbour = other.triangle;
                 }
             }
         }
-        Self { mesh, neighbours }
+        Self {
+            mesh,
+            neighbours,
+            crowds,
+        }
+    }
+
+    /// Everything that's connected to a triangle along one of its sides.
+    fn around(&self, triangle: u32) -> impl Iterator<Item = u32> + '_ {
+        let sides = self.neighbours[triangle as usize].into_iter().enumerate();
+        sides.flat_map(move |(side, neighbour)| {
+            let crowd = self
+                .crowds
+                .get(&(triangle, side))
+                .filter(|_| neighbour == CROWD);
+            let crowd = crowd.into_iter().flat_map(|crowd| crowd.iter().copied());
+            let single = Some(neighbour).filter(|one| *one < CROWD);
+            single
+                .into_iter()
+                .chain(crowd)
+                .filter(move |one| *one != triangle)
+        })
     }
 
     fn corners(&self, triangle: u32, place: &Transform) -> [Point; 3] {
@@ -53,9 +87,8 @@ impl Surface {
         let mut next = 0;
         while let Some(&triangle) = found.get(next) {
             next += 1;
-            for neighbour in self.neighbours[triangle as usize] {
-                if neighbour != NOBODY && !seen.contains(&neighbour) && goes_on(triangle, neighbour)
-                {
+            for neighbour in self.around(triangle) {
+                if !seen.contains(&neighbour) && goes_on(triangle, neighbour) {
                     seen.insert(neighbour);
                     found.push(neighbour);
                 }
@@ -79,11 +112,49 @@ impl Surface {
         })
     }
 
-    /// Whether the surface goes on in a straight line from a point on one triangle to a point on
-    /// another, within `room` of that line. Otherwise there's a gap or a step in between.
-    pub fn goes_on(&self, [one, other]: [(u32, Point); 2], room: f64, place: &Transform) -> bool {
-        let along = self.swept(other.0, [one.1, other.1], room, place);
-        along.contains(&one.0)
+    /// The triangles on the way in a straight line from a point on one triangle to a point on
+    /// another, if the surface goes on in between, within `room` of that line. `None` if there's a
+    /// gap or a step. `looking` is which way whoever drew the line is looking: sides that face away
+    /// can't be seen, so the way doesn't go along those.
+    pub fn way(
+        &self,
+        [one, other]: [(u32, Point); 2],
+        room: f64,
+        looking: Point,
+        place: &Transform,
+    ) -> Option<Vec<u32>> {
+        let line = [one.1, other.1];
+        // Positive for one side, negative for the other. `None` without any area.
+        let facing = |triangle: u32| {
+            let [a, b, c] = self.corners(triangle, place);
+            let across = cross(minus(b, a), minus(c, a));
+            (across != [0.0; 3]).then(|| dot(across, looking))
+        };
+        // Which of the two is the outside depends on the mesh. If the ends don't agree, there's
+        // no telling.
+        let ends = [one.0, other.0].map(|end| facing(end).unwrap_or(0.0));
+        let known = ends[0] * ends[1] > 0.0;
+        let seen = |triangle| !known || facing(triangle).is_none_or(|side| side * ends[0] > 0.0);
+
+        let mut came_from = HashMap::from([(other.0, other.0)]);
+        let mut waiting = VecDeque::from([other.0]);
+        while let Some(triangle) = waiting.pop_front() {
+            if triangle == one.0 {
+                let mut way = vec![triangle];
+                while way.last() != Some(&other.0) {
+                    way.push(came_from[&way[way.len() - 1]]);
+                }
+                return Some(way);
+            }
+            for next in self.around(triangle) {
+                let near = || apart(line, self.corners(next, place)) <= room * room;
+                if !came_from.contains_key(&next) && seen(next) && near() {
+                    came_from.insert(next, triangle);
+                    waiting.push_back(next);
+                }
+            }
+        }
+        None
     }
 
     /// The area around `start` where the surface never turns by more than `degrees` from one
@@ -329,7 +400,7 @@ mod tests {
     }
 
     #[test]
-    fn a_surface_goes_on_however_steep_it_is_but_not_across_a_gap() {
+    fn the_way_goes_on_however_steep_it_is_but_not_across_a_gap_or_out_of_sight() {
         // A tall wall, a floor, and a flat top, as one sheet that's folded like a step.
         let (mut corners, mut triangles) = (Vec::new(), Vec::new());
         let mut add = |face: [Point; 4]| {
@@ -347,9 +418,9 @@ mod tests {
             ]);
             add([
                 [20.0, 0.0, low],
-                [20.0, 0.0, high],
-                [20.0, 9.0, high],
                 [20.0, 9.0, low],
+                [20.0, 9.0, high],
+                [20.0, 0.0, high],
             ]);
             let (near, far) = (20.0 + low, 20.0 + high);
             add([
@@ -360,17 +431,59 @@ mod tests {
             ]);
         }
         let surface = Surface::new(Arc::new(Mesh::new(&corners, &triangles).unwrap()));
-        let goes_on = |from: Point, to: Point, room: f64| {
+        let way = |from: Point, to: Point, room: f64, looking: Point| {
             let ends = [from, to].map(|point| (surface.under(point), point));
-            surface.goes_on(ends, room, &Transform::IDENTITY)
+            surface.way(ends, room, looking, &Transform::IDENTITY)
         };
-        // Straight up the wall, almost all of it.
-        assert!(goes_on([20.0, 4.0, 0.5], [20.0, 5.0, 19.5], 0.01));
+        let ahead = [-1.0, 0.0, -1.0];
+        // Straight up the wall, almost all of it: 19 squares of two triangles.
+        let up = way([20.0, 4.0, 0.5], [20.0, 5.0, 19.5], 0.01, ahead).unwrap();
+        assert!((20..=40).contains(&up.len()), "{up:?}");
         // Over the edge, by a little.
-        assert!(goes_on([19.95, 4.0, 20.0], [20.0, 4.0, 19.5], 0.1));
+        assert!(way([19.95, 4.0, 20.0], [20.0, 4.0, 19.5], 0.1, ahead).is_some());
         // From the edge to the floor behind the step, past the wall that can't be seen.
-        assert!(!goes_on([19.9, 4.0, 20.0], [30.0, 4.0, 0.0], 0.1));
-        assert!(goes_on([22.0, 4.0, 0.0], [38.0, 4.0, 0.0], 0.1));
+        assert!(way([19.9, 4.0, 20.0], [30.0, 4.0, 0.0], 0.1, ahead).is_none());
+        assert!(way([22.0, 4.0, 0.0], [38.0, 4.0, 0.0], 0.1, ahead).is_some());
+        // Seen from just behind the wall, the line from its top to its foot runs along it. Nobody
+        // can see it from there.
+        let (top, foot) = ([19.9, 4.0, 20.0], [20.1, 4.0, 0.0]);
+        assert!(way(top, foot, 0.2, [0.01, 0.0, -1.0]).is_none());
+        assert!(way(top, foot, 0.2, [-0.01, 0.0, -1.0]).is_some());
+    }
+
+    /// Two blocks that share one edge, as slicers and scanners write them.
+    #[test]
+    fn a_piece_goes_on_where_more_than_two_triangles_meet() {
+        let block = |x: f64, y: f64| {
+            let corner = move |n: usize| {
+                [
+                    x + (n & 1) as f64,
+                    y + (n >> 1 & 1) as f64,
+                    (n >> 2 & 1) as f64,
+                ]
+            };
+            let sides = [
+                [0, 2, 3, 1],
+                [4, 5, 7, 6],
+                [0, 1, 5, 4],
+                [2, 6, 7, 3],
+                [0, 4, 6, 2],
+                [1, 3, 7, 5],
+            ];
+            sides.map(|side| side.map(corner))
+        };
+        let (mut corners, mut triangles) = (Vec::new(), Vec::new());
+        for side in [block(0.0, 0.0), block(1.0, 1.0)].concat() {
+            let first = corners.len() as u32;
+            corners.extend(side);
+            triangles.extend([[first, first + 1, first + 2], [first, first + 2, first + 3]]);
+        }
+        let mesh = Arc::new(Mesh::new(&corners, &triangles).unwrap());
+        assert_eq!((mesh.pieces().len(), triangles.len()), (1, 24));
+        let surface = Surface::new(mesh);
+        for start in 0..24 {
+            assert_eq!(surface.piece(start).len(), 24);
+        }
     }
 
     /// Compares with trying 2,000 points along the line.
