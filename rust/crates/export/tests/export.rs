@@ -435,11 +435,204 @@ fn a_file_that_another_program_changed_is_read_like_any_other() {
     for change in changes {
         is_plain(&with_notes(change));
     }
+
+    // Notes that say something else than the model does, although their fingerprint is right. Other
+    // programs and Studio would show different things then.
+    fn part(notes: &mut Value) -> &mut Value {
+        &mut notes["scene"]["objects"][0]
+    }
+    let changes: [&dyn Fn(&mut Value); 6] = [
+        &|notes| part(notes)["transform"][0][3] = json!(101.0),
+        &|notes| {
+            // Mirrored and larger, with the size to match.
+            let object = &mut notes["scene"]["objects"][3];
+            object["transform"] = json!([[-3, 0, 0, 100], [0, 2, 0, 0], [0, 0, 5, 0]]);
+            object["bounds"] = json!({ "min": [40, 0, 0], "max": [100, 20, 25] });
+        },
+        &|notes| part(notes)["printable"] = json!(false),
+        &|notes| {
+            // On another plate, so somewhere else in the file.
+            let plates = notes["scene"]["plates"].as_array_mut().unwrap();
+            plates.swap(0, 1);
+        },
+        &|notes| notes["scene"]["plates"][2]["id"] = json!("a\u{7}b"),
+        &|notes| {
+            let long = "x".repeat(20_000);
+            notes["scene"]["objects"][2]["vendor_paint"]["2"]["paint_color"] = json!(long);
+        },
+    ];
+    for change in changes {
+        is_plain(&with_notes(change));
+    }
+    // Numbers that leave no room for the next one, or that can't be added up.
+    let huge: [&dyn Fn(&mut Value); 4] = [
+        &|notes| {
+            part(notes)["id"] = json!(u32::MAX);
+            let ids = notes["scene"]["plates"][0]["objects"]
+                .as_array_mut()
+                .unwrap();
+            let id = ids.iter_mut().find(|id| **id == json!(1));
+            *id.unwrap() = json!(u32::MAX);
+        },
+        &|notes| part(notes)["group"] = json!(u32::MAX),
+        &|notes| {
+            notes["scene"]["filaments"][2]["id"] = json!(u32::MAX);
+        },
+        &|notes| part(notes)["lost_paint"]["seams"] = json!(u64::MAX),
+    ];
+    for change in huge {
+        is_plain(&with_notes(change));
+    }
     is_plain(&repack(&file, |name, bytes| {
         if name == STUDIO_NOTES {
             bytes.truncate(100);
         }
     }));
+}
+
+/// Names from a file are as short as all others, however long they are there.
+#[test]
+fn names_in_notes_are_tidied_like_any_other() {
+    let project = everything();
+    let file = project.to_3mf(None).unwrap();
+    let file = repack(&file, |name, bytes| {
+        if name == STUDIO_NOTES {
+            let mut notes: Value = serde_json::from_slice(bytes).unwrap();
+            let scene = &mut notes["scene"];
+            let words: Vec<_> = (0..300_000).map(|n: u32| n.to_string()).collect();
+            let odd = format!("\u{7}long {}\n", words.join(" "));
+            scene["objects"][0]["name"] = json!(odd);
+            scene["objects"][2]["vendor_role"] = json!(odd);
+            scene["plates"][0]["name"] = json!(odd);
+            scene["filaments"][0]["name"] = json!(odd);
+            scene["filaments"][0]["material"] = json!("\n");
+            *bytes = serde_json::to_vec(&notes).unwrap();
+        }
+    });
+    let scene = Project::import(&file, "ThreeMf").scene;
+    assert_eq!(scene.imports[0].findings[0].feature, "studioNotes");
+    assert_eq!(scene.plates.len(), 3, "they still count");
+    let filament = &scene.filaments[0];
+    let names = [
+        &scene.objects[0].name,
+        scene.objects[2].vendor_role.as_ref().unwrap(),
+        scene.plates[0].name.as_ref().unwrap(),
+        filament.name.as_ref().unwrap(),
+    ];
+    for name in names {
+        assert!(
+            name.starts_with("long 0 1 2") && name.len() <= 160,
+            "{}",
+            name.len()
+        );
+    }
+    assert_eq!(filament.material, "Filament");
+}
+
+/// A part can only have the dimensions of its own shape. Otherwise a STEP file would hold another
+/// part than the one that shows.
+#[test]
+fn dimensions_that_give_another_shape_are_left_out() {
+    let mut project = everything();
+    let file = project.to_3mf(None).unwrap();
+    let with = |recipe: Value| {
+        let file = repack(&file, |name, bytes| {
+            if name == STUDIO_NOTES {
+                let mut notes: Value = serde_json::from_slice(bytes).unwrap();
+                notes["scene"]["objects"][0]["recipe"] = recipe.clone();
+                *bytes = serde_json::to_vec(&notes).unwrap();
+            }
+        });
+        Project::import(&file, "ThreeMf").scene
+    };
+    let block = |width: f64, holes: Value| {
+        json!({ "base": { "shape": "block", "width": width, "depth": 10.0, "height": 5.0 },
+            "edges": null, "holes": holes })
+    };
+    // Its own ones, and written by a computer that rounds a little differently.
+    for width in [20.0, 20.000_000_1] {
+        let scene = with(block(width, json!([])));
+        assert!(scene.objects[0].recipe.is_some());
+        assert_eq!(scene.imports[0].findings.len(), 1);
+    }
+    let ball = json!({ "base": { "shape": "sphere", "diameter": 77.0 }, "edges": null,
+        "holes": [] });
+    let hole = json!([{ "start": [5.0, 5.0, -1.0], "direction": [0.0, 0.0, 1.0],
+        "diameter": 0.5, "depth": 9.0, "count": 1, "step": [0.0, 0.0, 0.0] }]);
+    for recipe in [ball, block(20.5, json!([])), block(20.0, hole)] {
+        let scene = with(recipe);
+        assert!(scene.objects[0].recipe.is_none());
+        let findings = &scene.imports[0].findings;
+        assert_eq!(findings.len(), 2);
+        assert_eq!(findings[1].feature, "dimensions");
+        assert!(
+            findings[1].detail.contains("A & <b>"),
+            "{}",
+            findings[1].detail
+        );
+        // The rest is as it was.
+        project.scene.objects[0].recipe = None;
+        assert_eq!(kept(&scene), kept(&project.scene));
+    }
+}
+
+/// Models can have a colour of their own at every corner. That's more than a 3MF can hold.
+#[test]
+fn a_part_with_very_many_colours_can_be_exported() {
+    let library = Library::new();
+    let ball = studio_edit::build(&Recipe {
+        base: Base::Sphere { diameter: 40.0 },
+        edges: None,
+        holes: Vec::new(),
+    });
+    let mut meshes = vec![ball.unwrap()];
+    // Copies next to each other, until there are enough triangles.
+    while meshes.len() < 12 {
+        let away = Transform::new([
+            [1.0, 0.0, 0.0, 50.0 * meshes.len() as f64],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ]);
+        meshes.push(meshes[0].placed(&away.unwrap()).unwrap());
+    }
+    let whole = Mesh::from_stl(&Mesh::all_to_stl(&meshes), Unit::Millimetre).unwrap();
+    let triangles = whole.triangles().len() as u32;
+    assert!(triangles > 10_500, "{triangles}");
+    let mut project = Project {
+        scene: Scene::blank(),
+        files: HashMap::new(),
+    };
+    let colour = |n: u32| {
+        [
+            (n % 256) as u8,
+            (n / 256 % 256) as u8,
+            (n / 65_536 * 40) as u8,
+            255,
+        ]
+    };
+    project.add(&whole, |object| {
+        object.corner_colours = (0..triangles.min(29_000))
+            .map(|face| (face, [0, 1, 2].map(|corner| colour(face * 3 + corner))))
+            .collect();
+    });
+    let scene = library.take_in(&project);
+    let (file, notes) = library
+        .export(&scene, Export::ThreeMf { plate: None })
+        .unwrap();
+    assert!(
+        notes.iter().any(|note| note.contains("more colours")),
+        "{notes:?}"
+    );
+    let seen = Model::from_3mf(&file).unwrap();
+    let seen = seen.objects[0].corner_colours.clone().unwrap();
+    for (face, colours) in &project.scene.objects[0].corner_colours {
+        for (was, is) in colours.iter().zip(&seen[face]) {
+            let near = was.iter().zip(is).all(|(was, is)| was.abs_diff(*is) <= 15);
+            assert!(near, "{was:?} {is:?}");
+        }
+    }
+    // Studio itself gets back every one of them.
+    assert_eq!(comes_back_from(&file), kept(&project.scene));
 }
 
 fn comes_back_from(file: &[u8]) -> Scene<String> {
@@ -519,14 +712,17 @@ fn picked_parts_go_into_one_stl_file_where_they_are() {
     let (file, notes) = library.export(&scene, what).unwrap();
     assert_eq!(
         notes,
-        ["It only has the shape, without colours, filaments or paint."]
+        [
+            "Part 3 doesn't print, so it isn't in the file.",
+            "It only has the shape, without colours, filaments or paint."
+        ]
     );
     show("picked.stl", &file);
     let mesh = Mesh::from_stl(&file, Unit::Millimetre).unwrap();
     let picked: Vec<_> = scene
         .objects
         .iter()
-        .filter(|o| [1, 3, 5].contains(&o.id))
+        .filter(|o| [1, 5].contains(&o.id))
         .collect();
     let triangles: usize = picked.iter().map(|object| object.report.triangles).sum();
     assert_eq!(mesh.triangles().len(), triangles);
@@ -644,6 +840,81 @@ fn exact_shapes_go_into_step_files() {
     assert!(reason.contains("Plate is stretched"), "{reason}");
 }
 
+/// Nothing in an STL file says that something is a cut-out, so it would come out as solid plastic.
+#[test]
+fn parts_that_do_not_print_stay_out_of_files_that_cannot_say_so() {
+    let library = Library::new();
+    let mut project = everything();
+    let box_of_ten = |project: &mut Project, name: &str, printable: bool| {
+        let recipe = Recipe {
+            base: Base::Block {
+                width: 10.0,
+                depth: 10.0,
+                height: 10.0,
+            },
+            edges: None,
+            holes: Vec::new(),
+        };
+        project.add(&block([10.0; 3]), |object| {
+            object.name = name.to_owned();
+            object.printable = printable;
+            object.recipe = Some(recipe);
+        })
+    };
+    project.scene.objects.clear();
+    for plate in &mut project.scene.plates {
+        plate.objects.clear();
+    }
+    let shade = box_of_ten(&mut project, "Shade", true);
+    let hole = box_of_ten(&mut project, "Cable hole", false);
+    let spare = box_of_ten(&mut project, "Spare", false);
+    let scene = library.take_in(&project);
+    let export = |what: Export| library.export(&scene, what).unwrap();
+    let volume = |what: &str, file: &[u8]| -> f64 {
+        let all = |model: Model| {
+            let volumes = model
+                .objects
+                .iter()
+                .map(|o| o.mesh.report().volume.unwrap());
+            volumes.sum()
+        };
+        match what {
+            "stl" => {
+                let mesh = Mesh::from_stl(file, Unit::Millimetre).unwrap();
+                mesh.report().volume.unwrap()
+            }
+            "step" => Solid::from_step(file)
+                .unwrap()
+                .iter()
+                .map(Solid::volume)
+                .sum(),
+            _ => all(Model::from_glb(file).unwrap()),
+        }
+    };
+    let formats: [fn(Vec<u32>) -> Export; 3] = [
+        |objects| Export::Stl { objects },
+        |objects| Export::Step { objects },
+        |objects| Export::Glb { objects },
+    ];
+    for format in formats {
+        let what = format(Vec::new()).ending();
+        let near = |file: &[u8]| (volume(what, file) - 1000.0).abs() < 0.01;
+        let (file, notes) = export(format(vec![shade, hole]));
+        assert!(near(&file), "{what}");
+        assert_eq!(
+            notes[0],
+            "Cable hole doesn't print, so it isn't in the file."
+        );
+        let (file, notes) = export(format(vec![shade, hole, spare]));
+        assert!(near(&file), "{what}");
+        assert!(notes[0].starts_with("Cable hole and 1 more parts don't print"));
+        // If that's all there is, it's what was wanted.
+        let (file, notes) = export(format(vec![hole]));
+        assert!(near(&file), "{what}");
+        assert!(notes[0].contains("an ordinary solid part"), "{notes:?}");
+    }
+}
+
 #[test]
 fn a_glb_file_shows_parts_as_they_are_here() {
     let library = Library::new();
@@ -668,6 +939,7 @@ fn a_glb_file_shows_parts_as_they_are_here() {
     object.unwrap().face_filaments = BTreeMap::from([(1, 7)]);
     let scene = library.take_in(&project);
     let objects: Vec<_> = scene.objects.iter().map(|object| object.id).collect();
+    assert!(scene.objects.iter().all(|object| object.printable));
     let (file, notes) = library.export(&scene, Export::Glb { objects }).unwrap();
     assert!(notes.is_empty());
     show("shown.glb", &file);
@@ -756,6 +1028,9 @@ fn a_file_only_appears_once_it_is_complete() {
         notes,
         [
             "Only Studio can read the support and seam paint in it.",
+            "The paint from another slicer is still in it, but only Studio finds it there.",
+            "Parts that don't print are switched off in it. A cut-out is only a switched-off part \
+             there, so it doesn't cut anything.",
             "Supports and surfaces are ordinary parts in it, because Bambu Studio refuses anything else.",
         ]
     );
