@@ -1,0 +1,66 @@
+{
+ "addedFaces": 1,
+ "made": [
+  {
+   "bounds": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     1.0,
+     1.0,
+     1.0
+    ]
+   ],
+   "dimensions": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "geometryReport": {
+    "boundaryEdges": 0,
+    "components": 1,
+    "degenerateFaces": 0,
+    "nonManifoldEdges": 0,
+    "selfIntersections": "notTested",
+    "supportNeeds": "notTested",
+    "thinFeatures": "notTested",
+    "triangles": 12,
+    "vertices": 8,
+    "volumeMm3": 1.0,
+    "watertight": true,
+    "windingConsistent": true
+   },
+   "matrix": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "trianglesSha256": "109b91413269d1ba526f1313c4e04594419e89baa85c2ee6fa083c937d76783b"
+  }
+ ],
+ "model": "cube-open.stl",
+ "objects": [
+  0
+ ],
+ "operation": "repair",
+ "parameters": {
+  "fillSmallHoles": true
+ },
+ "removedFaces": 0
+}

@@ -1,0 +1,9 @@
+{
+ "model": "cube-binary.stl",
+ "objects": [
+  0
+ ],
+ "operation": "splitComponents",
+ "parameters": {},
+ "refused": "Split needs two or more bounded connected components"
+}

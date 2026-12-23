@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import math
 import struct
 import zipfile
 import zlib
@@ -24,9 +25,43 @@ def ascii_stl(faces, corners=CORNERS):
     return ("\n".join([*lines, "endsolid cube"]) + "\n").encode()
 
 
-def binary_stl(faces, claimed=None):
-    body = b"".join(struct.pack("<12fH", 0, 0, 0, *(c for i in face for c in CORNERS[i]), 0) for face in faces)
+def binary_stl(faces, claimed=None, corners=CORNERS):
+    body = b"".join(struct.pack("<12fH", 0, 0, 0, *(c for i in face for c in corners[i]), 0) for face in faces)
     return bytes(80) + struct.pack("<I", len(faces) if claimed is None else claimed) + body
+
+
+def ball(radius=10, rings=8, sides=12):
+    """A faceted ball. Rounded, so every computer writes the same numbers."""
+    corners = [(0, 0, -radius)]
+    for ring in range(1, rings):
+        up, around = math.pi * ring / rings, [2 * math.pi * side / sides for side in range(sides)]
+        corners += [tuple(round(radius * v, 3) for v in (math.sin(up) * math.cos(a), math.sin(up) * math.sin(a), -math.cos(up))) for a in around]
+    corners.append((0, 0, radius))
+    top, faces = len(corners) - 1, []
+    for side in range(sides):
+        a, b = 1 + side, 1 + (side + 1) % sides
+        faces.append((0, b, a))
+        for ring in range(rings - 2):
+            low, high = ring * sides, (ring + 1) * sides
+            faces += [(a + low, b + low, b + high), (a + low, b + high, a + high)]
+        faces.append((a + (rings - 2) * sides, b + (rings - 2) * sides, top))
+    return corners, faces
+
+
+def damaged_ball():
+    """A ball with a three-sided and a four-sided hole, three triangles facing in, one repeated
+    triangle, one with no area, and a loose triangle beside it."""
+    corners, faces = ball()
+    faces = [face[::-1] if i in (20, 21, 90) else face for i, face in enumerate(faces) if i not in (3, 60, 61)]
+    loose = len(corners)
+    corners += [(20, 0, 0), (21, 0, 0), (20, 1, 0)]
+    faces += [faces[40], (faces[50][0], faces[50][1], faces[50][1]), (loose, loose + 1, loose + 2)]
+    return binary_stl(faces, corners=corners)
+
+
+def two_cubes():
+    corners = [*CORNERS, *((x + 2, y, z) for x, y, z in CORNERS)]
+    return binary_stl([*FACES, *(tuple(i + 8 for i in face) for face in FACES)], corners=corners)
 
 
 def gltf(uri=None):
@@ -146,9 +181,9 @@ def links(target="/3D/3dmodel.model", kind=MODEL_LINK, extra=""):
     return f'<Relationships xmlns="{OPC}/relationships"><Relationship Id="r1" Type="{kind}" Target="{target}"{extra}/></Relationships>'
 
 
-def mesh_xml(paint=None, size=10):
-    vertices = "".join('<vertex x="%g" y="%g" z="%g"/>' % tuple(size * c for c in corner) for corner in CORNERS)
-    triangles = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"{(paint or {}).get(i, "")}/>' for i, (a, b, c) in enumerate(FACES))
+def mesh_xml(paint=None, size=10, corners=CORNERS, faces=FACES):
+    vertices = "".join('<vertex x="%g" y="%g" z="%g"/>' % tuple(size * c for c in corner) for corner in corners)
+    triangles = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"{(paint or {}).get(i, "")}/>' for i, (a, b, c) in enumerate(faces))
     return f"<mesh><vertices>{vertices}</vertices><triangles>{triangles}</triangles></mesh>"
 
 
@@ -217,6 +252,16 @@ def bambu_project():
     }, compress=True)
 
 
+def overlapping_parts():
+    """A turned cube and a mirrored, stretched ball that overlap, and a cube away from both."""
+    corners, faces = ball()
+    resources = (f'<object id="1">{mesh_xml(size=20)}</object><object id="2">{mesh_xml(size=1, corners=corners, faces=faces)}</object>')
+    build = ('<item objectid="1" transform="0.8 0.6 0 -0.6 0.8 0 0 0 1 5 3 0"/>'
+             '<item objectid="2" transform="-1 0 0 0 1.25 0 0 0 1 8.5 14.25 19.5"/>'
+             '<item objectid="1" transform="1 0 0 0 1 0 0 0 1 100 0 0"/>')
+    return plain_3mf(resources, build)
+
+
 def main():
     triangle = '<triangle v1="0" v2="1" v3="3"/>'
     loop = '<object id="{0}"><components><component objectid="{1}"/></components></object>'
@@ -232,6 +277,10 @@ def main():
         "refused-missing-corner.3mf": plain_3mf(ONE_CUBE[0].replace(triangle, '<triangle v1="0" v2="1" v3="8"/>')),
         "refused-same-number-twice.3mf": plain_3mf(ONE_CUBE[0] * 2),
         "refused-extension.3mf": plain_3mf(attributes='xmlns:b="http://schemas.microsoft.com/3dmanufacturing/beamlattice/2017/02" requiredextensions="b"'),
+        "overlapping-parts.3mf": overlapping_parts(),
+        "ball-damaged.stl": damaged_ball(),
+        "cube-inside-out.stl": binary_stl([face[::-1] for face in FACES]),
+        "two-cubes.stl": two_cubes(),
         "cube-inches.stl": ascii_stl(FACES),
         "cube-binary.stl": binary_stl(FACES),
         "cube-open.stl": binary_stl(FACES[1:]),

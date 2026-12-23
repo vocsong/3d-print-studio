@@ -1,0 +1,92 @@
+{
+ "input": "rust/reference/inputs/two-cubes.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      3.0,
+      1.0,
+      1.0
+     ]
+    ],
+    "dimensions": [
+     3.0,
+     1.0,
+     1.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 2,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 24,
+     "vertices": 16,
+     "volumeMm3": 2.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "two-cubes",
+    "objectId": "obj-d2c25a660bd62cfb7ec0-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "8c7a6e4a995e9d1b7cf5d4e92dd1d46fa083becf8947f88f7c9bdfb316982bc0"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-d2c25a660bd62cfb7ec0-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "two-cubes.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "05719dc18fc07018eb695d56ca64814e64493fd7b1f0d459e7088137778ae95d",
+ "units": "mm"
+}

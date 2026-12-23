@@ -1,0 +1,13 @@
+{
+ "model": "two-cubes.stl",
+ "objects": [
+  0
+ ],
+ "operation": "removeComponents",
+ "parameters": {
+  "componentIds": [
+   "c:2"
+  ]
+ },
+ "refused": "Missing component or removing all geometry"
+}

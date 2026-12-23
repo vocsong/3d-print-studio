@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, fs};
-use studio_reference::{Answer, Case, cases, differences, repository};
+use studio_reference::{Answer, Case, cases, differences, edits, repository};
 
 fn case(name: &str) -> Case {
     let found = cases().unwrap().into_iter().find(|case| case.name == name);
@@ -50,6 +50,18 @@ fn files_named_refused_are_the_only_refused_ones() {
     for case in cases().unwrap() {
         let refused = matches!(case.answer, Answer::Refused(_));
         assert_eq!(refused, case.name.starts_with("refused-"), "{}", case.name);
+    }
+}
+
+#[test]
+fn recorded_edits_start_from_recorded_models_and_name_the_refused_ones() {
+    let edits = edits().unwrap();
+    assert_eq!(edits.len(), 28);
+    for edit in edits {
+        let objects = scene(&edit.model)["objects"].as_array().unwrap().len();
+        assert!(edit.objects.iter().all(|object| *object < objects));
+        let refused = edit.answer["refused"].is_string();
+        assert_eq!(refused, edit.name.starts_with("refused-"), "{}", edit.name);
     }
 }
 

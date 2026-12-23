@@ -1,6 +1,9 @@
 //! Facts about a mesh. These describe defects; they don't fix them.
 
-use crate::Mesh;
+use crate::{
+    Mesh,
+    edges::{Pieces, edges, sides},
+};
 
 type Point = [f64; 3];
 
@@ -36,15 +39,15 @@ impl Bounds {
     }
 }
 
-fn wide(point: [f32; 3]) -> Point {
+pub(crate) fn wide(point: [f32; 3]) -> Point {
     point.map(f64::from)
 }
 
-fn minus(a: Point, b: Point) -> Point {
+pub(crate) fn minus(a: Point, b: Point) -> Point {
     std::array::from_fn(|axis| a[axis] - b[axis])
 }
 
-fn cross(a: Point, b: Point) -> Point {
+pub(crate) fn cross(a: Point, b: Point) -> Point {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -52,7 +55,7 @@ fn cross(a: Point, b: Point) -> Point {
     ]
 }
 
-fn dot(a: Point, b: Point) -> f64 {
+pub(crate) fn dot(a: Point, b: Point) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
@@ -60,33 +63,6 @@ pub(crate) fn is_degenerate(corners: &[[f32; 3]; 3]) -> bool {
     let [a, b, c] = corners.map(wide);
     let normal = cross(minus(b, a), minus(c, a));
     dot(normal, normal).sqrt() <= 1e-12
-}
-
-/// One side of a triangle. Sides of neighbouring triangles have the same `low` and `high`.
-struct Side {
-    low: u32,
-    high: u32,
-    forward: bool,
-    triangle: u32,
-}
-
-/// Groups triangles into pieces.
-struct Pieces(Vec<u32>);
-
-impl Pieces {
-    fn root(&mut self, mut item: u32) -> u32 {
-        while self.0[item as usize] != item {
-            let parent = self.0[item as usize];
-            self.0[item as usize] = self.0[parent as usize];
-            item = self.0[item as usize];
-        }
-        item
-    }
-
-    fn join(&mut self, a: u32, b: u32) {
-        let (a, b) = (self.root(a), self.root(b));
-        self.0[a.max(b) as usize] = a.min(b);
-    }
 }
 
 impl Mesh {
@@ -105,22 +81,10 @@ impl Mesh {
     }
 
     pub fn report(&self) -> Report {
-        let mut sides = Vec::with_capacity(self.triangles().len() * 3);
-        for (triangle, &[a, b, c]) in self.triangles().iter().enumerate() {
-            for (from, to) in [(a, b), (b, c), (c, a)] {
-                sides.push(Side {
-                    low: from.min(to),
-                    high: from.max(to),
-                    forward: from < to,
-                    triangle: triangle as u32,
-                });
-            }
-        }
-        sides.sort_unstable_by_key(|side| (side.low, side.high));
-
-        let mut pieces = Pieces((0..self.triangles().len() as u32).collect());
+        let sides = sides(self.triangles());
+        let mut pieces = Pieces::new(&sides, self.triangles().len());
         let (mut boundary_edges, mut non_manifold_edges, mut winding_consistent) = (0, 0, true);
-        for edge in sides.chunk_by(|a, b| (a.low, a.high) == (b.low, b.high)) {
+        for edge in edges(&sides) {
             match edge {
                 [_] => boundary_edges += 1,
                 // Neighbours that face the same way cross their shared edge in opposite
@@ -128,24 +92,16 @@ impl Mesh {
                 [a, b] => winding_consistent &= a.forward != b.forward || a.low == a.high,
                 _ => non_manifold_edges += 1,
             }
-            for pair in edge.windows(2) {
-                pieces.join(pair[0].triangle, pair[1].triangle);
-            }
         }
         let degenerate = self.corners().filter(is_degenerate).count();
         let watertight = boundary_edges == 0 && non_manifold_edges == 0 && degenerate == 0;
         let volume = (watertight && winding_consistent)
-            .then(|| self.signed_volume(&mut pieces))
+            .then(|| self.signed_volume(self.triangles(), &mut pieces))
             .filter(|volume| *volume > 1e-12);
         Report {
             triangles: self.triangles().len(),
             vertices: self.vertices().len(),
-            components: pieces
-                .0
-                .iter()
-                .enumerate()
-                .filter(|(i, root)| *i == **root as usize)
-                .count(),
+            components: pieces.count(),
             degenerate,
             boundary_edges,
             non_manifold_edges,
@@ -157,12 +113,13 @@ impl Mesh {
 
     /// Adds up the pieces, each measured from one of its own corners. Measuring from any shared
     /// point would lose digits to rounding when small pieces are far apart.
-    fn signed_volume(&self, pieces: &mut Pieces) -> f64 {
-        let mut six_volumes = vec![0.0; self.triangles().len()];
-        for (triangle, corners) in self.corners().enumerate() {
+    pub(crate) fn signed_volume(&self, triangles: &[[u32; 3]], pieces: &mut Pieces) -> f64 {
+        let mut six_volumes = vec![0.0; triangles.len()];
+        let at = |corner: u32| wide(self.vertices()[corner as usize]);
+        for (triangle, corners) in triangles.iter().enumerate() {
             let piece = pieces.root(triangle as u32) as usize;
-            let origin = wide(self.vertices()[self.triangles()[piece][0] as usize]);
-            let [a, b, c] = corners.map(|corner| minus(wide(corner), origin));
+            let origin = at(triangles[piece][0]);
+            let [a, b, c] = corners.map(|corner| minus(at(corner), origin));
             six_volumes[piece] += dot(a, cross(b, c));
         }
         six_volumes.iter().sum::<f64>() / 6.0

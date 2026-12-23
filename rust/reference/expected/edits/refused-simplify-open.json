@@ -1,0 +1,11 @@
+{
+ "model": "cube-open.stl",
+ "objects": [
+  0
+ ],
+ "operation": "remesh",
+ "parameters": {
+  "tolerance": 0.1
+ },
+ "refused": "Operation needs a closed, positively oriented manifold; inspect or repair the mesh first"
+}

@@ -1,6 +1,9 @@
 //! Where an object sits on the plate.
 
-use crate::{Bounds, MAX_COORDINATE, Mesh, MeshError};
+use crate::{
+    Bounds, MAX_COORDINATE, Mesh, MeshError,
+    report::{cross, dot},
+};
 
 /// Moves, turns, stretches or mirrors. The last row of the full 4×4 matrix is always 0 0 0 1,
 /// so only the first three are kept.
@@ -38,6 +41,12 @@ impl Transform {
     /// Applies `inner` first, then this one.
     pub fn after(&self, inner: &Self) -> Result<Self, MeshError> {
         Self::new(multiply(&self.0, &inner.0))
+    }
+
+    /// Whether it turns things into their mirror image.
+    pub(crate) fn mirrors(&self) -> bool {
+        let [a, b, c] = self.0.map(|[x, y, z, _]| [x, y, z]);
+        dot(a, cross(b, c)) < 0.0
     }
 
     pub fn apply(&self, point: [f64; 3]) -> [f64; 3] {

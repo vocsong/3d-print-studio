@@ -1,0 +1,74 @@
+{
+ "made": [
+  {
+   "bounds": [
+    [
+     -0.9094512462615967,
+     4.689484119415283,
+     12.819555282592773
+    ],
+    [
+     18.5,
+     26.75,
+     29.5
+    ]
+   ],
+   "dimensions": [
+    19.409451246261597,
+    22.060515880584717,
+    16.680444717407227
+   ],
+   "geometryReport": {
+    "boundaryEdges": 0,
+    "components": 1,
+    "degenerateFaces": 0,
+    "nonManifoldEdges": 0,
+    "selfIntersections": "notTested",
+    "supportNeeds": "notTested",
+    "thinFeatures": "notTested",
+    "triangles": 142,
+    "vertices": 73,
+    "volumeMm3": 2450.5811565631775,
+    "watertight": true,
+    "windingConsistent": true
+   },
+   "matrix": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "trianglesSha256": "82cb3e1bb873be510e0698ba52b8a3a97ac6519ca68bee5d048b79e9208d8dc2"
+  }
+ ],
+ "model": "overlapping-parts.3mf",
+ "objects": [
+  1
+ ],
+ "operation": "planeCut",
+ "parameters": {
+  "keep": "positive",
+  "normal": [
+   1,
+   2,
+   3
+  ],
+  "point": [
+   9,
+   13,
+   20
+  ]
+ }
+}
