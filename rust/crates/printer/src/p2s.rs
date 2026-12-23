@@ -708,9 +708,12 @@ mod tests {
         let address = other.local_addr().unwrap();
         let thread = thread::spawn(move || {
             let (mut socket, _) = other.accept().unwrap();
-            socket
-                .write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n")
-                .unwrap();
+            let mut part = [0; 4096];
+            let _ = socket.read(&mut part).unwrap();
+            let answer = b"HTTP/1.1 400 Bad Request\r\n\r\n";
+            socket.write_all(answer).unwrap();
+            // Until the other side has had enough.
+            while let Ok(1..) = socket.read(&mut part) {}
         });
         assert_eq!(look_at(address), Err(Trouble::Odd));
         thread.join().unwrap();
