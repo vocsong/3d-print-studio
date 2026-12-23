@@ -1,7 +1,7 @@
 //! Bringing in model files: choosing one, and showing how it's going. Every page has this.
 
 use crate::{
-    ChooseFile, Go,
+    Choose, ChooseFile, Go,
     engine::{Engine, RECENT_JOBS},
     theme::{self, main_button},
 };
@@ -40,7 +40,7 @@ struct Asking {
 impl Imports {
     /// Lets the user pick a file, and starts importing it.
     pub fn choose(&mut self, engine: &Engine, choose_file: &mut ChooseFile, into: Option<Place>) {
-        let Some(file) = choose_file() else {
+        let Some(file) = choose_file(Choose::Model) else {
             return;
         };
         let name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -55,7 +55,8 @@ impl Imports {
         }
     }
 
-    /// Shows imports that are waiting, running or have just ended. `here` is the open project.
+    /// Shows imports that are waiting, running or have just ended. `here` is the open project. This
+    /// goes in the sidebar, because these come and go and would push a page around.
     pub(crate) fn show(
         &mut self,
         ui: &mut Ui,
@@ -84,52 +85,14 @@ impl Imports {
             if self.dismissed.contains(&job.id) {
                 continue;
             }
-            let name = &request.file_name;
-            theme::panel().show(ui, |ui| {
+            let mut done = false;
+            theme::card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| {
-                    let mut done = false;
-                    match job.state {
-                        JobState::Queued | JobState::Running => {
-                            if job.state == JobState::Running {
-                                ui.spinner();
-                                ui.label(format!("Reading {name}…"));
-                            } else {
-                                ui.label(format!("{name} is waiting its turn."));
-                            }
-                            if job.cancel_requested {
-                                ui.weak("Cancelling…");
-                            } else if ui.button("Cancel").clicked() {
-                                engine.cancel(job.id);
-                            }
-                        }
-                        JobState::Completed => {
-                            let id = job.result.as_ref().and_then(|r| r["project"].as_i64());
-                            ui.label(match request.into {
-                                None => format!("{name} is in your library."),
-                                Some(_) => format!("{name} was added to its project."),
-                            });
-                            if let Some(id) = id
-                                && ui.button("Open it").clicked()
-                            {
-                                go = Some(Go::Project(ProjectId(id)));
-                                done = true;
-                            }
-                            done |= ui.button("Dismiss").clicked();
-                        }
-                        JobState::Failed | JobState::Cancelled => {
-                            let reason = job.error.as_deref();
-                            let reason = reason.unwrap_or("The import was cancelled.");
-                            let text = format!("{name} wasn't imported. {reason}");
-                            ui.colored_label(theme::ERROR, text);
-                            done = ui.button("Dismiss").clicked();
-                        }
-                    }
-                    if done {
-                        self.dismissed.insert(job.id);
-                    }
-                });
+                go = show_job(ui, engine, job, request, &mut done).or(go.take());
             });
+            if done {
+                self.dismissed.insert(job.id);
+            }
         }
         go
     }
@@ -159,6 +122,62 @@ impl Imports {
             self.asking = Some(asking);
         }
     }
+}
+
+/// Sets `done` once the user has seen it.
+fn show_job(
+    ui: &mut Ui,
+    engine: &Engine,
+    job: &Job,
+    request: &ImportRequest,
+    done: &mut bool,
+) -> Option<Go> {
+    let name = &request.file_name;
+    let mut go = None;
+    match job.state {
+        JobState::Queued => {
+            ui.label(format!("{name} is waiting its turn."));
+        }
+        JobState::Running => {
+            ui.horizontal_wrapped(|ui| {
+                ui.spinner();
+                ui.label(format!("Reading {name}…"));
+            });
+        }
+        JobState::Completed => {
+            ui.label(match request.into {
+                None => format!("{name} is in your library."),
+                Some(_) => format!("{name} was added to its project."),
+            });
+        }
+        JobState::Failed | JobState::Cancelled => {
+            let reason = job.error.as_deref();
+            let reason = reason.unwrap_or("The import was cancelled.");
+            let text = format!("{name} wasn't imported. {reason}");
+            ui.colored_label(theme::ERROR, text);
+        }
+    }
+    ui.horizontal_wrapped(|ui| match job.state {
+        JobState::Queued | JobState::Running if job.cancel_requested => {
+            ui.weak("Cancelling…");
+        }
+        JobState::Queued | JobState::Running => {
+            if ui.button("Cancel").clicked() {
+                engine.cancel(job.id);
+            }
+        }
+        JobState::Completed | JobState::Failed | JobState::Cancelled => {
+            let id = job.result.as_ref().and_then(|r| r["project"].as_i64());
+            if let Some(id) = id
+                && ui.button("Open it").clicked()
+            {
+                go = Some(Go::Project(ProjectId(id)));
+                *done = true;
+            }
+            *done |= ui.button("Dismiss").clicked();
+        }
+    });
+    go
 }
 
 fn load(engine: &Engine) -> Result<Vec<(Job, ImportRequest)>, Error> {

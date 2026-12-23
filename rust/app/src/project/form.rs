@@ -1,8 +1,12 @@
 //! Where the picked objects are and how large, as numbers to change.
 
-use super::{Act, BED, plate_name, short};
+use super::{
+    Act, BED,
+    boxes::{Change, FAR, is_rounding, numbers},
+    plate_name, short,
+};
 use crate::theme;
-use eframe::egui::{Checkbox, DragValue, Grid, Ui};
+use eframe::egui::{Checkbox, Ui};
 use std::ops::RangeInclusive;
 use studio_edit::{Axis, Edit, MAX_TURN};
 use studio_mesh::{Bounds, MAX_COORDINATE};
@@ -35,7 +39,6 @@ impl Default for Form {
 }
 
 const AXES: [(Axis, &str); 3] = [(Axis::X, "X"), (Axis::Y, "Y"), (Axis::Z, "Z")];
-const FAR: RangeInclusive<f64> = -MAX_COORDINATE..=MAX_COORDINATE;
 /// Nothing smaller could be seen, let alone printed.
 const SIZES: RangeInclusive<f64> = 0.001..=MAX_COORDINATE;
 const TURNS: RangeInclusive<f64> = -MAX_TURN..=MAX_TURN;
@@ -53,33 +56,6 @@ pub fn copy(objects: Vec<u32>) -> Edit {
 fn corner(bounds: &Bounds) -> [f64; 3] {
     let [x, y] = [0, 1].map(|axis| (bounds.min[axis] + bounds.max[axis]) / 2.0);
     [x, y, bounds.min[2]]
-}
-
-/// Which of three numbers is changing, and whether it still is.
-#[derive(Clone, Copy, PartialEq)]
-enum Change {
-    Still(usize),
-    Done(usize),
-}
-
-impl Change {
-    fn axis(self) -> usize {
-        let (Self::Still(axis) | Self::Done(axis)) = self;
-        axis
-    }
-}
-
-/// What a box says for a number: up to three decimals.
-fn shown(value: f64) -> String {
-    let text = format!("{value:.3}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    // Tiny negative numbers would leave a lone minus sign.
-    (if text == "-0" { "0" } else { text }).to_owned()
-}
-
-/// Whether a number only differs because its box didn't show every digit of the old one.
-fn is_rounding(new: f64, old: f64) -> bool {
-    new == old || shown(old).parse() == Ok(new)
 }
 
 impl Form {
@@ -301,49 +277,6 @@ fn step(change: Change, same: bool, edit: Edit) -> Act {
     }
 }
 
-/// Three numbers in a row, to drag or type.
-fn numbers(
-    ui: &mut Ui,
-    title: &str,
-    unit: &str,
-    range: RangeInclusive<f64>,
-    speed: f64,
-    values: &mut [f64; 3],
-) -> Option<Change> {
-    let mut change = None;
-    ui.small(format!("{title} ({unit})"));
-    let grid = Grid::new(title).num_columns(3).spacing([6.0, 4.0]);
-    grid.show(ui, |ui| {
-        ui.spacing_mut().button_padding.x = 6.0;
-        for (axis, (value, (_, name))) in values.iter_mut().zip(AXES).enumerate() {
-            let number = DragValue::new(value)
-                .speed(speed)
-                .range(range.clone())
-                // Otherwise it would change numbers that nobody touched.
-                .clamp_existing_to_range(false)
-                .max_decimals(3)
-                .custom_formatter(|value, _| shown(value))
-                .prefix(format!("{name} "))
-                .update_while_editing(false);
-            let response = ui.add_sized([82.0, 28.0], number);
-            let label = format!("{title} {name}");
-            response.widget_info(|| {
-                eframe::egui::WidgetInfo::labeled(eframe::egui::Role::SpinButton, true, &label)
-            });
-            if response.drag_stopped() {
-                change = Some(Change::Done(axis));
-            } else if response.changed() {
-                change = Some(if response.dragged() {
-                    Change::Still(axis)
-                } else {
-                    Change::Done(axis)
-                });
-            }
-        }
-    });
-    change
-}
-
 /// A button for each axis. Gives back which was clicked.
 fn buttons(ui: &mut Ui, title: &str, name: impl Fn(&str) -> String) -> Option<(usize, Axis)> {
     let mut clicked = None;
@@ -356,36 +289,4 @@ fn buttons(ui: &mut Ui, title: &str, name: impl Fn(&str) -> String) -> Option<(u
         }
     });
     clicked
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_what_a_box_cannot_show_counts_as_rounding() {
-        for (value, text) in [
-            (20.0, "20"),
-            (0.5, "0.5"),
-            (100.0, "100"),
-            (-12.3456, "-12.346"),
-            (123_456.789, "123456.789"),
-            (-0.0001, "0"),
-            (1.0 / 3.0, "0.333"),
-        ] {
-            assert_eq!(shown(value), text);
-            // Clicking into a box and out again isn't a change.
-            assert!(is_rounding(text.parse().unwrap(), value), "{value}");
-            assert!(is_rounding(value, value));
-        }
-        // Everything else is, however small.
-        for (new, old) in [
-            (500.001, 500.0),
-            (0.0014, 0.001),
-            (0.3334, 1.0 / 3.0),
-            (999_999.999, 1_000_000.0),
-        ] {
-            assert!(!is_rounding(new, old), "{old} to {new}");
-        }
-    }
 }

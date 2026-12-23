@@ -1,0 +1,227 @@
+//! A window to test with, and what a person would do in it.
+#![allow(dead_code, reason = "each test program uses only some of these")]
+
+use eframe::egui::{self, accesskit::Role};
+use egui_kittest::{Harness, kittest::Queryable as _};
+use std::{
+    ops::{Deref, DerefMut},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    thread,
+    time::{Duration, Instant},
+};
+use studio_app::{Engine, StudioApp};
+use studio_core::Store;
+use studio_reference::repository;
+use studio_worker::{Limits, Worker};
+
+/// Windows' own software renderer crashes when several windows draw at once, so the tests take
+/// turns.
+static TURN: Mutex<()> = Mutex::new(());
+
+pub struct Window {
+    pub harness: Harness<'static, StudioApp>,
+    // Last, so the window is gone before the next one opens.
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl Deref for Window {
+    type Target = Harness<'static, StudioApp>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.harness
+    }
+}
+
+impl DerefMut for Window {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.harness
+    }
+}
+
+/// The file the user will pick next.
+pub type Picked = Arc<Mutex<Option<PathBuf>>>;
+
+pub fn open(folder: &Path) -> (Window, Picked) {
+    let picked = Picked::default();
+    let (choice, folder) = (picked.clone(), folder.to_owned());
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let harness = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .wgpu()
+        .build_eframe(move |context| {
+            let egui = context.egui_ctx.clone();
+            let engine = Store::open(&folder).and_then(|store| {
+                let worker = Worker {
+                    program: env!("CARGO_BIN_EXE_vocs-3d-studio").into(),
+                    limits: Limits::default(),
+                };
+                Engine::start(store, worker, Arc::new(move || egui.request_repaint()))
+            });
+            let choose = Box::new(move |_| choice.lock().unwrap().take());
+            StudioApp::new(context, engine, choose)
+        });
+    let window = Window {
+        harness,
+        _turn: turn,
+    };
+    (window, picked)
+}
+
+/// Draws until this text shows up. Imports run in the background, so they take a moment.
+pub fn wait_for(window: &mut Window, text: &str) {
+    wait_until(window, |window| {
+        window.query_by_label_contains(text).is_some()
+    });
+}
+
+pub fn wait_until(window: &mut Window, ready: impl Fn(&Window) -> bool) {
+    let started = Instant::now();
+    loop {
+        window.run_steps(2);
+        if ready(window) {
+            return;
+        }
+        if started.elapsed() > Duration::from_secs(20) {
+            let test = thread::current().name().unwrap_or_default().to_owned();
+            shot(window, &format!("stuck-{test}"));
+            panic!("it never happened");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+pub fn click(window: &mut Window, label: &str) {
+    window.get_by_label(label).click();
+    window.run_steps(4);
+}
+
+pub fn type_into(window: &mut Window, label: &str, text: &str) {
+    let find = |window: &Window| window.get_by_role_and_label(Role::TextInput, label).focus();
+    find(window);
+    window.run_steps(2);
+    window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
+    window.run_steps(1);
+    window
+        .get_by_role_and_label(Role::TextInput, label)
+        .type_text(text);
+    window.run_steps(3);
+}
+
+/// Number boxes have a fixed width, so a long name next to one could end up under it.
+fn nothing_is_covered(window: &Window, name: &str) {
+    for number in window.query_all_by_role(Role::SpinButton) {
+        for label in window.query_all_by_role(Role::Label) {
+            let covered = number.rect().intersect(label.rect());
+            assert!(
+                covered.width() < 1.0 || covered.height() < 1.0,
+                "{name}: a number is on top of {:?}",
+                label.value()
+            );
+        }
+    }
+}
+
+/// Set STUDIO_SHOTS to a folder to look at the screens.
+pub fn shot(window: &mut Window, name: &str) {
+    nothing_is_covered(window, name);
+    let image = window.render().expect("the window should render");
+    if let Some(folder) = std::env::var_os("STUDIO_SHOTS") {
+        image
+            .save(Path::new(&folder).join(format!("{name}.png")))
+            .unwrap();
+    }
+    let background = *image.get_pixel(image.width() - 3, image.height() - 3);
+    let drawn = image.pixels().filter(|pixel| **pixel != background).count();
+    assert!(drawn > 5000, "{name}: only {drawn} pixels were drawn");
+}
+
+/// Opens a project made from one of the recorded models.
+pub fn with_model(name: &str) -> (tempfile::TempDir, Window, Picked) {
+    with_file(&repository().join("rust/reference/inputs").join(name))
+}
+
+/// Opens a project made from this model.
+pub fn with_file(path: &Path) -> (tempfile::TempDir, Window, Picked) {
+    let name = path.file_name().unwrap().to_str().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let (mut window, picked) = open(folder.path());
+    window.run_steps(3);
+    *picked.lock().unwrap() = Some(path.to_owned());
+    click(&mut window, "Import model");
+    if name.ends_with(".stl") {
+        click(&mut window, "Import");
+    }
+    wait_for(&mut window, &format!("{name} is in your library."));
+    click(&mut window, "Open it");
+    wait_until(&mut window, |window| {
+        window
+            .query_by_label_contains("Reading the shapes")
+            .is_none()
+    });
+    (folder, window, picked)
+}
+
+pub fn press(window: &mut Window, label: &str) {
+    window.get_by_role_and_label(Role::Button, label).click();
+    window.run_steps(4);
+}
+
+/// For when several things have the same name.
+pub fn press_last(window: &mut Window, label: &str) {
+    let found = window.get_all_by_role_and_label(Role::Button, label);
+    found.last().unwrap().click();
+    window.run_steps(4);
+}
+
+/// Types into one of the number boxes, as after a double click on it.
+pub fn set_number(window: &mut Window, label: &str, value: &str) {
+    let find = |window: &Window| window.get_by_role_and_label(Role::SpinButton, label).rect();
+    // Long forms scroll.
+    window
+        .get_by_role_and_label(Role::SpinButton, label)
+        .scroll_to_me();
+    window.run_steps(3);
+    let at = find(window).center();
+    window.drag_at(at);
+    window.run_steps(1);
+    window.drop_at(at);
+    window.run_steps(2);
+    window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
+    window.run_steps(1);
+    window.event(egui::Event::Text(value.to_owned()));
+    window.run_steps(1);
+    window.key_press(egui::Key::Enter);
+    window.run_steps(4);
+}
+
+pub fn saved(folder: &Path) -> (i64, studio_scene::Scene<i64>) {
+    // The window has the library open, so this looks at a copy.
+    let copy = tempfile::tempdir().unwrap();
+    for name in ["studio.sqlite3", "studio.sqlite3-wal"] {
+        let from = folder.join(name);
+        if from.exists() {
+            std::fs::copy(from, copy.path().join(name)).unwrap();
+        }
+    }
+    let store = Store::open(copy.path()).unwrap();
+    let project = store.projects().unwrap().remove(0);
+    let scene = store
+        .revision(project.id, project.current_revision)
+        .unwrap()
+        .scene;
+    (
+        project.current_revision,
+        serde_json::from_value(scene).unwrap(),
+    )
+}
+
+pub fn hold(window: &mut Window, at: egui::Pos2, pressed: bool) {
+    window.event(egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    });
+    window.run_steps(2);
+}

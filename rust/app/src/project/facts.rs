@@ -41,8 +41,7 @@ pub fn show_object(ui: &mut Ui, scene: &Scene<i64>, id: u32) {
     theme::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
         let facts = Grid::new("facts").num_columns(2).spacing([14.0, 2.0]);
-        facts.show(ui, |ui| {
-            ui.spacing_mut().interact_size.y = 18.0;
+        facts.min_row_height(18.0).show(ui, |ui| {
             let mut fact = |name: &str, value: String| {
                 ui.weak(name);
                 ui.label(value);

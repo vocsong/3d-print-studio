@@ -1,11 +1,11 @@
 //! Splitting a mesh into its separate pieces, and removing some of them.
 
 use crate::{
-    Bounds, MAX_OBJECTS, Mesh, MeshError,
+    Bounds, MAX_OBJECTS, Mesh, MeshError, Transform,
     edges::{Pieces, edges, sides},
     report::{cross, dot, minus},
 };
-use std::collections::HashSet;
+use std::{collections::HashSet, convert::Infallible};
 
 type Point = [f64; 3];
 
@@ -25,38 +25,50 @@ impl Mesh {
     /// Like [`Mesh::pieces`], but a sealed hollow stays with the piece around it. On its own it
     /// would be an inside-out part.
     pub fn bodies(&self) -> Vec<Vec<u32>> {
+        let Ok(bodies) = self.bodies_while(&|| Ok::<_, Infallible>(()));
+        bodies
+    }
+
+    /// Like [`Mesh::bodies`], but stops as soon as `check` fails. With thousands of hollows it
+    /// can take a while.
+    pub fn bodies_while<E>(&self, check: &dyn Fn() -> Result<(), E>) -> Result<Vec<Vec<u32>>, E> {
+        check()?;
         let mut pieces = self.pieces();
         if pieces.len() == 1 {
-            return pieces;
+            return Ok(pieces);
         }
+        check()?;
         let shells: Vec<Shell> = pieces.iter().map(|piece| self.shell(piece)).collect();
-        // The smallest solid that a hollow is inside of.
-        let around = |hollow: usize| {
-            let point = self.corners_of(pieces[hollow][0])[0];
-            let solids = (0..pieces.len()).filter(|&solid| {
-                shells[solid].volume > 0.0
-                    && shells[solid].bounds.contains(&shells[hollow].bounds)
-                    && self.surrounds(&pieces[solid], point)
-            });
-            solids.min_by(|a, b| shells[*a].volume.total_cmp(&shells[*b].volume))
-        };
-        let homes: Vec<Option<usize>> = (0..pieces.len())
-            .map(|piece| {
-                (shells[piece].volume < 0.0)
-                    .then(|| around(piece))
-                    .flatten()
-            })
+        // Smallest first, because a hollow belongs to the smallest solid that it's inside of.
+        let mut solids: Vec<usize> = (0..pieces.len())
+            .filter(|solid| shells[*solid].volume > 0.0)
             .collect();
-        for (hollow, home) in homes.iter().enumerate() {
-            if let Some(home) = home {
-                let triangles = std::mem::take(&mut pieces[hollow]);
-                pieces[*home].extend(triangles);
-                pieces[*home].sort_unstable();
+        solids.sort_by(|a, b| shells[*a].volume.total_cmp(&shells[*b].volume));
+        let mut homes = Vec::new();
+        for (hollow, shell) in shells.iter().enumerate() {
+            if shell.volume >= 0.0 {
+                continue;
             }
+            check()?;
+            let point = self.corners_of(pieces[hollow][0])[0];
+            let home = solids.iter().find(|solid| {
+                shells[**solid].bounds.contains(&shell.bounds)
+                    && self.surrounds(&pieces[**solid], point)
+            });
+            homes.extend(home.map(|home| (hollow, *home)));
+        }
+        let mut grown = HashSet::new();
+        for (hollow, home) in homes {
+            let triangles = std::mem::take(&mut pieces[hollow]);
+            pieces[home].extend(triangles);
+            grown.insert(home);
+        }
+        for home in grown {
+            pieces[home].sort_unstable();
         }
         pieces.retain(|piece| !piece.is_empty());
         pieces.sort_unstable_by_key(|piece| piece[0]);
-        pieces
+        Ok(pieces)
     }
 
     fn corners_of(&self, triangle: u32) -> [Point; 3] {
@@ -65,10 +77,6 @@ impl Mesh {
 
     fn shell(&self, piece: &[u32]) -> Shell {
         let origin = self.corners_of(piece[0])[0];
-        let mut bounds = Bounds {
-            min: origin,
-            max: origin,
-        };
         let triangles: Vec<_> = piece
             .iter()
             .map(|t| self.triangles()[*t as usize])
@@ -78,17 +86,11 @@ impl Mesh {
         let mut six_volumes = 0.0;
         for triangle in piece {
             let corners = self.corners_of(*triangle);
-            for corner in corners {
-                bounds = bounds.with(&Bounds {
-                    min: corner,
-                    max: corner,
-                });
-            }
             let [a, b, c] = corners.map(|corner| minus(corner, origin));
             six_volumes += dot(a, cross(b, c));
         }
         Shell {
-            bounds,
+            bounds: self.placed_bounds_of(piece, &Transform::IDENTITY),
             // An open surface has no inside.
             volume: if closed { six_volumes / 6.0 } else { 0.0 },
         }

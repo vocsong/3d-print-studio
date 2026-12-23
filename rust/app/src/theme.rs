@@ -72,6 +72,11 @@ pub fn panel() -> Frame {
         .inner_margin(Margin::same(14))
 }
 
+/// A small panel for the sidebar.
+pub fn card() -> Frame {
+    panel().inner_margin(Margin::same(10))
+}
+
 pub fn dialog() -> Frame {
     panel().inner_margin(Margin::same(20))
 }
@@ -111,4 +116,47 @@ pub fn field(ui: &mut Ui, label: &str, text: &mut String, limit: usize) -> Respo
         .labelled_by(label.id)
     })
     .inner
+}
+
+/// Shows something that comes and goes, such as a message. egui tells widgets apart by counting
+/// them, so this counts as one either way. Otherwise everything below would seem new each time: an
+/// open menu would close, and a box that's being typed in would lose the keyboard.
+pub fn sometimes<R>(ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    let mut inner = ui.new_child(egui::UiBuilder::new());
+    let shown = contents(&mut inner);
+    let used = inner.min_rect();
+    if used.height() > 0.0 {
+        ui.advance_cursor_after_rect(used);
+    } else {
+        ui.skip_ahead_auto_ids(1);
+    }
+    shown
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_does_not_change_what_is_below_it() {
+        let below = |lines: usize| {
+            let mut found = None;
+            egui::__run_test_ui(|ui| {
+                let top = ui.cursor().top();
+                sometimes(ui, |ui| {
+                    for _ in 0..lines {
+                        ui.label("Something happened.");
+                    }
+                });
+                let button = ui.button("Next");
+                found = Some((button.id, button.rect.top() - top));
+            });
+            found.unwrap()
+        };
+        let (nothing, one, three) = (below(0), below(1), below(3));
+        assert!(nothing.0 == one.0 && one.0 == three.0);
+        // It takes up no room while there's nothing to say.
+        assert_eq!(nothing.1, 0.0);
+        assert!(one.1 > 10.0 && three.1 > one.1);
+    }
 }

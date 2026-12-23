@@ -12,6 +12,9 @@ pub struct Hit {
     pub triangle: u32,
     /// Along the ray, in millimetres.
     pub distance: f64,
+    pub point: [f64; 3],
+    /// Straight out from the surface, towards whoever is looking. Its length is 1.
+    pub facing: [f64; 3],
 }
 
 pub fn as_matrix(transform: &Transform) -> DMat4 {
@@ -21,6 +24,7 @@ pub fn as_matrix(transform: &Transform) -> DMat4 {
 
 pub fn pick(items: &[Item], ray: Ray) -> Option<Hit> {
     let mut nearest: Option<Hit> = None;
+    let mut surface = None;
     for item in items {
         if !crosses_box(ray, item.bounds.min.into(), item.bounds.max.into()) {
             continue;
@@ -39,11 +43,26 @@ pub fn pick(items: &[Item], ray: Ray) -> Option<Hit> {
                     object: item.id,
                     triangle: triangle as u32,
                     distance,
+                    point: (ray.from + ray.direction * distance).to_array(),
+                    facing: [0.0, 0.0, 1.0],
                 });
+                surface = Some((item, corners));
             }
         }
     }
-    nearest
+    let (item, corners) = surface?;
+    let place = as_matrix(&item.transform);
+    let [a, b, c] = corners.map(|corner| place.transform_point3(corner));
+    let facing = (b - a).cross(c - a).normalize_or(-ray.direction);
+    let facing = if facing.dot(ray.direction) > 0.0 {
+        -facing
+    } else {
+        facing
+    };
+    nearest.map(|hit| Hit {
+        facing: facing.to_array(),
+        ..hit
+    })
 }
 
 fn crosses_box(ray: Ray, min: DVec3, max: DVec3) -> bool {

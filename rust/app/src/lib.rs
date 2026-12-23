@@ -18,8 +18,15 @@ use studio_core::{Error, ProjectId};
 
 pub const TITLE: &str = "Vocs 3D Studio";
 
-/// Asks the user for a model file. Tests put their own in place of the system's window.
-pub type ChooseFile = Box<dyn FnMut() -> Option<PathBuf>>;
+/// A kind of file to ask the user for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choose {
+    Model,
+    Picture,
+}
+
+/// Asks the user for a file. Tests put their own in place of the system's window.
+pub type ChooseFile = Box<dyn FnMut(Choose) -> Option<PathBuf>>;
 
 /// What a screen wants the window to do next.
 enum Go {
@@ -92,24 +99,33 @@ impl eframe::App for StudioApp {
                 if library.clicked() {
                     go = Some(Go::Library);
                 }
+                ui.add_space(12.0);
+                let here = self.project.as_ref().map(|project| project.id);
+                let imports = &mut self.imports;
+                let news = ScrollArea::vertical().max_height(ui.available_height() - 70.0);
+                let next = news.show(ui, |ui| imports.show(ui, engine, here)).inner;
+                go = next.or(go.take());
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.small(RichText::new(concat!("Version ", env!("CARGO_PKG_VERSION"))).weak());
-                    ui.small(RichText::new("Early build. Editing and slicing come later.").weak());
+                    ui.small(RichText::new("Early build. Slicing and printing come later.").weak());
                 });
             });
         let page = Frame::new()
             .fill(theme::BASE)
             .inner_margin(Margin::symmetric(20, 18));
         CentralPanel::default().frame(page).show(ui, |ui| {
-            self.problems.retain(|problem| {
-                let mut keep = true;
-                theme::panel().show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.colored_label(theme::ERROR, problem);
-                        keep = !ui.button("Dismiss").clicked();
+            let problems = &mut self.problems;
+            theme::sometimes(ui, |ui| {
+                problems.retain(|problem| {
+                    let mut keep = true;
+                    theme::panel().show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.colored_label(theme::ERROR, problem);
+                            keep = !ui.button("Dismiss").clicked();
+                        });
                     });
+                    keep
                 });
-                keep
             });
             let (imports, choose) = (&mut self.imports, &mut self.choose_file);
             let next = match &mut self.project {

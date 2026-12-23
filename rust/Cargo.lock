@@ -3456,6 +3456,7 @@ dependencies = [
  "egui_kittest",
  "egui_system_font_provider",
  "glam",
+ "image",
  "rfd",
  "serde_json",
  "studio-core",

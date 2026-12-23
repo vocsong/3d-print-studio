@@ -1,6 +1,5 @@
 //! Slow work, kept off the window's thread: copying files in, and running jobs.
 
-use serde_json::json;
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs::File,
@@ -14,7 +13,7 @@ use std::{
     thread::{self, JoinHandle},
 };
 use studio_core::{AssetId, Changes, Error, JobId, JobState, ProjectId, Store};
-use studio_edit::Edit;
+use studio_edit::{Edit, Preview, Saved, record};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_mesh::{Mesh, Unit};
 use studio_scene::Scene;
@@ -28,6 +27,7 @@ pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
 pub struct Engine {
     pub store: Arc<Store>,
+    worker: Worker,
     shared: Arc<Shared>,
     /// `None` once it's closing.
     files: Option<Sender<(PathBuf, Unit, Option<Place>)>>,
@@ -48,24 +48,27 @@ struct Shared {
 /// Meshes by the number of the file that holds them.
 pub type Meshes = HashMap<i64, Arc<Mesh>>;
 
-/// Meshes that are being read. Dropping this stops the reading.
-pub struct Loading {
-    answer: Receiver<Result<Meshes, String>>,
+/// Something slow that's going on in the background.
+pub struct Working<T> {
+    answer: Receiver<Result<T, String>>,
     _wanted: Arc<()>,
 }
 
-impl Loading {
-    /// `None` until everything has been read.
-    pub fn answer(&self) -> Option<Result<Meshes, String>> {
+impl<T> Working<T> {
+    /// `None` until it's done.
+    pub fn answer(&self) -> Option<Result<T, String>> {
         match self.answer.try_recv() {
             Ok(answer) => Some(answer),
             Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => {
-                Some(Err("Reading the shapes stopped unexpectedly.".to_owned()))
-            }
+            Err(TryRecvError::Disconnected) => Some(Err(
+                "Studio stopped working on this unexpectedly.".to_owned(),
+            )),
         }
     }
 }
+
+/// Fails once nobody wants the answer any more.
+type Check<'a> = &'a dyn Fn() -> Result<(), Error>;
 
 impl Shared {
     fn changed(&self) {
@@ -122,7 +125,7 @@ impl Engine {
             })
         };
         let run = {
-            let (store, shared) = (store.clone(), shared.clone());
+            let (store, shared, worker) = (store.clone(), shared.clone(), worker.clone());
             thread::spawn(move || {
                 for () in new_jobs {
                     loop {
@@ -147,6 +150,7 @@ impl Engine {
         };
         Ok(Self {
             store,
+            worker,
             shared,
             files: Some(files),
             jobs: Some(jobs),
@@ -189,8 +193,7 @@ impl Engine {
         scene: &Scene<i64>,
     ) -> Result<(), Error> {
         let scene = serde_json::to_value(scene)?;
-        let operation = json!({ "operation": "edit", "edit": edit });
-        self.step(|changes| changes.revise(project, expected, &scene, &operation))
+        self.step(|changes| changes.revise(project, expected, &scene, &record(edit)))
     }
 
     /// Saves one change and tells the window about it.
@@ -210,32 +213,72 @@ impl Engine {
         }
     }
 
-    /// Reads these mesh files in the background. The answer comes once, all together.
-    pub fn load_meshes(&self, files: BTreeSet<i64>) -> Loading {
+    /// Reads these mesh files. Dropping the answer stops the reading.
+    pub fn load_meshes(&self, files: BTreeSet<i64>) -> Working<Meshes> {
+        self.work(false, move |store, check| {
+            let read = |file: i64| -> Result<_, Error> {
+                check()?;
+                let bytes = store.read_asset(AssetId(file))?;
+                let mesh = Mesh::from_stl(&bytes, Unit::Millimetre);
+                let mesh = mesh.map_err(|error| Error::Job(error.to_string()))?;
+                Ok((file, Arc::new(mesh)))
+            };
+            files.into_iter().map(read).collect()
+        })
+    }
+
+    /// Tries out an edit that changes shapes. Dropping the answer stops it.
+    pub fn preview(&self, scene: Scene<i64>, edit: Edit) -> Working<Preview> {
+        let worker = self.worker.clone();
+        self.work(false, move |store, check| {
+            Preview::make(store, &worker, scene, edit, check)
+        })
+    }
+
+    /// Saves what was tried out, if `expected` is still the latest version. It's saved even if
+    /// the answer is dropped.
+    pub fn save_preview(
+        &self,
+        project: ProjectId,
+        expected: i64,
+        preview: Arc<Preview>,
+    ) -> Working<Saved> {
+        self.work(true, move |store, _| preview.save(store, project, expected))
+    }
+
+    /// `saves` tells the window to read the library again afterwards.
+    pub fn work<T: Send + 'static>(
+        &self,
+        saves: bool,
+        task: impl FnOnce(&Store, Check<'_>) -> Result<T, Error> + Send + 'static,
+    ) -> Working<T> {
         let (send, answer) = channel();
         let wanted = Arc::new(());
         let still_wanted = Arc::downgrade(&wanted);
         let (store, shared) = (self.store.clone(), self.shared.clone());
-        let load = thread::spawn(move || {
-            let read = |file: i64| -> Result<_, String> {
-                let bytes = store
-                    .read_asset(AssetId(file))
-                    .map_err(|error| error.to_string())?;
-                let mesh = Mesh::from_stl(&bytes, Unit::Millimetre);
-                Ok((file, Arc::new(mesh.map_err(|error| error.to_string())?)))
+        let thread = thread::spawn(move || {
+            let check = || {
+                if shared.closing.load(Ordering::Acquire) {
+                    Err(Error::Closing)
+                } else if still_wanted.strong_count() == 0 {
+                    Err(Error::Cancelled)
+                } else {
+                    Ok(())
+                }
             };
-            let go_on = |_: &i64| {
-                still_wanted.strong_count() > 0 && !shared.closing.load(Ordering::Acquire)
-            };
-            let meshes = files.into_iter().take_while(go_on).map(read).collect();
+            let done = task(&store, &check).map_err(|error| error.to_string());
             // Nobody is waiting if the user has moved on.
-            let _ = send.send(meshes);
-            (shared.wake)();
+            let _ = send.send(done);
+            if saves {
+                shared.changed();
+            } else {
+                (shared.wake)();
+            }
         });
         let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
         threads.retain(|thread| !thread.is_finished());
-        threads.push(load);
-        Loading {
+        threads.push(thread);
+        Working {
             answer,
             _wanted: wanted,
         }
@@ -279,7 +322,7 @@ mod tests {
         let files: BTreeSet<i64> = (0..400).map(add).collect();
         let engine = Engine::start(store, Worker::this_program().unwrap(), Arc::new(|| {}));
         let engine = engine.unwrap();
-        let wait = |loading: &Loading| {
+        let wait = |loading: &Working<Meshes>| {
             loop {
                 if let Some(answer) = loading.answer() {
                     break answer;

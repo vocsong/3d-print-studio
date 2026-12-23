@@ -2,7 +2,7 @@ mod common;
 
 use common::describe;
 use serde_json::{Value, json};
-use std::fs;
+use std::{cell::Cell, fs};
 use studio_mesh::{Combine, Keep, Mesh, MeshError, Model, Repair, Transform, Unit};
 use studio_reference::{Edit, cases, differences, edits};
 
@@ -390,6 +390,60 @@ fn pieces_to_remove_must_be_named_once_and_repairs_have_limits() {
     assert!(smallest(1).is_ok() && smallest(12).is_ok());
     for bad in [0, 13, 1001] {
         assert!(smallest(bad).is_err(), "{bad}");
+    }
+}
+
+/// A cube with 1,000 hollows, and 1,000 small cubes next to it.
+#[test]
+fn thousands_of_pieces_are_found_quickly_and_the_search_can_be_stopped() {
+    let cube = block([0.0; 3], [1.0; 3]);
+    let (mut corners, mut triangles) = (Vec::new(), Vec::new());
+    let mut add = |corner: [f64; 3], size: f64, hollow: bool| {
+        let base = corners.len() as u32;
+        corners.extend(cube.vertices().iter().map(|vertex| {
+            std::array::from_fn::<_, 3, _>(|axis| corner[axis] + f64::from(vertex[axis]) * size)
+        }));
+        triangles.extend(cube.triangles().iter().map(|&[a, b, c]| {
+            let [b, c] = if hollow { [c, b] } else { [b, c] };
+            [a + base, b + base, c + base]
+        }));
+    };
+    add([0.0; 3], 100.0, false);
+    for number in 0..1000_u32 {
+        let place = [number % 10, number / 10 % 10, number / 100];
+        let place = place.map(|step| 5.0 + 9.0 * f64::from(step));
+        add(place, 1.0, true);
+        add([place[0] + 200.0, place[1], place[2]], 1.0, false);
+    }
+    let mesh = Mesh::new(&corners, &triangles).unwrap();
+
+    let asked = Cell::new(0);
+    let count = || {
+        asked.set(asked.get() + 1);
+        Ok::<_, ()>(())
+    };
+    let bodies = mesh.bodies_while(&count).unwrap();
+    assert_eq!(bodies, mesh.bodies());
+    assert_eq!(bodies.len(), 1001);
+    assert_eq!(bodies[0].len(), 12 * 1001);
+    assert!(asked.get() > 1000);
+    let stop = || {
+        asked.set(asked.get() + 1);
+        Err("enough")
+    };
+    asked.set(0);
+    assert_eq!(mesh.bodies_while(&stop), Err("enough"));
+    assert_eq!(asked.get(), 1);
+
+    let turned = Transform::new([
+        [0.0, -2.0, 0.0, 7.0],
+        [2.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 2.0, -1.0],
+    ])
+    .unwrap();
+    for body in bodies.iter().step_by(300) {
+        let alone = mesh.only(body).unwrap().placed_bounds(&turned).unwrap();
+        assert_eq!(mesh.placed_bounds_of(body, &turned), alone);
     }
 }
 

@@ -10,7 +10,7 @@ use std::{
     process::ExitCode,
     sync::Arc,
 };
-use studio_app::{ChooseFile, Engine, StudioApp, TITLE};
+use studio_app::{Choose, ChooseFile, Engine, StudioApp, TITLE};
 use studio_core::{Error, Store};
 use studio_worker::{Failure, Output, WORKER_FLAG, Worker, run_worker};
 
@@ -128,11 +128,17 @@ fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> Studi
         let wake = Arc::new(move || context.request_repaint());
         Engine::start(store, Worker::this_program()?, wake)
     };
-    let choose_file: ChooseFile = Box::new(|| {
-        rfd::FileDialog::new()
-            .set_title("Import a model")
-            .add_filter("3D models", &["stl", "step", "stp", "3mf", "glb", "gltf"])
-            .pick_file()
+    let choose_file: ChooseFile = Box::new(|kind| {
+        let window = rfd::FileDialog::new();
+        let window = match kind {
+            Choose::Model => window
+                .set_title("Import a model")
+                .add_filter("3D models", &["stl", "step", "stp", "3mf", "glb", "gltf"]),
+            Choose::Picture => window
+                .set_title("Choose a picture")
+                .add_filter("Pictures", &["png", "jpg", "jpeg"]),
+        };
+        window.pick_file()
     });
     StudioApp::new(context, engine(), choose_file)
 }

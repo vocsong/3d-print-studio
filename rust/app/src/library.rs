@@ -116,12 +116,9 @@ impl LibraryPage {
         ui.add_space(6.0);
         self.show_filters(ui);
         ui.add_space(6.0);
-        if let Some(problem) = &self.problem {
-            ui.colored_label(theme::ERROR, problem);
-        }
-        let imported = imports.show(ui, engine, None);
+        theme::sometimes(ui, |ui| show_problem(ui, self.problem.as_deref()));
         let opened = self.show_projects(ui, engine);
-        self.show_dialog(ui, engine).or(opened).or(imported)
+        self.show_dialog(ui, engine).or(opened)
     }
 
     fn load(&mut self, engine: &Engine) {

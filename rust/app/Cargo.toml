@@ -24,6 +24,7 @@ studio-worker = { path = "../crates/worker" }
 
 [dev-dependencies]
 egui_kittest = { version = "=0.38.1", features = ["eframe", "wgpu"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 studio-reference = { path = "../reference" }
 tempfile = "3"
 
