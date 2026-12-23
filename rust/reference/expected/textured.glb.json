@@ -1,0 +1,228 @@
+{
+ "input": "rust/reference/inputs/textured.glb",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      0.0,
+      -100.0,
+      0.0
+     ],
+     [
+      100.0,
+      0.0,
+      16.0
+     ]
+    ],
+    "dimensions": [
+     100.0,
+     100.0,
+     16.0
+    ],
+    "displayColor": "#FFFFFFFF",
+    "geometryReport": {
+     "boundaryEdges": 48,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 288,
+     "vertices": 169,
+     "volumeMm3": null,
+     "watertight": false,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Repeated",
+    "objectId": "obj-294773a09e2a6a4bbbb6-0001",
+    "sourceNode": 0,
+    "sourcePrimitive": 0,
+    "storedFiles": [
+     "mesh",
+     "preview",
+     "texture"
+    ],
+    "trianglesSha256": "ace327f7134fd064552ef8ba0701084936b7dad3bc763c2a40a2664c81322560"
+   },
+   {
+    "bounds": [
+     [
+      120.0,
+      -100.0,
+      0.0
+     ],
+     [
+      220.0,
+      0.0,
+      16.0
+     ]
+    ],
+    "dimensions": [
+     100.0,
+     100.0,
+     16.0
+    ],
+    "displayColor": "#FFFFFFFF",
+    "geometryReport": {
+     "boundaryEdges": 48,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 288,
+     "vertices": 169,
+     "volumeMm3": null,
+     "watertight": false,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     120.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Mirrored",
+    "objectId": "obj-294773a09e2a6a4bbbb6-0002",
+    "sourceNode": 1,
+    "sourcePrimitive": 0,
+    "storedFiles": [
+     "mesh",
+     "preview",
+     "texture"
+    ],
+    "trianglesSha256": "ace327f7134fd064552ef8ba0701084936b7dad3bc763c2a40a2664c81322560"
+   },
+   {
+    "bounds": [
+     [
+      240.0,
+      -100.0,
+      0.0
+     ],
+     [
+      340.0,
+      0.0,
+      16.0
+     ]
+    ],
+    "dimensions": [
+     100.0,
+     100.0,
+     16.0
+    ],
+    "displayColor": "#FFFFFFFF",
+    "geometryReport": {
+     "boundaryEdges": 48,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 288,
+     "vertices": 169,
+     "volumeMm3": null,
+     "watertight": false,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     240.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Stretched",
+    "objectId": "obj-294773a09e2a6a4bbbb6-0003",
+    "sourceNode": 2,
+    "sourcePrimitive": 0,
+    "storedFiles": [
+     "mesh",
+     "preview",
+     "texture"
+    ],
+    "trianglesSha256": "ace327f7134fd064552ef8ba0701084936b7dad3bc763c2a40a2664c81322560"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-294773a09e2a6a4bbbb6-0001",
+     "obj-294773a09e2a6a4bbbb6-0002",
+     "obj-294773a09e2a6a4bbbb6-0003"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "Active scene hierarchy converted from Y-up/metres to Z-up/millimetres.",
+     "feature": "coordinateFrame",
+     "status": "transformed"
+    },
+    {
+     "detail": "Supported embedded PNG/JPEG textures regenerated as opaque PNG in display GLBs. No printable filament inferred.",
+     "feature": "baseColorTextures",
+     "status": "transformed"
+    }
+   ],
+   "format": "glb",
+   "originalFilename": "textured.glb",
+   "schemaVersion": 1,
+   "sourceUnits": "m"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "294773a09e2a6a4bbbb6dfc759d710bf7a1e446fc9a4d521d238caa2b9207815",
+ "units": "mm"
+}

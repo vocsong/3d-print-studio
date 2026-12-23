@@ -17,15 +17,80 @@ pub struct Hit {
     pub facing: [f64; 3],
 }
 
+/// A place the brush went over.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dab {
+    pub hit: Hit,
+    /// What was at the pixel before, if that was the same object, and how wide a pixel is there.
+    pub before: Option<(Hit, f64)>,
+    /// Which way the user is looking there.
+    pub looking: [f64; 3],
+}
+
+impl Dab {
+    /// `ray` is what found `hit`.
+    pub fn new(hit: Hit, before: Option<Hit>, ray: Ray) -> Self {
+        let aside = |before: &Hit| {
+            let way = DVec3::from(hit.point) - DVec3::from(before.point);
+            way.cross(ray.direction).length()
+        };
+        let before = before.filter(|before| before.object == hit.object);
+        Self {
+            hit,
+            before: before.map(|before| (before, aside(&before))),
+            looking: ray.direction.to_array(),
+        }
+    }
+}
+
 pub fn as_matrix(transform: &Transform) -> DMat4 {
     let [x, y, z] = transform.rows().map(DVec4::from);
     DMat4::from_cols(x, y, z, DVec4::W).transpose()
 }
 
 pub fn pick(items: &[Item], ray: Ray) -> Option<Hit> {
+    pick_among(items, None, ray)
+}
+
+/// The same as [`pick`] for each ray, but much less work. The rays must go through a straight
+/// line on the screen.
+pub fn pick_row(items: &[Item], rays: &[Ray]) -> Vec<Option<Hit>> {
+    let (Some(first), Some(last)) = (rays.first(), rays.last()) else {
+        return Vec::new();
+    };
+    // Together the rays make a flat fan. Only triangles that cross it can be hit.
+    let fan = first.direction.cross(last.direction).normalize_or_zero();
+    let crossing = |item: &Item| {
+        let place = as_matrix(&item.transform);
+        let sides: Vec<f64> = item
+            .mesh
+            .vertices()
+            .iter()
+            .map(|vertex| {
+                let point = place.transform_point3(DVec3::from(vertex.map(f64::from)));
+                fan.dot(point - first.from)
+            })
+            .collect();
+        // Leaves room for rounding.
+        let crosses = |triangle: &&[u32; 3]| {
+            let sides = triangle.map(|corner| sides[corner as usize]);
+            sides.iter().any(|side| *side <= 1e-4) && sides.iter().any(|side| *side >= -1e-4)
+        };
+        let triangles = item.mesh.triangles().iter().zip(0..);
+        let crossing = triangles.filter(|(triangle, _)| crosses(triangle));
+        crossing.map(|(_, number)| number).collect()
+    };
+    let few: Option<Vec<Vec<u32>>> = (rays.len() > 1).then(|| items.iter().map(crossing).collect());
+    rays.iter()
+        .map(|ray| pick_among(items, few.as_deref(), *ray))
+        .collect()
+}
+
+/// `few` are the triangles of each item that could be hit, if that's known.
+fn pick_among(items: &[Item], few: Option<&[Vec<u32>]>, ray: Ray) -> Option<Hit> {
     let mut nearest: Option<Hit> = None;
     let mut surface = None;
-    for item in items {
+    for (number, item) in items.iter().enumerate() {
         if !crosses_box(ray, item.bounds.min.into(), item.bounds.max.into()) {
             continue;
         }
@@ -34,20 +99,26 @@ pub fn pick(items: &[Item], ray: Ray) -> Option<Hit> {
         let back = as_matrix(&item.transform).inverse();
         let from = back.transform_point3(ray.from);
         let direction = back.transform_vector3(ray.direction);
-        for (triangle, corners) in item.mesh.corners().enumerate() {
+        let (vertices, triangles) = (item.mesh.vertices(), item.mesh.triangles());
+        let mut test = |triangle: u32| {
+            let corners = triangles[triangle as usize].map(|corner| vertices[corner as usize]);
             let corners = corners.map(|corner| DVec3::from(corner.map(f64::from)));
             if let Some(distance) = crosses_triangle(from, direction, corners)
                 && nearest.is_none_or(|hit| distance < hit.distance)
             {
                 nearest = Some(Hit {
                     object: item.id,
-                    triangle: triangle as u32,
+                    triangle,
                     distance,
                     point: (ray.from + ray.direction * distance).to_array(),
                     facing: [0.0, 0.0, 1.0],
                 });
                 surface = Some((item, corners));
             }
+        };
+        match few {
+            Some(few) => few[number].iter().copied().for_each(&mut test),
+            None => (0..triangles.len() as u32).for_each(&mut test),
         }
     }
     let (item, corners) = surface?;

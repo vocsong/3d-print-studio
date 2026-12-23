@@ -11,8 +11,9 @@ use studio_mesh::Bounds;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mark {
     points: Vec<DVec3>,
-    /// Goes back to the first point, and is filled in lightly.
+    /// Goes back to the first point.
     closed: bool,
+    filled: bool,
 }
 
 impl Mark {
@@ -20,6 +21,7 @@ impl Mark {
         Self {
             points: vec![from.into(), to.into()],
             closed: false,
+            filled: false,
         }
     }
 
@@ -33,6 +35,15 @@ impl Mark {
         Self {
             points: around.collect(),
             closed: true,
+            filled: true,
+        }
+    }
+
+    /// Only the edge of a circle, so what's under it can be seen.
+    pub fn outline(middle: [f64; 3], facing: [f64; 3], diameter: f64) -> Self {
+        Self {
+            filled: false,
+            ..Self::circle(middle, facing, diameter)
         }
     }
 
@@ -42,6 +53,7 @@ impl Mark {
         Self {
             points: corners.map(|(i, j)| DVec3::new(x + i, y + j, z)).into(),
             closed: true,
+            filled: true,
         }
     }
 
@@ -97,6 +109,7 @@ impl Mark {
         (points.len() >= 3).then_some(Self {
             points,
             closed: true,
+            filled: true,
         })
     }
 }
@@ -152,7 +165,7 @@ pub fn draw(painter: &Painter, screen: &Screen, marks: &[Mark]) {
         let whole: Vec<_> = steps
             .filter_map(|(from, to)| screen.line(*from, *to))
             .collect();
-        if mark.closed && whole.len() == mark.points.len() {
+        if mark.filled && whole.len() == mark.points.len() {
             let corners = whole.iter().map(|[from, _]| *from).collect();
             painter.add(Shape::convex_polygon(corners, fill, Stroke::NONE));
         }

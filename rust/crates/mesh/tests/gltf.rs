@@ -44,7 +44,7 @@ fn every_recorded_gltf_matches_python() {
             (_, Err(error)) => panic!("{}: {error}", case.name),
         }
     }
-    assert_eq!((matched, refused), (3, 4));
+    assert_eq!((matched, refused), (4, 4));
 }
 
 /// The recorded answers don't include pixels, so these are the values the model was made with.

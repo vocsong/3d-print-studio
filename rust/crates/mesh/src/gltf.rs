@@ -27,7 +27,7 @@ use std::{
 pub const MAX_GLTF_BYTES: usize = 64 * 1024 * 1024;
 const MAX_JSON: usize = 4 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
-const MAX_IMAGE_SIDE: u32 = 2048;
+pub(crate) const MAX_IMAGE_SIDE: u32 = 2048;
 const MAX_PIXELS: u32 = 16_777_216;
 const MAX_VIEWS: usize = 4096;
 /// Rows to check in all tables together. More than a 64 MiB file can hold without describing the

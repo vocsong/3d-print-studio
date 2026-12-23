@@ -1,9 +1,13 @@
 //! What an importer makes of a file that can hold several objects.
 
+use crate::gltf::MAX_IMAGE_SIDE;
 use crate::{Mesh, Transform};
-use image::{ExtendedColorType, ImageEncoder as _, codecs::png::PngEncoder};
+use image::{
+    DynamicImage, ExtendedColorType, ImageDecoder as _, ImageEncoder as _,
+    codecs::png::{PngDecoder, PngEncoder},
+};
 use serde::{Deserialize, Serialize};
-use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
+use std::{borrow::Cow, collections::BTreeMap, io::Cursor, sync::Arc};
 
 pub const MAX_OBJECTS: usize = 128;
 /// Counts a shared mesh once for each object that uses it.
@@ -170,6 +174,21 @@ impl Image {
             .write_image(&self.rgb, self.width, self.height, ExtendedColorType::Rgb8)
             .ok()?;
         Some(png)
+    }
+
+    /// Reads what [`Image::to_png`] wrote. `None` if it's damaged, or larger than any picture here.
+    pub fn from_png(file: &[u8]) -> Option<Self> {
+        let decoder = PngDecoder::new(Cursor::new(file)).ok()?;
+        let (width, height) = decoder.dimensions();
+        if width.max(height) > MAX_IMAGE_SIDE || width.min(height) == 0 {
+            return None;
+        }
+        let pixels = DynamicImage::from_decoder(decoder).ok()?.into_rgb8();
+        Some(Self {
+            width,
+            height,
+            rgb: pixels.into_raw(),
+        })
     }
 }
 

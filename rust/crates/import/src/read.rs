@@ -174,6 +174,8 @@ fn plain_object(position: usize, name: String, mesh: &Mesh, file: String) -> Obj
         corner_colours: BTreeMap::new(),
         vendor_paint: BTreeMap::new(),
         vendor_role: None,
+        support_paint: BTreeMap::new(),
+        seam_paint: BTreeMap::new(),
         lost_paint: LostPaint::default(),
         recipe: None,
         texture: None,
@@ -337,6 +339,8 @@ fn several(model: Model, output: &mut Output) -> Result<Scene<String>, Failure> 
                 })
                 .collect(),
             vendor_role: object.vendor_role.clone(),
+            support_paint: BTreeMap::new(),
+            seam_paint: BTreeMap::new(),
             lost_paint: LostPaint::default(),
             recipe: None,
             texture,

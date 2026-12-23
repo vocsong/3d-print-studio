@@ -106,7 +106,7 @@ impl Pieces {
             self.looking = None;
         } else if self.looking.is_none()
             && let Some(object) = context.object(self.object)
-            && let Some(mesh) = context.meshes.get(&object.mesh)
+            && let Some(mesh) = context.shapes.meshes.get(&object.mesh)
         {
             let (mesh, transform) = (mesh.clone(), object.transform);
             self.looking = Some(

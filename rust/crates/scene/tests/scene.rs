@@ -20,7 +20,10 @@ fn sample() -> Value {
         })
     };
     let mut made_here = object(5);
-    made_here["lost_paint"] = json!({"filaments": 1, "colours": 0, "vendor": 2});
+    made_here["lost_paint"] =
+        json!({"filaments": 1, "supports": 3, "seams": 0, "colours": 0, "vendor": 2});
+    made_here["support_paint"] = json!({"0": "enforce"});
+    made_here["seam_paint"] = json!({"0": "block"});
     made_here["recipe"] = json!({
         "base": {"shape": "block", "width": 20.1, "depth": 12.0, "height": 1.0 / 3.0},
         "edges": {"kind": "round", "size": 2.5},

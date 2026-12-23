@@ -167,6 +167,10 @@ pub fn save_import(changes: &Changes<'_>, imported: Imported) -> Result<Value, E
     if let Some(place) = imported.into {
         return add_to_project(changes, &place, scene, &operation);
     }
+    if scene.filaments.is_empty() {
+        // Something to print and paint with, as in any other new project.
+        scene.filaments = Scene::<i64>::blank().filaments;
+    }
     let project =
         changes.create_project(&imported.title, &serde_json::to_value(scene)?, &operation)?;
     Ok(json!({ "project": project.0 }))

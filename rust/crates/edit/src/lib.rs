@@ -4,6 +4,7 @@
 
 mod build;
 mod letters;
+mod paint;
 mod patch;
 mod picture;
 mod place;
@@ -14,6 +15,7 @@ mod work;
 mod workshop;
 
 pub use letters::{MAX_BLOCKS, MAX_LETTERS, MAX_ROWS};
+pub use paint::{MAX_PALETTE, Paint, Stroke};
 pub use picture::{MAX_PICTURE_BYTES, Shades};
 pub use preview::{Preview, Saved, record};
 pub use work::{EDIT, EditRequest, Edited, File, input_name, work};
@@ -22,9 +24,10 @@ pub use workshop::{FindMesh, Workshop};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, fmt};
 use studio_mesh::{
-    MAX_COORDINATE, MAX_MODEL_TRIANGLES, MAX_OBJECTS, MAX_PAINTED, MeshError, Repair, Transform,
+    Colour, MAX_COORDINATE, MAX_MODEL_TRIANGLES, MAX_OBJECTS, MAX_PAINTED, MeshError, Repair,
+    Transform,
 };
-use studio_scene::{Object, Recipe, Scene};
+use studio_scene::{Filament, Object, Recipe, Scene};
 
 pub const MAX_TURN: f64 = 3600.0;
 pub const SMALLEST_SCALE: f64 = 0.0001;
@@ -205,6 +208,47 @@ pub enum Edit {
         object: u32,
         tolerance: f64,
     },
+
+    AddFilament {
+        material: String,
+        name: Option<String>,
+        colour: Colour,
+    },
+    /// Changes it everywhere it's used.
+    ChangeFilament {
+        filament: Filament,
+    },
+    /// Only one that nothing uses.
+    RemoveFilament {
+        filament: u32,
+    },
+    /// What whole objects are printed with. `None` leaves that open.
+    Assign {
+        objects: Vec<u32>,
+        filament: Option<u32>,
+    },
+    /// Paint on a triangle wins over what its object is printed with.
+    Paint {
+        object: u32,
+        strokes: Vec<Stroke>,
+    },
+    /// Brings objects down to a few filaments, picking the closest colour for each.
+    ReduceFilaments {
+        objects: Vec<u32>,
+        filaments: Vec<u32>,
+        /// Also for what has only a colour from the file.
+        use_colours: bool,
+        change_material: bool,
+    },
+    /// Paints triangles with the closest filament to the picture on them.
+    PaintFromPicture {
+        object: u32,
+        filaments: Vec<u32>,
+    },
+    /// The user has seen that paint was lost.
+    ForgetLostPaint {
+        objects: Vec<u32>,
+    },
 }
 
 /// Which side of a cut to keep. The front is the side its direction points to.
@@ -252,6 +296,14 @@ pub enum Axis {
     Z,
 }
 
+/// What else the user should know about an edit.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Note {
+    pub text: String,
+    /// Something gets lost, or isn't what they might expect.
+    pub warning: bool,
+}
+
 /// Why an edit can't be done, in words for the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditError(String);
@@ -286,7 +338,7 @@ fn need(good: bool, reason: &str) -> Result<()> {
     }
 }
 
-/// Does an edit that only needs to know where things are. See [`Edit::changes_shapes`].
+/// Does an edit that only needs to know where things are. See [`Edit::needs_helper`].
 pub fn apply<F: Clone>(scene: &Scene<F>, edit: &Edit, mesh: FindMesh<'_, F>) -> Result<Scene<F>> {
     let (scene, _) = reshape(scene, edit, &mut workshop::ReadOnly(mesh))?;
     Ok(scene)
@@ -297,7 +349,7 @@ pub fn reshape<F: Clone>(
     scene: &Scene<F>,
     edit: &Edit,
     workshop: &mut dyn Workshop<F>,
-) -> Result<(Scene<F>, Vec<String>)> {
+) -> Result<(Scene<F>, Vec<Note>)> {
     let mut scene = scene.clone();
     let mut notes = Vec::new();
     Editor {
@@ -316,10 +368,20 @@ pub fn reshape<F: Clone>(
 struct Editor<'a, F> {
     scene: &'a mut Scene<F>,
     workshop: &'a mut dyn Workshop<F>,
-    notes: &'a mut Vec<String>,
+    notes: &'a mut Vec<Note>,
 }
 
 impl<F: Clone> Editor<'_, F> {
+    fn tell(&mut self, text: impl Into<String>) {
+        let (text, warning) = (text.into(), false);
+        self.notes.push(Note { text, warning });
+    }
+
+    fn warn(&mut self, text: impl Into<String>) {
+        let (text, warning) = (text.into(), true);
+        self.notes.push(Note { text, warning });
+    }
+
     fn run(&mut self, edit: &Edit, outermost: bool) -> Result<()> {
         match edit {
             Edit::Several { edits } => {
@@ -425,6 +487,25 @@ impl<F: Clone> Editor<'_, F> {
                 self.repair(*object, options)
             }
             Edit::Simplify { object, tolerance } => self.simplify(*object, *tolerance),
+            Edit::AddFilament {
+                material,
+                name,
+                colour,
+            } => self.add_filament(material, name.as_deref(), *colour),
+            Edit::ChangeFilament { filament } => self.change_filament(filament),
+            Edit::RemoveFilament { filament } => self.remove_filament(*filament),
+            Edit::Assign { objects, filament } => self.assign(objects, *filament),
+            Edit::Paint { object, strokes } => self.paint(*object, strokes),
+            Edit::ReduceFilaments {
+                objects,
+                filaments,
+                use_colours,
+                change_material,
+            } => self.reduce_filaments(objects, filaments, *use_colours, *change_material),
+            Edit::PaintFromPicture { object, filaments } => {
+                self.paint_from_picture(*object, filaments)
+            }
+            Edit::ForgetLostPaint { objects } => self.forget_lost_paint(objects),
         }
     }
 
@@ -492,10 +573,10 @@ pub fn check_limits<F>(scene: &Scene<F>) -> Result<()> {
 }
 
 impl Edit {
-    /// Whether it makes or changes shapes, so the helper process has to do it.
-    pub fn changes_shapes(&self) -> bool {
+    /// Whether it makes or changes shapes, or reads pictures, so the helper process has to do it.
+    pub fn needs_helper(&self) -> bool {
         match self {
-            Self::Several { edits } => edits.iter().any(Self::changes_shapes),
+            Self::Several { edits } => edits.iter().any(Self::needs_helper),
             Self::Create { .. }
             | Self::Reshape { .. }
             | Self::Cut { .. }
@@ -508,8 +589,28 @@ impl Edit {
             | Self::AddText { .. }
             | Self::AddPicture { .. }
             | Self::Repair { .. }
-            | Self::Simplify { .. } => true,
+            | Self::Simplify { .. }
+            | Self::PaintFromPicture { .. } => true,
             _ => false,
+        }
+    }
+
+    fn forget_triangles(&mut self) {
+        match self {
+            Self::Several { edits } => edits.iter_mut().for_each(Self::forget_triangles),
+            Self::Paint { strokes, .. } => {
+                strokes
+                    .iter_mut()
+                    .for_each(|stroke| stroke.triangles.clear());
+            }
+            _ => {}
+        }
+    }
+
+    fn reads_pictures(&self) -> bool {
+        match self {
+            Self::Several { edits } => edits.iter().any(Self::reads_pictures),
+            _ => matches!(self, Self::PaintFromPicture { .. }),
         }
     }
 
@@ -537,7 +638,10 @@ impl Edit {
             | Self::MoveToPlate { objects, .. }
             | Self::Group { objects }
             | Self::Ungroup { objects }
-            | Self::Combine { objects, .. } => objects.clone(),
+            | Self::Combine { objects, .. }
+            | Self::Assign { objects, .. }
+            | Self::ReduceFilaments { objects, .. }
+            | Self::ForgetLostPaint { objects } => objects.clone(),
             Self::Place { object, .. }
             | Self::Rename { object, .. }
             | Self::Reshape { object, .. }
@@ -548,7 +652,9 @@ impl Edit {
             | Self::CutBox { object, .. }
             | Self::AddBase { object, .. }
             | Self::Repair { object, .. }
-            | Self::Simplify { object, .. } => vec![*object],
+            | Self::Simplify { object, .. }
+            | Self::Paint { object, .. }
+            | Self::PaintFromPicture { object, .. } => vec![*object],
             Self::AddText { put, .. } | Self::AddPicture { put, .. } => {
                 put.onto.into_iter().collect()
             }
@@ -556,7 +662,10 @@ impl Edit {
             | Self::AddPlate
             | Self::RenamePlate { .. }
             | Self::RemovePlate { .. }
-            | Self::Create { .. } => Vec::new(),
+            | Self::Create { .. }
+            | Self::AddFilament { .. }
+            | Self::ChangeFilament { .. }
+            | Self::RemoveFilament { .. } => Vec::new(),
         }
     }
 
@@ -615,6 +724,14 @@ impl Edit {
             .to_owned(),
             Self::Repair { .. } => "Repaired an object".to_owned(),
             Self::Simplify { .. } => "Simplified an object".to_owned(),
+            Self::AddFilament { .. } => "Added a filament".to_owned(),
+            Self::ChangeFilament { .. } => "Changed a filament".to_owned(),
+            Self::RemoveFilament { .. } => "Removed a filament".to_owned(),
+            Self::Assign { objects, .. } => format!("Changed the filament of {}", count(objects)),
+            Self::Paint { .. } => "Painted an object".to_owned(),
+            Self::ReduceFilaments { .. } => "Used fewer filaments".to_owned(),
+            Self::PaintFromPicture { .. } => "Painted an object from its picture".to_owned(),
+            Self::ForgetLostPaint { .. } => "Accepted that paint was lost".to_owned(),
         }
     }
 }

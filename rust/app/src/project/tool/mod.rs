@@ -1,20 +1,25 @@
 //! Tools that change shapes. A tool shows what it would do, and saves it only when asked to.
 
 mod blocks;
+mod brush;
+mod colours;
 mod cuts;
 mod mend;
 mod menu;
 mod part;
 
 pub use blocks::open_picture;
+pub use brush::{Brush, next_filament};
+pub use colours::{FromPicture, Match};
 pub use menu::{Start, show_add, show_change};
 pub use part::Part;
 
 use crate::{
-    engine::{Engine, Meshes, Working},
+    engine::{Engine, Working},
+    shapes::Shapes,
     text::count,
     theme::{self, main_button},
-    view::{Hit, Mark},
+    view::{Dab, Hit, Layer, Mark, Pointed},
 };
 use eframe::egui::{Grid, Key, RichText, ScrollArea, Ui};
 use std::{sync::Arc, time::Duration};
@@ -35,7 +40,7 @@ pub struct Context<'a> {
     pub scene: &'a Scene<i64>,
     /// The id of the plate that's shown.
     pub plate: &'a str,
-    pub meshes: &'a Meshes,
+    pub shapes: &'a Shapes,
 }
 
 impl Context<'_> {
@@ -63,6 +68,43 @@ pub trait Form {
 
     fn click(&mut self, _: &Hit, _: &Context<'_>) {}
 
+    /// Whether dragging across a part paints it.
+    fn paints(&self) -> bool {
+        false
+    }
+
+    /// The brush went over these.
+    fn brush(&mut self, _: &[Dab], _: &Context<'_>) {}
+
+    /// The brush was lifted.
+    fn lift(&mut self) {}
+
+    /// The brush is above this, or nothing. Returns true if that changes anything.
+    fn hover(&mut self, _: Option<Hit>) -> bool {
+        false
+    }
+
+    /// Escape was pressed. Returns true if that was about something in the form, so the tool
+    /// stays open.
+    fn escape(&mut self) -> bool {
+        false
+    }
+
+    /// What would be gone if the tool closed now, if that's more than a few clicks of work.
+    fn losing(&self) -> Option<String> {
+        None
+    }
+
+    /// Which paint the view should show.
+    fn layer(&self) -> Layer {
+        Layer::Filaments
+    }
+
+    /// Whether it's about colours. Then nothing in the view should be tinted.
+    fn about_colours(&self) -> bool {
+        self.paints()
+    }
+
     fn marks(&self, _: &Context<'_>) -> Vec<Mark> {
         Vec::new()
     }
@@ -87,6 +129,8 @@ pub struct Tool {
     saving: Option<Working<Saved>>,
     /// Whether the keyboard was busy the last time this was drawn.
     typing: bool,
+    /// The user wants to close it, but was told first what that would lose.
+    leaving: bool,
 }
 
 impl Tool {
@@ -103,6 +147,7 @@ impl Tool {
             apply: false,
             saving: None,
             typing: false,
+            leaving: false,
         }
     }
 
@@ -127,6 +172,39 @@ impl Tool {
 
     pub fn marks(&self, context: &Context<'_>) -> Vec<Mark> {
         self.form.marks(context)
+    }
+
+    pub fn paints(&self) -> bool {
+        self.form.paints()
+    }
+
+    pub fn layer(&self) -> Layer {
+        self.form.layer()
+    }
+
+    pub fn about_colours(&self) -> bool {
+        self.form.about_colours()
+    }
+
+    /// What the pointer does while the tool paints.
+    /// Returns true if something changed, so it has to be drawn again.
+    pub fn point(&mut self, pointed: Pointed, context: &Context<'_>) -> bool {
+        match pointed {
+            Pointed::Over(hit) => return self.form.hover(hit),
+            Pointed::Clicked { hit: Some(hit), .. } => self.click(&hit, context),
+            Pointed::Painting(dabs) if self.saving.is_none() => self.form.brush(&dabs, context),
+            Pointed::Painted => self.form.lift(),
+            _ => {}
+        }
+        true
+    }
+
+    /// Whether it can close without losing work. If not, it asks the user about that.
+    pub fn may_leave(&mut self) -> bool {
+        // What's being saved is safe, whatever happens to the tool.
+        let safe = self.saving.is_some() || self.form.losing().is_none();
+        self.leaving = !safe;
+        safe
     }
 
     /// Picks up what got ready in the background. Gives back what was saved, once it is.
@@ -161,7 +239,9 @@ impl Tool {
         theme::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
             // However long the form gets, the buttons stay in sight.
-            let buttons = 3.0 * ui.spacing().interact_size.y + 2.0 * ui.spacing().item_spacing.y;
+            let rows = if self.leaving { 6.0 } else { 3.0 };
+            let space = ui.spacing();
+            let buttons = rows * space.interact_size.y + (rows - 1.0) * space.item_spacing.y;
             ScrollArea::vertical()
                 .max_height(ui.available_height() - buttons)
                 .auto_shrink([false, true])
@@ -185,8 +265,9 @@ impl Tool {
             // go of the keyboard by now.
             let pressed = |key| !self.typing && ui.input(|input| input.key_pressed(key));
             let (enter, escape) = (pressed(Key::Enter), pressed(Key::Escape));
+            let escape = escape && !self.form.escape();
             ui.horizontal(|ui| {
-                let same = |preview: &Arc<Preview>| preview.changed().next().is_none();
+                let same = |preview: &Arc<Preview>| preview.changed().is_empty();
                 let ready = self.saving.is_none()
                     && self.missing.is_none()
                     && self.problem.is_none()
@@ -196,11 +277,31 @@ impl Tool {
                     self.apply = true;
                     ui.ctx().request_repaint();
                 }
-                closed = ui.button("Cancel").clicked() || escape;
+                if ui.button("Cancel").clicked() || escape {
+                    closed = self.may_leave();
+                }
             });
+            closed |= self.show_question(ui);
         });
         self.typing = ui.ctx().egui_wants_keyboard_input();
         closed
+    }
+
+    /// Asks whether work may be lost, if the user wants to leave. Returns true if it may.
+    fn show_question(&mut self, ui: &mut Ui) -> bool {
+        let losing = self.form.losing().filter(|_| self.leaving);
+        let Some(losing) = losing else {
+            self.leaving = false;
+            return false;
+        };
+        ui.colored_label(theme::WARNING, losing);
+        ui.horizontal(|ui| {
+            if ui.button("Keep working").clicked() {
+                self.leaving = false;
+            }
+            ui.button("Throw it away").clicked()
+        })
+        .inner
     }
 
     /// Tries out what the form says now, or saves it if that was asked.
@@ -239,6 +340,19 @@ impl Tool {
                 f64::NEG_INFINITY
             };
             self.asked = Some(asked.clone());
+        }
+        if !asked.1.needs_helper() {
+            self.trying = None;
+            let mesh = |file: &i64| context.shapes.meshes.get(file).cloned();
+            self.problem = None;
+            match Preview::quick(context.scene, asked.1.clone(), &mesh) {
+                Ok(preview) => self.preview = Some(Arc::new(preview)),
+                Err(error) => self.fail(error.to_string()),
+            }
+            self.tried = Some(asked);
+            // The view was drawn before this.
+            ui.ctx().request_repaint();
+            return;
         }
         if !self.apply && (held || now - self.since < PAUSE) {
             let again = Duration::from_secs_f64(PAUSE);
@@ -292,7 +406,12 @@ impl Tool {
         let new = new.filter(|o| self.form.objects().contains(&o.id) || !known(o.id));
         show_facts(ui, Facts::of(old), Facts::of(new));
         for note in &preview.notes {
-            ui.colored_label(theme::WARNING, note);
+            let colour = if note.warning {
+                theme::WARNING
+            } else {
+                theme::TEXT
+            };
+            ui.colored_label(colour, &note.text);
         }
     }
 }
@@ -346,6 +465,9 @@ fn show_facts(ui: &mut Ui, before: Option<Facts>, after: Option<Facts>) {
         return;
     };
     let before = before.map(|facts| facts.rows());
+    if before.as_ref() == Some(&after.rows()) {
+        return;
+    }
     let grid = Grid::new("before and after").spacing([12.0, 2.0]);
     grid.min_row_height(18.0).show(ui, |ui| {
         if before.is_some() {

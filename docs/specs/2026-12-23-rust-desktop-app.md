@@ -127,6 +127,8 @@ S7 lands as several PRs: the 3D view, moving and undoing, changing shapes, filam
 
 Edits that change shapes run in the same kind of second copy as imports, with the same limits. A tool shows what it would do as soon as its values stay the same for a moment, and nothing is saved until **Apply**. Until then the result is only in memory, so trying things out leaves no files behind. On 2026-12-24 every shape edit took less than a second on a 161,604-triangle model on the owner's PC.
 
+Paint covers whole triangles, as in the Python version, and a project can have 30,000 painted ones. Support and seam paint is kept in the project, but no slicer gets it until its mapping is checked. Painting that same model took 9 ms per frame (95th percentile).
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs

@@ -79,30 +79,25 @@ impl<F: Clone> Editor<'_, F> {
         let same = *self.workshop.mesh(&old)? == shape.mesh;
         if !same {
             let object = &mut self.scene.objects[position];
-            let lost = LostPaint {
-                filaments: object.face_filaments.len(),
-                colours: object.corner_colours.len(),
-                vendor: object.vendor_paint.len(),
-            };
+            let lost = object.take_paint();
+            object.lost_paint = object.lost_paint.and(lost);
+            let had_picture = object.texture.take().is_some();
+            let (exact, from_dimensions) = (object.solid.is_some(), object.recipe.is_some());
             if !lost.is_empty() {
-                self.notes.push(paint_was_lost(lost.total()));
-                object.lost_paint = object.lost_paint.and(lost);
-                object.face_filaments.clear();
-                object.corner_colours.clear();
-                object.vendor_paint.clear();
+                self.warn(paint_was_lost(lost.total()));
             }
-            if object.texture.take().is_some() {
-                self.notes.push("The picture on it was lost.".to_owned());
+            if had_picture {
+                self.warn("The picture on it was lost.");
             }
-            if object.solid.is_some() && shape.solid.is_none() {
-                let note =
-                    "It's a mesh from now on, not an exact CAD shape. Undo brings that back.";
-                self.notes.push(note.to_owned());
+            if exact && shape.solid.is_none() {
+                self.warn(
+                    "It's a mesh from now on, not an exact CAD shape. Undo brings that back.",
+                );
             }
-            if object.recipe.is_some() && shape.recipe.is_none() {
-                let note =
-                    "Its dimensions can't be changed any more after this. Undo brings them back.";
-                self.notes.push(note.to_owned());
+            if from_dimensions && shape.recipe.is_none() {
+                self.warn(
+                    "Its dimensions can't be changed any more after this. Undo brings them back.",
+                );
             }
         }
         self.store(position, shape, transform)
@@ -153,6 +148,8 @@ impl<F: Clone> Editor<'_, F> {
             filament: None,
             colour: None,
             face_filaments: Default::default(),
+            support_paint: Default::default(),
+            seam_paint: Default::default(),
             corner_colours: Default::default(),
             vendor_paint: Default::default(),
             vendor_role: None,
@@ -203,27 +200,7 @@ impl<F: Clone> Editor<'_, F> {
     /// those are new. They have no paint, and carry on the picture next to them.
     fn keep_paint(&mut self, position: usize, kept: &Kept, mesh: &Mesh) -> Result<()> {
         let object = &mut self.scene.objects[position];
-        let new = |old: &dyn Fn(u32) -> bool| -> Vec<(u32, u32, bool)> {
-            let kept = kept.iter().enumerate();
-            kept.filter(|(_, (from, _))| old(*from))
-                .map(|(to, (from, turned))| (to as u32, *from, *turned))
-                .collect()
-        };
-        object.face_filaments = new(&|face| object.face_filaments.contains_key(&face))
-            .into_iter()
-            .map(|(to, from, _)| (to, object.face_filaments[&from]))
-            .collect();
-        object.vendor_paint = new(&|face| object.vendor_paint.contains_key(&face))
-            .into_iter()
-            .map(|(to, from, _)| (to, object.vendor_paint[&from].clone()))
-            .collect();
-        object.corner_colours = new(&|face| object.corner_colours.contains_key(&face))
-            .into_iter()
-            .map(|(to, from, turned)| {
-                let [a, b, c] = object.corner_colours[&from];
-                (to, if turned { [c, b, a] } else { [a, b, c] })
-            })
-            .collect();
+        object.keep_paint(kept);
         if let Some(texture) = object.texture.clone() {
             const CORNER: usize = 8;
             let old = self.workshop.bytes(&texture.corners)?;
@@ -391,25 +368,20 @@ impl<F: Clone> Editor<'_, F> {
             .collect();
         self.replace(positions[0], mesh.into(), Transform::IDENTITY)?;
         let target = &mut self.scene.objects[positions[0]];
-        let lost = others.iter().fold(LostPaint::default(), |lost, other| {
-            lost.and(LostPaint {
-                filaments: other.face_filaments.len(),
-                colours: other.corner_colours.len(),
-                vendor: other.vendor_paint.len(),
-            })
-        });
+        let lost = others
+            .iter()
+            .fold(LostPaint::default(), |lost, other| lost.and(other.paint()));
+        target.lost_paint = target.lost_paint.and(lost);
+        let name = target.name.clone();
+        let filament = target.filament;
         if !lost.is_empty() {
-            target.lost_paint = target.lost_paint.and(lost);
-            self.notes.push(format!(
-                "Paint on {} triangles of the other parts isn't on the result.",
-                lost.total()
+            let triangles = lost.total();
+            self.warn(format!(
+                "Paint on {triangles} triangles of the other parts isn't on the result."
             ));
         }
-        if others.iter().any(|other| other.filament != target.filament) {
-            self.notes.push(format!(
-                "All of it uses the filament of {} now.",
-                target.name
-            ));
+        if others.iter().any(|other| other.filament != filament) {
+            self.tell(format!("All of it uses the filament of {name} now."));
         }
         if keep_tools {
             return Ok(());
@@ -590,10 +562,10 @@ impl<F: Clone> Editor<'_, F> {
         let (removed, added) = (repaired.removed, repaired.added);
         let turned = repaired.kept.iter().filter(|(_, turned)| *turned).count();
         if (removed, added, turned) == (0, 0, 0) {
-            self.notes.push("Nothing needed repairing.".to_owned());
+            self.tell("Nothing needed repairing.");
             return Ok(());
         }
-        self.notes.push(format!(
+        self.tell(format!(
             "Triangles removed: {removed}. Added: {added}. Turned the right way: {turned}."
         ));
         let transform = self.scene.objects[position].transform;
@@ -606,8 +578,7 @@ impl<F: Clone> Editor<'_, F> {
         let mesh = self.plain_mesh(position)?;
         let simple = mesh.simplify(tolerance)?;
         if simple.triangles().len() >= mesh.triangles().len() {
-            let note = "It can't get simpler without moving the surface further.";
-            self.notes.push(note.to_owned());
+            self.tell("It can't get simpler without moving the surface further.");
             return Ok(());
         }
         let transform = self.scene.objects[position].transform;

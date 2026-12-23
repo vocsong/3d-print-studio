@@ -93,8 +93,9 @@ impl Project {
             let bytes = read(&object.mesh);
             let mesh = Mesh::from_stl(&bytes, Unit::Millimetre).unwrap();
             files.meshes.insert(object.mesh.clone(), Arc::new(mesh));
-            let corners = object.texture.as_ref().map(|texture| &texture.corners);
-            for file in object.solid.iter().chain(corners) {
+            let texture = object.texture.iter();
+            let texture = texture.flat_map(|texture| [&texture.image, &texture.corners]);
+            for file in object.solid.iter().chain(texture) {
                 files.bytes.insert(file.clone(), read(file));
             }
         }
@@ -115,6 +116,7 @@ impl Project {
     pub fn change(&self, edit: &Edit) -> Result<(Self, Vec<String>), EditError> {
         let mut files = self.files.clone();
         let (scene, notes) = reshape(&self.scene, edit, &mut files)?;
+        let notes = notes.into_iter().map(|note| note.text).collect();
         Ok((Self { scene, files }, notes))
     }
 
@@ -199,6 +201,14 @@ impl Project {
             let layer = by_face(&object.face_filaments, |id| filament(*id).into());
             paint.insert("faceFilaments".into(), layer);
         }
+        for (name, layer) in [
+            ("support", &object.support_paint),
+            ("seam", &object.seam_paint),
+        ] {
+            if !layer.is_empty() {
+                paint.insert(name.into(), by_face(layer, |force| json!(force)));
+            }
+        }
         if !object.corner_colours.is_empty() {
             let layer = by_face(&object.corner_colours, |corners| {
                 corners.iter().map(|colour| hex(colour)).collect()
@@ -215,6 +225,8 @@ impl Project {
         let mut lost = Map::new();
         for (layer, count) in [
             ("faceFilaments", object.lost_paint.filaments),
+            ("support", object.lost_paint.supports),
+            ("seam", object.lost_paint.seams),
             ("displayColors", object.lost_paint.colours),
             ("vendor", object.lost_paint.vendor),
         ] {

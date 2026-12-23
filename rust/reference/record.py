@@ -245,6 +245,67 @@ CHAINS = {
         ("addHole", [0], {"start": [4, -100, 25], "axis": [0, 1, 0], "diameter": 6, "depth": 200}),
         ("planeCut", [0], {"point": [4, -3, 30], "normal": [0, 0, 1], "keep": "positive"}),
     ]),
+    # A number instead of a filament's name is its place in the list. 99 isn't there.
+    "painting": ("bambu-project.3mf", [
+        ("assignFilament", [0, 1], {"filamentId": 2}),
+        ("assignFilament", [1], {"filamentId": None}),
+        ("assignFilament", [1], {"filamentId": 99}),
+        ("upsertFilament", [], {"filamentId": 1, "material": "PETG", "color": "#123456", "name": "Night"}),
+        ("upsertFilament", [], {"filamentId": "soft", "material": "TPU 95A", "color": "#abcdef80"}),
+        ("upsertFilament", [], {"filamentId": "bad", "material": "PLA", "color": "red"}),
+        ("upsertFilament", [], {"filamentId": "bad", "material": "", "color": "#000000"}),
+        ("paintFaces", [0], {"layer": "filament", "filamentId": 4}, [0, 3, 5]),
+        ("paintFaces", [0], {"layer": "support", "value": "enforce"}, [1, 2]),
+        ("paintFaces", [0], {"layer": "support", "value": "block"}, [2, 3]),
+        ("paintFaces", [0], {"layer": "seam", "value": "enforce"}, [11]),
+        ("paintFaces", [0], {"layer": "support", "clear": True}, [1]),
+        ("paintFaces", [0], {"layer": "filament", "clear": True}, [0, 1]),
+        ("paintFaces", [0], {"layer": "filament", "filamentId": 99}, [0]),
+        ("paintFaces", [0], {"layer": "filament", "filamentId": 1}, [12]),
+        ("paintFaces", [0], {"layer": "filament"}, [0]),
+        ("reducePalette", ALL, {"filamentIds": [4]}),
+        ("reducePalette", ALL, {"filamentIds": [0, 0]}),
+        ("reducePalette", ALL, {"filamentIds": [0, 1, 2, 3, 4]}),
+        ("reducePalette", [0, 1, 2], {"filamentIds": [0, 3], "allowMaterialChange": True}),
+        ("reducePalette", ALL, {"filamentIds": [2, 1], "allowMaterialChange": True}),
+        ("paintFaces", [1], {"layer": "seam", "value": "block"}, [0, 7]),
+        ("planeCut", [0], {"point": [5, 5, 5], "normal": [0, 0, 1]}),
+        ("planeCut", [1], {"point": [15, 5, 5], "normal": [0, 0, 1], "keep": "negative"}),
+        ("discardUnresolvedAnnotations", [0, 1], {}),
+        ("discardUnresolvedAnnotations", [2], {}),
+    ]),
+    "display-colours": ("assembly.glb", [
+        ("upsertFilament", [], {"filamentId": "a", "material": "PLA", "color": "#FF0000"}),
+        ("upsertFilament", [], {"filamentId": "b", "material": "pla", "color": "#00FF00"}),
+        ("upsertFilament", [], {"filamentId": "c", "material": "PETG", "color": "#5050A0"}),
+        ("reducePalette", ALL, {"filamentIds": [0, 1]}),
+        ("paintFaces", [0], {"layer": "filament", "filamentId": 1}, [0, 1]),
+        ("reducePalette", [0, 1], {"filamentIds": [0, 1, 2], "mapDisplayColors": True}),
+        ("reducePalette", ALL, {"filamentIds": [2, 0], "mapDisplayColors": True}),
+        ("reducePalette", ALL, {"filamentIds": [2, 0], "mapDisplayColors": True, "allowMaterialChange": True}),
+        ("reducePalette", ALL, {"filamentIds": [2, 1], "mapDisplayColors": True, "allowMaterialChange": True}),
+        ("mapTexturePalette", [2], {"filamentIds": [0]}),
+    ]),
+    "pictures": ("textured.glb", [
+        ("upsertFilament", [], {"filamentId": "red", "material": "PLA", "color": "#E02020"}),
+        ("upsertFilament", [], {"filamentId": "green", "material": "PLA Silk", "color": "#20c040", "name": "Grass"}),
+        ("upsertFilament", [], {"filamentId": "blue", "material": "PLA+", "color": "#2040D0FF"}),
+        ("upsertFilament", [], {"filamentId": "grey", "material": "PETG", "color": "#808080"}),
+        ("upsertFilament", [], {"filamentId": "wood", "material": "Wood", "color": "#A07040"}),
+        ("mapTexturePalette", [0], {"filamentIds": [0, 1, 2]}),
+        ("mapTexturePalette", [1], {"filamentIds": [0, 1, 2]}),
+        ("paintFaces", [2], {"layer": "filament", "filamentId": 0}, [0, 1, 2, 3]),
+        ("mapTexturePalette", [2], {"filamentIds": [2, 1]}),
+        ("mapTexturePalette", [2], {"filamentIds": [2, 0]}),
+        ("mapTexturePalette", [2], {"filamentIds": [2, 0]}),
+        ("mapTexturePalette", [2], {"filamentIds": [2, 0, 3]}),
+        ("mapTexturePalette", [2], {"filamentIds": [4]}),
+        ("mapTexturePalette", [0, 1], {"filamentIds": [0, 1, 2]}),
+        ("mapTexturePalette", [2], {"filamentIds": [2, 0, 1]}),
+        ("reducePalette", [0], {"filamentIds": [2]}),
+        ("reducePalette", [0], {"filamentIds": [2, 0, 1], "allowMaterialChange": True}),
+        ("reducePalette", [0], {"filamentIds": [2], "allowMaterialChange": True}),
+    ]),
 }
 
 
@@ -276,6 +337,16 @@ def describe_scene(scene, folder_of):
             "filaments": [{key: item[key] for key in ("material", "color", "name") if key in item} for item in scene["filaments"]]}
 
 
+def filament_names(parameters, scene):
+    """Python calls filaments by name and Rust by number, so steps give their place in the list."""
+    names = [item["id"] for item in scene["filaments"]]
+
+    def name(value):
+        return value if type(value) is not int else names[value] if value < len(names) else "missing"
+    return {key: [name(one) for one in value] if key == "filamentIds" else name(value) if key == "filamentId" else value
+            for key, value in parameters.items()}
+
+
 def record_chain(name, model, steps):
     recorded = []
     with tempfile.TemporaryDirectory() as folder:
@@ -296,7 +367,7 @@ def record_chain(name, model, steps):
             picks = [{"objectId": item["objectId"], "geometryRevision": item["geometryRevision"],
                       "kind": "face_set" if faces else "object", "elementIds": faces} for item in items]
             command = {"commandId": f"{name}-{number}", "projectId": "reference", "expectedRevision": 1, "source": "user",
-                       "operation": operation, "selections": picks, "parameters": parameters}
+                       "operation": operation, "selections": picks, "parameters": filament_names(parameters, scene)}
             entry = {"operation": operation, "parameters": parameters, "objects": [scene["objects"].index(item) for item in items]}
             if faces:
                 entry["faces"] = step[3]

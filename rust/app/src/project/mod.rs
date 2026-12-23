@@ -2,16 +2,18 @@
 
 mod boxes;
 mod facts;
+mod filaments;
 mod form;
 mod tool;
 mod versions;
 
 use crate::{
     Choose, ChooseFile, Go,
-    engine::{Engine, Meshes, Working},
+    engine::{Engine, Working},
     imports::Imports,
+    shapes::Shapes,
     theme::{self, chip, field, main_button},
-    view::{Colours, Item, Pointed, View},
+    view::{Colours, Drag, Item, Layer, Pointed, Skin, View},
 };
 use eframe::{
     egui::{
@@ -20,6 +22,7 @@ use eframe::{
     },
     egui_wgpu::RenderState,
 };
+use filaments::Wish;
 use form::Form;
 use std::{collections::BTreeSet, sync::Arc};
 use studio_core::{Error, Project, ProjectId, Steps, Version};
@@ -32,8 +35,6 @@ use tool::{Context, Start, Tool};
 const SIDE: f32 = 292.0;
 /// How many versions the list shows.
 const VERSIONS: u32 = 300;
-/// Meshes that aren't in use any more are kept for undo, up to this many triangles in all.
-const KEPT_TRIANGLES: usize = 1_500_000;
 /// The usual space around arranged objects, in millimetres.
 const GAP: f64 = 6.0;
 const MARGIN: f64 = 8.0;
@@ -49,9 +50,9 @@ pub struct ProjectPage {
     selected: Vec<u32>,
     /// `None` if this computer can't draw in 3D.
     view: Option<View>,
-    /// Every mesh that was read so far.
-    meshes: Meshes,
-    loading: Option<Working<Meshes>>,
+    /// Everything that was read so far.
+    shapes: Shapes,
+    loading: Option<Working<Shapes>>,
     shown: Option<Shown>,
     /// Shown in the view, but not saved.
     draft: Option<Edit>,
@@ -78,6 +79,7 @@ struct Shown {
     plate: String,
     draft: Option<Edit>,
     preview: Option<Same>,
+    layer: Layer,
 }
 
 /// Two of these are equal only if they're one and the same.
@@ -91,6 +93,7 @@ impl PartialEq for Same {
 
 enum Dialog {
     Versions,
+    Filaments(filaments::Rows),
     RenamePlate { name: String },
 }
 
@@ -115,7 +118,7 @@ impl ProjectPage {
             plate: String::new(),
             selected: Vec::new(),
             view: graphics.map(View::new),
-            meshes: Meshes::new(),
+            shapes: Shapes::default(),
             loading: None,
             shown: None,
             draft: None,
@@ -125,6 +128,11 @@ impl ProjectPage {
             form: Form::default(),
             dialog: None,
         }
+    }
+
+    /// Whether this page can close without losing work. If not, it asks the user about that.
+    pub fn may_leave(&mut self) -> bool {
+        self.tool.as_mut().is_none_or(Tool::may_leave)
     }
 
     pub(crate) fn show(
@@ -209,11 +217,10 @@ impl ProjectPage {
 
     /// Closes the tool and picks what it made.
     fn finish(&mut self, saved: Saved) {
-        self.tool = None;
-        let new = saved.scene.objects.iter();
-        let new = new.filter(|object| saved.meshes.contains_key(&object.mesh));
-        self.selected = new.map(|object| object.id).collect();
-        self.meshes.extend(saved.meshes);
+        if let Some(preview) = self.tool.take().as_ref().and_then(Tool::preview) {
+            self.selected = preview.changed().to_vec();
+        }
+        self.shapes.add_saved(&saved);
         self.form.forget();
         // The new version is there already, even if the window hasn't been told yet.
         self.changes = 0;
@@ -231,20 +238,9 @@ impl ProjectPage {
             if scene.plates.iter().all(|plate| plate.id != self.plate) {
                 self.plate.clone_from(&scene.plates[0].id);
             }
-            let used: BTreeSet<i64> = scene.objects.iter().map(|object| object.mesh).collect();
-            let kept: usize = self
-                .meshes
-                .values()
-                .map(|mesh| mesh.triangles().len())
-                .sum();
-            if kept > KEPT_TRIANGLES {
-                self.meshes.retain(|file, _| used.contains(file));
-            }
-            let missing = used
-                .into_iter()
-                .filter(|file| !self.meshes.contains_key(file));
-            let missing: BTreeSet<_> = missing.collect();
-            self.loading = (!missing.is_empty()).then(|| engine.load_meshes(missing));
+            self.shapes.tidy(scene);
+            let missing = self.shapes.missing(scene);
+            self.loading = (!missing.is_empty()).then(|| engine.load_shapes(missing));
             let gone = |id: &u32| scene.objects.iter().all(|object| object.id != *id);
             if self
                 .tool
@@ -269,8 +265,8 @@ impl ProjectPage {
     fn receive(&mut self) {
         match self.loading.as_ref().and_then(Working::answer) {
             None => {}
-            Some(Ok(meshes)) => {
-                self.meshes.extend(meshes);
+            Some(Ok(shapes)) => {
+                self.shapes.add(shapes);
                 self.loading = None;
             }
             Some(Err(problem)) => {
@@ -292,11 +288,13 @@ impl ProjectPage {
             plate: self.plate.clone(),
             draft: self.draft.clone(),
             preview: preview.cloned().map(Same),
+            layer: self.tool.as_ref().map(Tool::layer).unwrap_or_default(),
         };
         if self.shown.as_ref() == Some(&wanted) {
             return;
         }
-        let mesh = |file: &i64| self.meshes.get(file).cloned();
+        let shapes = &self.shapes;
+        let mesh = |file: &i64| shapes.meshes.get(file).cloned();
         let changed = match &self.draft {
             None => None,
             Some(edit) => match studio_edit::apply(&loaded.scene, edit, &mesh) {
@@ -311,16 +309,34 @@ impl ProjectPage {
             },
         };
         let same_plate = self.shown.as_ref().map(|shown| &shown.plate) == Some(&self.plate);
+        let skin = |object: &Object<i64>| {
+            let texture = object.texture.as_ref()?;
+            let places = shapes.places(texture.corners);
+            shapes.skin(texture, texture.image, places, object.report.triangles)
+        };
+        let (plate, layer) = (&self.plate, wanted.layer);
         if let Some(preview) = preview {
             let made = |file: &File| match file {
                 File::Saved(file) => mesh(file),
                 File::New(name) => preview.meshes.get(name).cloned(),
             };
-            view.show_items(items(&preview.scene, &self.plate, made), !same_plate);
-            view.pick_from(items(&loaded.scene, &self.plate, mesh));
+            let made_skin = |object: &Object<File>| {
+                let texture = object.texture.as_ref()?;
+                let File::Saved(image) = texture.image else {
+                    return None;
+                };
+                let places = match &texture.corners {
+                    File::Saved(file) => shapes.places(*file),
+                    File::New(name) => preview.file(name).cloned(),
+                };
+                shapes.skin(texture, image, places, object.report.triangles)
+            };
+            let now = items(&preview.scene, plate, layer, made, made_skin);
+            view.show_items(now, !same_plate);
+            view.pick_from(items(&loaded.scene, plate, layer, mesh, skin));
         } else {
             let scene = changed.as_ref().unwrap_or(&loaded.scene);
-            view.show_items(items(scene, &self.plate, mesh), !same_plate);
+            view.show_items(items(scene, plate, layer, mesh, skin), !same_plate);
         }
         self.shown = Some(wanted);
     }
@@ -342,7 +358,7 @@ impl ProjectPage {
                 return;
             }
             Act::Do(edit) => {
-                let mesh = |file: &i64| self.meshes.get(file).cloned();
+                let mesh = |file: &i64| self.shapes.meshes.get(file).cloned();
                 match studio_edit::apply(&loaded.scene, &edit, &mesh) {
                     Ok(scene) => {
                         let saved = engine.save_edit(id, now, &edit, &scene);
@@ -523,6 +539,12 @@ impl ProjectPage {
                 let side = ScrollArea::vertical().auto_shrink(false);
                 side.show(ui, |ui| {
                     facts::show_list(ui, scene, plate, &mut self.selected);
+                    match filaments::show_card(ui, scene, &self.selected) {
+                        None => {}
+                        Some(Wish::Do(edit)) => act = Some(Act::Do(edit)),
+                        Some(Wish::Open(start)) => self.start = Some(start),
+                        Some(Wish::Change(rows)) => self.dialog = Some(Dialog::Filaments(rows)),
+                    }
                     if !self.selected.is_empty() {
                         let start = tool::show_change(ui, scene, &self.selected);
                         self.start = start.or(self.start.take());
@@ -531,7 +553,8 @@ impl ProjectPage {
                         act = changed.or(act.take());
                     }
                     if let [id] = self.selected[..] {
-                        facts::show_object(ui, scene, id);
+                        let edit = facts::show_object(ui, scene, id);
+                        act = edit.map(Act::Do).or(act.take());
                     }
                     scene.imports.iter().for_each(|i| facts::show_import(ui, i));
                 });
@@ -558,7 +581,7 @@ impl ProjectPage {
             revision: loaded.project.current_revision,
             scene: &loaded.scene,
             plate: &self.plate,
-            meshes: &self.meshes,
+            shapes: &self.shapes,
         }
     }
 
@@ -601,11 +624,18 @@ impl ProjectPage {
         });
         let hint = ui.text_style_height(&TextStyle::Small) + 10.0;
         let size = vec2(ui.available_width(), ui.available_height() - hint);
-        let movable = self.loading.is_none() && tool.is_none();
+        let drag = match &tool {
+            Some(tool) if tool.paints() => Drag::Paint,
+            None if self.loading.is_none() => Drag::Move,
+            _ => Drag::Turn,
+        };
         let preview = tool.as_ref().and_then(Tool::preview);
-        let made: Option<Vec<u32>> = preview.map(|preview| preview.changed().collect());
-        let bright = made.as_ref().unwrap_or(&self.selected);
-        let pointed = view.show(ui, size, bright, movable, &marks);
+        let bright = match (&tool, preview) {
+            (Some(tool), _) if tool.about_colours() => &[],
+            (_, Some(preview)) => preview.changed(),
+            (_, None) => &self.selected[..],
+        };
+        let pointed = view.show(ui, size, bright, drag, &marks);
         let hint = match &tool {
             None => "Click a part to pick it, then drag it to move it. Drag anywhere else to turn.",
             Some(tool) => tool.click_hint().unwrap_or("Drag to turn."),
@@ -613,8 +643,9 @@ impl ProjectPage {
         let hint = format!("{hint} Hold Shift to slide. Scroll to zoom.");
         ui.small(RichText::new(hint).weak());
         if let Some(open) = &mut tool {
-            if let Some(Pointed::Clicked { hit: Some(hit), .. }) = pointed {
-                open.click(&hit, &self.context(engine, loaded));
+            if let Some(pointed) = pointed
+                && open.point(pointed, &self.context(engine, loaded))
+            {
                 ui.ctx().request_repaint();
             }
             self.tool = tool;
@@ -626,7 +657,7 @@ impl ProjectPage {
             by: [x, y, 0.0],
         };
         match pointed {
-            None => act,
+            None | Some(Pointed::Painting(_) | Pointed::Painted | Pointed::Over(_)) => act,
             Some(Pointed::Dragging(by)) => Some(Act::Draft(slide(by))),
             Some(Pointed::Dropped(by)) => Some(Act::Do(slide(by))),
             Some(Pointed::LetGo) => Some(Act::DropDraft),
@@ -661,6 +692,12 @@ impl ProjectPage {
                     act = Some(Act::Restore(version));
                 }
                 close = ui.button("Close").clicked() || act.is_some();
+            }
+            Dialog::Filaments(rows) => {
+                // It doesn't change any shapes, so it doesn't need them.
+                let try_it = |edit: &Edit| studio_edit::apply(&loaded.scene, edit, &|_| None);
+                let (edit, done) = filaments::show_dialog(ui, rows, &try_it);
+                (act, close) = (edit.map(Act::Do), done);
             }
             Dialog::RenamePlate { name } => {
                 ui.set_width(400.0);
@@ -762,7 +799,13 @@ fn load(engine: &Engine, id: ProjectId) -> Result<Loaded, Error> {
 }
 
 /// What's on this plate, ready to draw.
-fn items<F>(scene: &Scene<F>, plate: &str, mesh: impl Fn(&F) -> Option<Arc<Mesh>>) -> Vec<Item> {
+fn items<F>(
+    scene: &Scene<F>,
+    plate: &str,
+    layer: Layer,
+    mesh: impl Fn(&F) -> Option<Arc<Mesh>>,
+    skin: impl Fn(&Object<F>) -> Option<Skin>,
+) -> Vec<Item> {
     let objects = on_plate(scene, find_plate(scene, plate));
     let item = |object: &Object<F>| {
         Some(Item {
@@ -770,7 +813,8 @@ fn items<F>(scene: &Scene<F>, plate: &str, mesh: impl Fn(&F) -> Option<Arc<Mesh>
             mesh: mesh(&object.mesh)?,
             transform: object.transform,
             bounds: object.bounds,
-            colours: Colours::new(object, scene),
+            colours: Colours::new(object, scene, layer),
+            skin: skin(object).filter(|_| layer == Layer::Filaments),
         })
     };
     objects.filter_map(item).collect()
