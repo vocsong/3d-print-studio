@@ -121,7 +121,7 @@ impl Slicing {
         if self.changes != changes {
             self.changes = changes;
             match load(engine, loaded.project.id, &self.plate, scene) {
-                Ok(past) => self.past = past,
+                Ok(past) => (self.past, self.problem) = (past, None),
                 Err(error) => self.problem = Some(error.to_string()),
             }
         }

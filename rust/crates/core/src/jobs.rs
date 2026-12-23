@@ -161,9 +161,12 @@ impl<'a> Turn<'a> {
     /// `None` if one of that kind is running.
     fn take(active: &'a Active, kind: &'a str) -> Option<Self> {
         let mut kinds = active.lock().unwrap_or_else(PoisonError::into_inner);
-        kinds
-            .insert(kind.to_owned())
-            .then_some(Self { active, kind })
+        // Only made if it's free. Dropping one ends the turn of whoever has it.
+        if kinds.insert(kind.to_owned()) {
+            Some(Self { active, kind })
+        } else {
+            None
+        }
     }
 }
 

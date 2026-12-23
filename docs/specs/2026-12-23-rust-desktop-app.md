@@ -133,9 +133,11 @@ Exports also run in the second copy. A 3MF has the parts for other programs, wit
 
 Projects that Bambu Studio saved come in better than in the Python version. Copies of a part inside one object are read; Python calls such a file damaged. Everything is where it is on its own plate; Python leaves the parts of the second plate next to the first one, where Bambu Studio draws them. And a project can have more than 31 different parts, or more than 16 filaments. On 2026-12-24 that was checked with a project of 60 parts on 15 plates, saved by Bambu Studio 2.9.1.
 
-Checks of a plate match the Python version's reviews of 31 recorded models. They look for the same things but don't stop early: every place is listed instead of the first one, a part can have several pieces, and there's no limit of 60,000 triangles. On 2026-12-24 a 161,604-triangle model took one second. Whether two triangles cross, lie on each other or only touch is decided exactly, so parts side by side are never mistaken for overlapping ones. Until Prepare exists, the checks assume lines of 0.42 mm and a first layer of 0.2 mm.
+Checks of a plate match the Python version's reviews of 31 recorded models. They look for the same things but don't stop early: every place is listed instead of the first one, a part can have several pieces, and there's no limit of 60,000 triangles. On 2026-12-24 a 161,604-triangle model took one second. Whether two triangles cross, lie on each other or only touch is decided exactly, so parts side by side are never mistaken for overlapping ones. The checks assume lines of 0.42 mm and a first layer of 0.2 mm. Opened from the slicing card, they use the numbers of the settings chosen there.
 
 Measuring takes one or two clicks. A click near a corner or an edge takes that. It tells what kind of side is there, with its area, and for a round one how wide and deep it is. Two clicks give the distance, also between two level sides or from the middle of one hole to the next. For CAD shapes and parts made from dimensions the numbers come from the exact shape, and match the Python version's to nine digits. Python only measures CAD shapes with straight edges or plain cylinders, and has no hole widths. It can also add up the area of triangles picked one by one, which a click on the side replaces. On 2026-12-24 a click on a side of 160,000 triangles took a quarter of a second at most.
+
+Bambu Studio does the slicing, and only the build of 2.9.1 that the Python version approved. It gets the parts of one plate as plain shapes, with settings put together from its own presets for PLA or PETG. It runs in a closed box: it can't reach the network, other files or other programs, and it ends when Studio does. The file it makes, every move in it and its estimates are checked before the slice is saved. On 2026-12-24 a plate of PLA and one of PETG got the same settings and estimates as in the Python version, and three sliced plates gave the same 35,783 pieces of path, with a difference of 0.00002 mm at most. A plate can now have 1,000,000 triangles and take 20 minutes; Python stops at 250,000 triangles or 95 seconds. What stays the same is that a plate can only use one filament, and that painted parts, supports from a file and open shapes aren't sliced. Studio lists everything that's in the way, with what to do about it.
 
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
@@ -145,7 +147,7 @@ Measuring takes one or two clicks. A click near a corner or an edge takes that. 
 - [x] S6 App shell and library
 - [x] S7 3D workspace and edits
 - [x] S8 Measurement and checks
-- [ ] S9 Slicing and Prepare
+- [x] S9 Slicing and Prepare
 - [ ] S10 Preview and history
 - [ ] S11 Printer
 - [ ] S12 Model search and AI
