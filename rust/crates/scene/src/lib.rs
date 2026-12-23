@@ -25,7 +25,7 @@ pub struct Scene<F> {
     pub plates: Vec<Plate>,
     pub filaments: Vec<Filament>,
     /// The files that objects came from, oldest first. None is ever removed.
-    pub imports: Vec<Import>,
+    pub imports: Vec<Import<F>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -93,7 +93,9 @@ pub struct Filament {
 /// What we learned from an imported file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Import {
+pub struct Import<F> {
+    /// The original file, once it's in the library.
+    pub file: Option<F>,
     pub file_name: String,
     /// The unit the file was made in, as the file names it.
     pub unit: String,
@@ -126,6 +128,26 @@ impl fmt::Display for BadScene {
 impl std::error::Error for BadScene {}
 
 impl<F> Scene<F> {
+    /// One plate with nothing on it, and a filament to start with.
+    pub fn blank() -> Self {
+        Self {
+            format: FORMAT,
+            objects: Vec::new(),
+            plates: vec![Plate {
+                id: "1".to_owned(),
+                name: None,
+                objects: Vec::new(),
+            }],
+            filaments: vec![Filament {
+                id: 1,
+                material: "PLA".to_owned(),
+                name: None,
+                colour: [0xD8, 0xDD, 0xD9, 0xFF],
+            }],
+            imports: Vec::new(),
+        }
+    }
+
     /// Call this on every scene that was read from somewhere, before using it.
     pub fn check(&self) -> Result<(), BadScene> {
         let need = |good: bool, problem| if good { Ok(()) } else { Err(BadScene(problem)) };
@@ -245,12 +267,23 @@ impl<F> Scene<F> {
                 source: object.source,
             });
         }
+        let mut imports = Vec::with_capacity(self.imports.len());
+        for import in self.imports {
+            imports.push(Import {
+                file: import.file.map(&mut rename).transpose()?,
+                file_name: import.file_name,
+                unit: import.unit,
+                settings: import.settings,
+                findings: import.findings,
+                unread_parts: import.unread_parts,
+            });
+        }
         Ok(Scene {
             format: self.format,
             objects,
             plates: self.plates,
             filaments: self.filaments,
-            imports: self.imports,
+            imports,
         })
     }
 }

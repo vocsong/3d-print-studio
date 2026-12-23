@@ -27,7 +27,7 @@ fn sample() -> Value {
             {"id": 2, "material": "PETG", "name": "Blue", "colour": [0, 0, 255, 255]},
         ],
         "imports": [{
-            "file_name": "part.glb", "unit": "metre", "settings": {"layer_height": 0.2},
+            "file": 11, "file_name": "part.glb", "unit": "metre", "settings": {"layer_height": 0.2},
             "findings": [{"feature": "units", "status": "Transformed", "detail": "Converted."}],
             "unread_parts": [],
         }],
@@ -50,6 +50,11 @@ fn saving_and_loading_changes_nothing() {
 }
 
 #[test]
+fn a_blank_scene_is_sound() {
+    Scene::<i64>::blank().check().unwrap();
+}
+
+#[test]
 fn every_file_is_renamed() {
     let scene = load(&sample()).unwrap();
     let mut seen = Vec::new();
@@ -57,8 +62,10 @@ fn every_file_is_renamed() {
         seen.push(file);
         Ok::<_, ()>(file + 100)
     });
-    assert_eq!(seen, [7, 8, 9, 10, 7, 8, 9, 10]);
-    let object = &renamed.unwrap().objects[1];
+    assert_eq!(seen, [7, 8, 9, 10, 7, 8, 9, 10, 11]);
+    let renamed = renamed.unwrap();
+    assert_eq!(renamed.imports[0].file, Some(111));
+    let object = &renamed.objects[1];
     let texture = object.texture.as_ref().unwrap();
     let files = (object.mesh, object.solid, texture.image, texture.corners);
     assert_eq!(files, (107, Some(108), 109, 110));

@@ -1,20 +1,120 @@
 //! The desktop window. Product rules belong in crates that don't depend on this one,
 //! so they can be reused without a window.
 
-use eframe::egui;
+mod engine;
+mod library;
+mod project;
+mod text;
+mod theme;
+
+pub use engine::{Engine, Wake};
+
+use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
+use std::path::PathBuf;
+use studio_core::{Error, ProjectId};
 
 pub const TITLE: &str = "Vocs 3D Studio";
 
-#[derive(Default)]
-pub struct StudioApp;
+/// Asks the user for a model file. Tests put their own in place of the system's window.
+pub type ChooseFile = Box<dyn FnMut() -> Option<PathBuf>>;
+
+/// What a screen wants the window to do next.
+enum Go {
+    Library,
+    Project(ProjectId),
+}
+
+pub struct StudioApp {
+    /// Or why the library couldn't be opened.
+    engine: Result<Engine, String>,
+    choose_file: ChooseFile,
+    library: library::LibraryPage,
+    project: Option<project::ProjectPage>,
+    problems: Vec<String>,
+}
+
+impl StudioApp {
+    pub fn new(
+        context: &egui::Context,
+        engine: Result<Engine, Error>,
+        choose_file: ChooseFile,
+    ) -> Self {
+        theme::apply(context);
+        Self {
+            engine: engine.map_err(|error| error.to_string()),
+            choose_file,
+            library: library::LibraryPage::default(),
+            project: None,
+            problems: Vec::new(),
+        }
+    }
+}
 
 impl eframe::App for StudioApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading(TITLE);
-            ui.label("Early build. Importing, editing and slicing aren't available here yet.");
-            ui.label("Use the browser version for now.");
-            ui.weak(concat!("Version ", env!("CARGO_PKG_VERSION")));
+        let engine = match &self.engine {
+            Ok(engine) => engine,
+            Err(problem) => {
+                CentralPanel::default().show(ui, |ui| {
+                    ui.heading("Studio couldn't open your library");
+                    ui.colored_label(theme::ERROR, problem);
+                    ui.weak("Close this window, sort that out, then open Studio again.");
+                });
+                return;
+            }
+        };
+        self.problems.extend(engine.take_problems());
+
+        let mut go = None;
+        let side = Frame::new()
+            .fill(theme::SIDEBAR)
+            .inner_margin(Margin::symmetric(14, 20));
+        Panel::left("sections")
+            .resizable(false)
+            .exact_size(200.0)
+            .frame(side)
+            .show(ui, |ui| {
+                ui.label(RichText::new(TITLE).strong().size(17.0));
+                ui.add_space(18.0);
+                let here = self.project.is_none();
+                let wide = egui::Layout::top_down_justified(egui::Align::Min);
+                let library = ui
+                    .with_layout(wide, |ui| ui.selectable_label(here, "Library"))
+                    .inner;
+                if library.clicked() {
+                    go = Some(Go::Library);
+                }
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                    ui.small(RichText::new(concat!("Version ", env!("CARGO_PKG_VERSION"))).weak());
+                    ui.small(RichText::new("Early build. Editing and slicing come later.").weak());
+                });
+            });
+        let page = Frame::new()
+            .fill(theme::BASE)
+            .inner_margin(Margin::symmetric(28, 22));
+        CentralPanel::default().frame(page).show(ui, |ui| {
+            self.problems.retain(|problem| {
+                let mut keep = true;
+                theme::panel().show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.colored_label(theme::ERROR, problem);
+                        keep = !ui.button("Dismiss").clicked();
+                    });
+                });
+                keep
+            });
+            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                let next = match &mut self.project {
+                    Some(project) => project.show(ui, engine),
+                    None => self.library.show(ui, engine, &mut self.choose_file),
+                };
+                go = next.or(go.take());
+            });
         });
+        match go {
+            Some(Go::Library) => self.project = None,
+            Some(Go::Project(id)) => self.project = Some(project::ProjectPage::new(id)),
+            None => {}
+        }
     }
 }

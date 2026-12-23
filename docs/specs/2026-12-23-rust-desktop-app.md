@@ -128,7 +128,7 @@ S6 lands as two PRs: first importing and the saved form of a scene, then the lib
 - [x] S3 Storage and jobs
 - [x] S4 Reference files
 - [x] S5 Mesh crate
-- [ ] S6 App shell and library
+- [x] S6 App shell and library
 - [ ] S7 3D workspace and edits
 - [ ] S8 Measurement and checks
 - [ ] S9 Slicing and Prepare

@@ -58,8 +58,12 @@ pub struct RunningJob<'a> {
 }
 
 impl RunningJob<'_> {
-    /// Call this often. It fails with [`Error::Cancelled`] once someone cancels the job.
+    /// Call this often. It fails with [`Error::Cancelled`] once someone cancels the job, or with
+    /// [`Error::Closing`] once Studio is closing.
     pub fn check(&self) -> Result<(), Error> {
+        if self.store.closing.load(Ordering::Acquire) {
+            return Err(Error::Closing);
+        }
         if self.store.job(self.job.id)?.cancel_requested {
             return Err(Error::Cancelled);
         }
@@ -189,6 +193,12 @@ impl Store {
         })
     }
 
+    /// Asks the running job to stop, and starts no more. It runs again the next time this data
+    /// folder opens, and closing doesn't count as one of its attempts.
+    pub fn close_jobs(&self) {
+        self.closing.store(true, Ordering::Release);
+    }
+
     /// Runs the oldest waiting job and returns how it ended, or `None` if there's nothing to do
     /// or a job is already running.
     ///
@@ -198,6 +208,9 @@ impl Store {
         work: impl FnOnce(&RunningJob<'_>) -> Result<T, Error>,
         publish: impl FnOnce(&Changes<'_>, T) -> Result<Value, Error>,
     ) -> Result<Option<Job>, Error> {
+        if self.closing.load(Ordering::Acquire) {
+            return Ok(None);
+        }
         if self.job_active.swap(true, Ordering::Acquire) {
             return Ok(None);
         }
@@ -214,6 +227,12 @@ impl Store {
                 let cancelled = find_job(&changes.tx, job.id)?.cancel_requested;
                 if cancelled {
                     finish(&changes.tx, job.id, JobState::Cancelled, None, None)
+                } else if matches!(error, Error::Closing) {
+                    changes.tx.execute(
+                        "UPDATE jobs SET attempts = attempts - 1 WHERE id = ?1",
+                        [job.id.0],
+                    )?;
+                    finish(&changes.tx, job.id, JobState::Queued, None, None)
                 } else {
                     let message = error.saved_message();
                     finish(&changes.tx, job.id, JobState::Failed, None, Some(&message))

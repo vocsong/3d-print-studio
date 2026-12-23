@@ -383,3 +383,32 @@ fn printing_a_secret_hides_it() {
         "Secret(hidden) Some(Secret(hidden))"
     );
 }
+
+#[test]
+fn closing_puts_the_running_job_back_without_using_up_an_attempt() {
+    let folder = tempdir().unwrap();
+    for _ in 0..5 {
+        let store = Store::open(folder.path()).unwrap();
+        if store.recent_jobs(1).unwrap().is_empty() {
+            store
+                .save(|changes| changes.queue_job("slow", &json!({})))
+                .unwrap();
+        }
+        let job = store.run_next_job(
+            |job| {
+                job.check()?;
+                store.close_jobs();
+                job.check()
+            },
+            |_, ()| Ok(json!({})),
+        );
+        let job = job.unwrap().unwrap();
+        assert_eq!((job.state, job.attempts), (JobState::Queued, 0));
+        // Nothing starts while closing.
+        let next = store.run_next_job(|_| Ok(()), |_, ()| Ok(json!({})));
+        assert_eq!(next.unwrap(), None);
+    }
+    let store = Store::open(folder.path()).unwrap();
+    let job = store.run_next_job(|job| job.check(), |_, ()| Ok(json!({})));
+    assert_eq!(job.unwrap().unwrap().state, JobState::Completed);
+}

@@ -21,6 +21,8 @@ pub enum Error {
     Damaged,
     DiskFull,
     Cancelled,
+    /// Studio is closing. The job starts again next time.
+    Closing,
     /// A change tried to use the store directly. Use the methods on [`crate::Changes`] instead.
     Nested,
     /// A job's own explanation of what went wrong. It's shown and saved, so never put text
@@ -50,6 +52,7 @@ impl fmt::Display for Error {
             Self::Damaged => write!(f, "A stored file is missing or damaged. Restore a backup."),
             Self::DiskFull => write!(f, "The disk is full. Free some space and try again."),
             Self::Cancelled => write!(f, "The job was cancelled."),
+            Self::Closing => write!(f, "Studio is closing."),
             Self::Nested => write!(
                 f,
                 "Studio tried to read its data in the middle of a change."

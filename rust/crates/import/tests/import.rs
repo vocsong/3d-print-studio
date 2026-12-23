@@ -210,6 +210,11 @@ fn describe(store: &Store, scene: &Scene<i64>, python_filaments: &Value) -> Valu
     let [import] = &scene.imports[..] else {
         panic!("one file was imported");
     };
+    let original = store.asset(AssetId(import.file.unwrap())).unwrap();
+    assert_eq!(
+        (original.kind.as_str(), &original.filename),
+        ("original", &import.file_name)
+    );
     let findings = import.findings.iter().map(|finding| {
         let status = match finding.status {
             Status::Retained => "retained",
@@ -385,7 +390,9 @@ fn answers_that_point_elsewhere_or_make_no_sense_are_refused() {
     let folder = tempfile::tempdir().unwrap();
     let store = Store::open(folder.path()).unwrap();
     let job = import_bytes(&store, TRIANGLE.as_bytes(), "a.stl", Unit::Millimetre);
-    let good = serde_json::to_value(scene_of(&store, &job)).unwrap();
+    let mut good = serde_json::to_value(scene_of(&store, &job)).unwrap();
+    // A worker can't know this.
+    good["imports"][0]["file"] = Value::Null;
     let hash = "0".repeat(64);
     let named = |name: &str| {
         let mut scene = good.clone();

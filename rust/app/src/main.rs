@@ -2,14 +2,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
-use std::{cell::Cell, env, path::Path, process::ExitCode};
-use studio_app::{StudioApp, TITLE};
-use studio_import::{WORKER_FLAG, run_worker};
+use std::{
+    cell::Cell,
+    env, fs,
+    path::{Path, PathBuf},
+    process::ExitCode,
+    sync::Arc,
+};
+use studio_app::{ChooseFile, Engine, StudioApp, TITLE};
+use studio_core::{Error, Store};
+use studio_import::{WORKER_FLAG, Worker, run_worker};
 
 /// Opens the window, waits until it has drawn, then closes it. Tests and installers use this
 /// to prove the app starts on a machine.
 const CHECK_WINDOW: &str = "--check-window";
 const CHECK_FRAMES: u32 = 3;
+/// Keeps the library somewhere else, such as another drive.
+const DATA_FOLDER: &str = "STUDIO_DATA_FOLDER";
 
 struct WindowCheck<'a> {
     app: StudioApp,
@@ -55,11 +64,20 @@ fn show_window(check: bool) -> eframe::Result {
     };
     if check {
         let frames = Cell::new(0);
-        let check = WindowCheck {
-            app: StudioApp,
-            frames: &frames,
-        };
-        eframe::run_native(TITLE, options, Box::new(|_| Ok(Box::new(check))))?;
+        // Never touches the user's library.
+        let folder = env::temp_dir().join(format!("vocs-studio-check-{}", std::process::id()));
+        let result = eframe::run_native(
+            TITLE,
+            options,
+            Box::new(|context| {
+                Ok(Box::new(WindowCheck {
+                    app: open(&context.egui_ctx, Some(folder.clone())),
+                    frames: &frames,
+                }))
+            }),
+        );
+        let _ = fs::remove_dir_all(&folder);
+        result?;
         // The system may draw once more after the close request.
         if frames.get() < CHECK_FRAMES {
             eprintln!("window closed after {} frames", frames.get());
@@ -68,5 +86,41 @@ fn show_window(check: bool) -> eframe::Result {
         println!("window drew");
         return Ok(());
     }
-    eframe::run_native(TITLE, options, Box::new(|_| Ok(Box::new(StudioApp))))
+    let folder = env::var_os(DATA_FOLDER)
+        .filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| Some(app_data()?.join(TITLE)));
+    eframe::run_native(
+        TITLE,
+        options,
+        Box::new(|context| Ok(Box::new(open(&context.egui_ctx, folder)))),
+    )
+}
+
+/// Where this system keeps what apps save for one user.
+fn app_data() -> Option<PathBuf> {
+    let folder = if cfg!(windows) {
+        PathBuf::from(env::var_os("LOCALAPPDATA")?)
+    } else {
+        env::home_dir()?.join("Library/Application Support")
+    };
+    // Anything else would depend on where the app was started from.
+    folder.is_absolute().then_some(folder)
+}
+
+fn open(context: &egui::Context, folder: Option<PathBuf>) -> StudioApp {
+    let engine = || {
+        let folder = folder.ok_or(Error::NotFound("folder for app data"))?;
+        let store = Store::open(&folder)?;
+        let context = context.clone();
+        let wake = Arc::new(move || context.request_repaint());
+        Ok(Engine::start(store, Worker::this_program()?, wake))
+    };
+    let choose_file: ChooseFile = Box::new(|| {
+        rfd::FileDialog::new()
+            .set_title("Import a model")
+            .add_filter("3D models", &["stl", "step", "stp", "3mf", "glb", "gltf"])
+            .pick_file()
+    });
+    StudioApp::new(context, engine(), choose_file)
 }

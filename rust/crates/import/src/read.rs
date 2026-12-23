@@ -166,6 +166,7 @@ fn on_one_plate(objects: Vec<Object<String>>, unit: &str, findings: Vec<Finding>
         plates: vec![plate],
         filaments: Vec::new(),
         imports: vec![Import {
+            file: None,
             file_name: String::new(),
             unit: unit.to_owned(),
             settings: BTreeMap::new(),
@@ -388,6 +389,7 @@ fn several(model: Model, output: &mut Output) -> Result<Scene<String>, ReadError
         plates: plates.collect(),
         filaments: filaments.collect(),
         imports: vec![Import {
+            file: None,
             file_name: String::new(),
             unit: model.source_unit,
             settings: settings

@@ -11,7 +11,7 @@ use std::{
     collections::{BTreeMap, btree_map::Entry},
     io::Read,
 };
-use studio_core::{AssetId, Changes, Error, JobId, RunningJob, StagedAsset, Store};
+use studio_core::{AssetId, Changes, Error, Job, JobId, RunningJob, StagedAsset, Store};
 use studio_mesh::Unit;
 use studio_scene::Scene;
 
@@ -61,6 +61,12 @@ fn unsupported() -> Error {
     Error::Job("Studio opens STL, STEP, 3MF, GLB and glTF files.".to_owned())
 }
 
+/// The name of the file an import job reads.
+pub fn import_file_name(store: &Store, job: &Job) -> Result<String, Error> {
+    let payload: Payload = serde_json::from_value(job.payload.clone())?;
+    Ok(store.asset(AssetId(payload.file))?.filename)
+}
+
 /// The slow part. Changes nothing in the library.
 pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Imported, Error> {
     let payload: Payload = serde_json::from_value(job.job.payload.clone())?;
@@ -71,8 +77,12 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
         unit: payload.unit,
     };
     let input = store.read_asset(original.id)?;
-    let (scene, folder) = worker.run(request, &input, job.folder, || job.check())?;
+    let (mut scene, folder) = worker.run(request, &input, job.folder, || job.check())?;
 
+    // Only the library knows which file this was.
+    for import in &mut scene.imports {
+        import.file = None;
+    }
     let mut files = BTreeMap::new();
     let mut left = MAX_OUTPUT_BYTES;
     let scene = scene.map_files(|name| {
@@ -105,9 +115,12 @@ pub fn save_import(changes: &Changes<'_>, imported: Imported) -> Result<Value, E
     for (name, staged) in &imported.files {
         ids.insert(name.clone(), changes.add_asset(staged)?.0);
     }
-    let scene = imported
+    let mut scene = imported
         .scene
         .map_files(|name| ids.get(&name).copied().ok_or(Error::NotFound("file")))?;
+    for import in &mut scene.imports {
+        import.file = Some(imported.original.0);
+    }
     let operation = json!({ "operation": IMPORT, "file": imported.original.0 });
     let project =
         changes.create_project(&imported.title, &serde_json::to_value(scene)?, &operation)?;
