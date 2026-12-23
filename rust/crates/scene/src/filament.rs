@@ -1,6 +1,6 @@
 //! Filaments, and the paint on triangles.
 
-use crate::Object;
+use crate::{MAX_NUMBER, Object};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use studio_mesh::Colour;
@@ -61,8 +61,25 @@ impl LostPaint {
         *self == Self::default()
     }
 
+    fn counts(&self) -> [usize; 5] {
+        [
+            self.filaments,
+            self.supports,
+            self.seams,
+            self.colours,
+            self.vendor,
+        ]
+    }
+
     pub fn total(&self) -> usize {
-        self.filaments + self.supports + self.seams + self.colours + self.vendor
+        self.counts().into_iter().sum()
+    }
+
+    /// Whether these can be real. Counts from elsewhere could be too large to add up.
+    pub(crate) fn is_plausible(&self) -> bool {
+        self.counts()
+            .into_iter()
+            .all(|count| count <= MAX_NUMBER as usize)
     }
 
     #[must_use]

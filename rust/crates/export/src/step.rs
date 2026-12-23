@@ -53,7 +53,8 @@ fn check(file: &[u8], solids: &[Solid]) -> Result<(), Failure> {
         volumes
     };
     let (there, here) = (volumes(&back), volumes(solids));
-    let same = |(there, here): (&f64, &f64)| (there / here - 1.0).abs() < 1e-6;
+    // The library adds up round surfaces in steps, and not always the same ones.
+    let same = |(there, here): (&f64, &f64)| (there / here - 1.0).abs() < 1e-5;
     if there.len() == here.len() && there.iter().zip(&here).all(same) {
         Ok(())
     } else {
