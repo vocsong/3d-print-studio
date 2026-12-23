@@ -3348,6 +3348,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-mesh"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "studio-reference",
+]
+
+[[package]]
 name = "studio-reference"
 version = "0.1.0"
 dependencies = [
