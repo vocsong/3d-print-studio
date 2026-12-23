@@ -35,9 +35,12 @@ struct Rigged {
     simulator: Simulator,
     fault: Arc<Mutex<Fault>>,
     after_file: AfterFile,
+    /// Called right before an order goes out.
+    before_order: BeforeOrder,
 }
 
 type AfterFile = Arc<Mutex<Option<Box<dyn FnOnce(&Simulator) + Send>>>>;
+type BeforeOrder = Arc<Mutex<Option<Box<dyn FnMut() + Send>>>>;
 
 impl Link for Rigged {
     fn listen(&mut self) {}
@@ -59,6 +62,9 @@ impl Link for Rigged {
     }
 
     fn start(&mut self, start: &Start) -> Result<Answer, Declined> {
+        if let Some(before) = &mut *self.before_order.lock().unwrap() {
+            before();
+        }
         let fault = *self.fault.lock().unwrap();
         assert_ne!(fault, Fault::BreaksBefore, "a test");
         let answer = self.simulator.start(start);
@@ -67,6 +73,9 @@ impl Link for Rigged {
     }
 
     fn change(&mut self, change: &Change) -> Result<Answer, Declined> {
+        if let Some(before) = &mut *self.before_order.lock().unwrap() {
+            before();
+        }
         self.simulator.change(change)
     }
 
@@ -84,6 +93,7 @@ struct Shop {
     simulators: Arc<Mutex<BTreeMap<RecordId, Simulator>>>,
     fault: Arc<Mutex<Fault>>,
     after_file: AfterFile,
+    before_order: BeforeOrder,
     printer: RecordId,
     slice: JobId,
 }
@@ -100,6 +110,7 @@ impl Shop {
             simulators: Arc::default(),
             fault: Arc::default(),
             after_file: Arc::default(),
+            before_order: Arc::default(),
             printer: RecordId(0),
             slice: JobId(0),
         };
@@ -134,6 +145,7 @@ impl Shop {
         let clock: Clock = Arc::new(move || time.load(Ordering::Relaxed) as f64 / 10.0);
         let (known, fault) = (self.simulators.clone(), self.fault.clone());
         let (after_file, simulated) = (self.after_file.clone(), clock.clone());
+        let before_order = self.before_order.clone();
         let connect = Box::new(move |id, record: &studio_printer::records::PrinterRecord| {
             let mut known = known.lock().unwrap();
             let new = || Simulator::new(&record.serial, None, simulated.clone());
@@ -141,6 +153,7 @@ impl Shop {
                 simulator: known.entry(id).or_insert_with(new).clone(),
                 fault: fault.clone(),
                 after_file: after_file.clone(),
+                before_order: before_order.clone(),
             }) as Box<dyn Link>
         });
         let printers =
@@ -458,6 +471,77 @@ fn an_order_that_may_have_arrived_is_never_sent_again() {
         }
         assert_eq!(shop.starts(), went_out);
     }
+}
+
+/// The computer loses power at the very moment an order goes out. The library is what was on the drive
+/// then.
+#[test]
+fn a_crash_while_an_order_goes_out_does_not_send_it_twice() {
+    fn copy(from: &std::path::Path, to: &std::path::Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let there = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &there);
+            } else if entry.file_name() != "studio.lock" {
+                std::fs::copy(entry.path(), there).unwrap();
+            }
+        }
+    }
+    let mut shop = Shop::new();
+    let crashed = |shop: &Shop| {
+        let (from, to) = (shop.folder.path().to_owned(), tempfile::tempdir().unwrap());
+        let there = to.path().to_owned();
+        let copied = Arc::new(AtomicU64::new(0));
+        let count = copied.clone();
+        *shop.before_order.lock().unwrap() = Some(Box::new(move || {
+            assert_eq!(
+                count.fetch_add(1, Ordering::Relaxed),
+                0,
+                "it went out twice"
+            );
+            copy(&from, &there);
+        }));
+        (to, copied)
+    };
+    // Starting a print.
+    let print = shop.queue();
+    let (folder, copied) = crashed(&shop);
+    shop.start(print).unwrap();
+    shop.tick();
+    assert_eq!((copied.load(Ordering::Relaxed), shop.starts()), (1, 1));
+    (shop.printers, shop.store) = (None, None);
+    shop.folder = folder;
+    shop.open();
+    let record = shop.print(print);
+    assert_eq!(record.stage, Stage::Unclear);
+    assert!(record.ordered.is_some());
+    shop.wait(1);
+    shop.tick();
+    // The printer did get it, and shows so.
+    assert_eq!(shop.print(print).stage, Stage::Seen);
+    assert_eq!(shop.starts(), 1);
+
+    // The same for stopping it.
+    let job = shop.print(print).job.unwrap();
+    let (folder, copied) = crashed(&shop);
+    shop.order(Action::Stop, &job, Doing::Printing).unwrap();
+    shop.tick();
+    let changes = |shop: &Shop| shop.simulator().state().changes.len();
+    assert_eq!((copied.load(Ordering::Relaxed), changes(&shop)), (1, 1));
+    // Somebody starts another one in the meantime.
+    shop.simulator().state().start_elsewhere("next");
+    (shop.printers, shop.store) = (None, None);
+    shop.folder = folder;
+    shop.open();
+    assert_eq!(shop.view().order.unwrap().body.sent, OrderSent::Maybe);
+    for _ in 0..3 {
+        shop.wait(1);
+        shop.tick();
+    }
+    assert_eq!(changes(&shop), 1);
+    assert_eq!(shop.simulator().state().look.doing, Some(Doing::Printing));
 }
 
 #[test]
