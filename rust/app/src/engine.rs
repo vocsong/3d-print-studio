@@ -26,6 +26,8 @@ use studio_worker::Worker;
 
 /// Enough to notice every import that's waiting or has just ended.
 pub const RECENT_JOBS: u32 = 100;
+/// How the library calls sliced files from elsewhere.
+pub const PRINT_FILE: &str = "print-file";
 
 /// Asks the window to draw again. Called from other threads.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -288,6 +290,16 @@ impl Engine {
             let _ = slices.send(());
         }
         Ok(())
+    }
+
+    /// Copies a print file into the library. It's kept even if nobody waits for the answer.
+    pub fn keep_print_file(&self, path: PathBuf) -> Working<()> {
+        self.work(true, move |store, _| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let staged = store.stage(&mut File::open(&path)?, &name, PRINT_FILE)?;
+            store.save(|changes| changes.add_asset(&staged))?;
+            Ok(())
+        })
     }
 
     /// Saves a file from the library for other programs.

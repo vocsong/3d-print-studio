@@ -147,6 +147,11 @@ fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> Studi
                 .set_title("Choose a picture")
                 .add_filter("Pictures", &["png", "jpg", "jpeg"])
                 .pick_file(),
+            // Not every system can filter by both endings of `.gcode.3mf`.
+            Choose::PrintFile => window
+                .set_title("Keep a print file")
+                .add_filter("Sliced files", &["gcode", "3mf"])
+                .pick_file(),
             Choose::Save { name, ending } => window
                 .set_title("Export")
                 .add_filter(format!("{} file", ending.to_uppercase()), &[ending])

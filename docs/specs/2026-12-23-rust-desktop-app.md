@@ -141,6 +141,8 @@ Bambu Studio does the slicing, and only the build of 2.9.1 that the Python versi
 
 A slice can be looked at layer by layer in 3D, with every line as wide and as thick as Bambu Studio says. The Python version draws one layer, from above. Lines can be hidden by what they're for or by part, and parts have their own names; Python only knows the slicer's numbers for them. What's shown is read from the sliced file itself, and a file that changed since it was sliced is refused. When asked, Studio looks through all layers for lines that are more than 1 mm from everything below them. Python compares two layers at a time, in steps of 1 mm, so it can miss some. The costs go by prices that are filled in once and then remembered. On 2026-12-24 a slice with 3,000,000 lines turned in 4 ms per frame (95th percentile) on the owner's NVIDIA card, and in 87 ms on the same computer's Intel graphics.
 
+History lists every import and every slice, with a way back to it. A slice that failed is tried again from its plate, where its settings can be seen first. In the Python version, trying out an edit is listed there too. Here an edit is a version of its project, so **Undo** and **Versions** are the way back. Sliced files from elsewhere can be kept next to that, as in Python. Studio doesn't look into them, so it can't show or print them.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs
@@ -150,7 +152,7 @@ A slice can be looked at layer by layer in 3D, with every line as wide and as th
 - [x] S7 3D workspace and edits
 - [x] S8 Measurement and checks
 - [x] S9 Slicing and Prepare
-- [ ] S10 Preview and history
+- [x] S10 Preview and history
 - [ ] S11 Printer
 - [ ] S12 Model search and AI
 - [ ] S13 Backup and diagnostics

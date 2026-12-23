@@ -15,7 +15,7 @@ use std::{
 use studio_cad::Solid;
 use studio_edit::input_name;
 use studio_mesh::{Mesh, Role, Unit};
-use studio_scene::{Object, Scene};
+use studio_scene::{Object, Scene, listed};
 use studio_worker::{Failure, Output};
 
 /// The kind of task this is.
@@ -212,9 +212,9 @@ fn notes<F>(export: &Export, objects: &[&Object<F>], left_out: &[String]) -> Vec
     match left_out {
         [] => {}
         [one] => notes.push(format!("{one} doesn't print, so it isn't in the file.")),
-        [one, others @ ..] => notes.push(format!(
-            "{one} and {} more parts don't print, so they aren't in the file.",
-            others.len()
+        several => notes.push(format!(
+            "{} don't print, so they aren't in the file.",
+            listed(several)
         )),
     }
     let mut note = |applies: bool, text: &str| notes.extend(applies.then(|| text.to_owned()));
@@ -243,7 +243,7 @@ fn notes<F>(export: &Export, objects: &[&Object<F>], left_out: &[String]) -> Vec
             note(
                 threemf::has_many_colours(objects),
                 "It has more colours than a 3MF file can hold. Other programs see nearly the same \
-                 ones instead.",
+                 ones instead, and none of them see-through.",
             );
             note(
                 any(|object| object.role != Role::Model && object.printable),

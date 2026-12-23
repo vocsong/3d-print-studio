@@ -1,7 +1,7 @@
 //! Files are stored under their SHA-256 and never change.
 
 use crate::{AssetId, Changes, Error, Store, create_private_dir, hex};
-use rusqlite::{Connection, OptionalExtension as _};
+use rusqlite::{Connection, OptionalExtension as _, Row};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -19,6 +19,7 @@ pub struct Asset {
     pub size: u64,
     pub filename: String,
     pub kind: String,
+    pub created_at: String,
 }
 
 /// A file that is safely on disk but doesn't belong to anything yet.
@@ -89,28 +90,42 @@ impl Store {
         find_asset(&*self.db()?, id)
     }
 
+    /// Files of this kind, the newest first.
+    pub fn recent_assets(&self, kind: &str, limit: u32) -> Result<Vec<Asset>, Error> {
+        let db = self.db()?;
+        let mut query = db.prepare(&format!(
+            "SELECT {COLUMNS} FROM assets WHERE kind = ?1 ORDER BY id DESC LIMIT ?2"
+        ))?;
+        let assets = query
+            .query_map((kind, limit), read_row)?
+            .collect::<Result<_, _>>()?;
+        Ok(assets)
+    }
+
     /// Reads a stored file, checking it still matches its fingerprint.
     pub fn read_asset(&self, id: AssetId) -> Result<Vec<u8>, Error> {
         read_blob(&self.root, &self.asset(id)?)
     }
 }
 
+const COLUMNS: &str = "id, sha256, size, filename, kind, created_at";
+
+fn read_row(row: &Row<'_>) -> rusqlite::Result<Asset> {
+    Ok(Asset {
+        id: AssetId(row.get(0)?),
+        sha256: row.get(1)?,
+        size: row.get(2)?,
+        filename: row.get(3)?,
+        kind: row.get(4)?,
+        created_at: row.get(5)?,
+    })
+}
+
 fn find_asset(db: &Connection, id: AssetId) -> Result<Asset, Error> {
-    db.query_row(
-        "SELECT id, sha256, size, filename, kind FROM assets WHERE id = ?1",
-        [id.0],
-        |row| {
-            Ok(Asset {
-                id: AssetId(row.get(0)?),
-                sha256: row.get(1)?,
-                size: row.get(2)?,
-                filename: row.get(3)?,
-                kind: row.get(4)?,
-            })
-        },
-    )
-    .optional()?
-    .ok_or(Error::NotFound("file"))
+    let query = format!("SELECT {COLUMNS} FROM assets WHERE id = ?1");
+    db.query_row(&query, [id.0], read_row)
+        .optional()?
+        .ok_or(Error::NotFound("file"))
 }
 
 fn blob(root: &Path, sha256: &str) -> PathBuf {

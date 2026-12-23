@@ -16,6 +16,7 @@ use std::{
 use studio_app::{Choose, Engine, StudioApp, Wake};
 use studio_core::Store;
 use studio_reference::repository;
+use studio_slicer::{SLICE, SliceRequest, made_up_slice, queue_slice, save_slice};
 use studio_worker::{Limits, Worker};
 
 /// Windows' own software renderer crashes when several windows draw at once, so the tests take
@@ -226,6 +227,27 @@ pub fn set_number(window: &mut Window, label: &str, value: &str) {
     window.run_steps(1);
     window.key_press(egui::Key::Enter);
     window.run_steps(4);
+}
+
+/// Slices the first plate of the only project, without a slicer: ten layers of a block and of a
+/// frame, whatever is on the plate.
+pub fn slice_plate(store: &Store) {
+    let project = store.projects().unwrap().remove(0);
+    let request = SliceRequest {
+        project: project.id.0,
+        revision: project.current_revision,
+        plate: "1".to_owned(),
+        profile: "made-up-pla".to_owned(),
+        hash: String::new(),
+        accepted: false,
+        name: format!("Plate 1 of {}", project.title),
+    };
+    queue_slice(store, &request).unwrap();
+    let job = store
+        .run_next_job(SLICE, |_| made_up_slice(store), save_slice)
+        .unwrap()
+        .unwrap();
+    assert_eq!(job.error, None);
 }
 
 pub fn saved(folder: &Path) -> (i64, studio_scene::Scene<i64>) {

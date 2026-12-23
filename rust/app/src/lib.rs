@@ -3,6 +3,7 @@
 
 mod engine;
 mod exports;
+mod history;
 mod imports;
 mod layers;
 mod library;
@@ -17,6 +18,7 @@ pub use engine::{Engine, Slicer, Wake};
 
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
+use history::HistoryPage;
 use layers::LayersPage;
 use project::ProjectPage;
 use std::{mem, path::PathBuf};
@@ -29,6 +31,8 @@ pub const TITLE: &str = "Vocs 3D Studio";
 pub enum Choose {
     Model,
     Picture,
+    /// Something that's already sliced.
+    PrintFile,
     /// Where to save something. `name` is only a suggestion.
     Save {
         name: String,
@@ -42,6 +46,7 @@ pub type ChooseFile = Box<dyn FnMut(Choose) -> Option<PathBuf>>;
 /// What a screen wants the window to do next.
 enum Go {
     Library,
+    History,
     Project(ProjectId),
     /// A plate of a project, with its slicing card open.
     Slicing(ProjectId, String),
@@ -53,6 +58,7 @@ enum Go {
 
 enum Page {
     Library,
+    History(HistoryPage),
     Project(Box<ProjectPage>),
     Layers(Box<LayersPage>),
 }
@@ -106,7 +112,7 @@ impl StudioApp {
     fn may_leave(&mut self) -> bool {
         match &mut self.page {
             Page::Project(project) => project.may_leave(),
-            Page::Library | Page::Layers(_) => true,
+            Page::Library | Page::History(_) | Page::Layers(_) => true,
         }
     }
 
@@ -114,6 +120,7 @@ impl StudioApp {
         let new = |id| Box::new(ProjectPage::new(id, self.graphics.clone()));
         let page = match to {
             Go::Library => Page::Library,
+            Go::History => Page::History(HistoryPage::default()),
             Go::Project(id) => Page::Project(new(id)),
             Go::Slicing(id, plate) => {
                 let mut page = match mem::replace(&mut self.page, Page::Library) {
@@ -181,18 +188,21 @@ impl eframe::App for StudioApp {
             .show(ui, |ui| {
                 ui.label(RichText::new(TITLE).strong().size(17.0));
                 ui.add_space(18.0);
-                let here = matches!(self.page, Page::Library);
                 let wide = egui::Layout::top_down_justified(egui::Align::Min);
-                let library = ui
-                    .with_layout(wide, |ui| ui.selectable_label(here, "Library"))
-                    .inner;
-                if library.clicked() {
-                    go = Some(Go::Library);
-                }
+                ui.with_layout(wide, |ui| {
+                    let here = matches!(self.page, Page::Library);
+                    if ui.selectable_label(here, "Library").clicked() {
+                        go = Some(Go::Library);
+                    }
+                    let here = matches!(self.page, Page::History(_));
+                    if ui.selectable_label(here, "History").clicked() {
+                        go = Some(Go::History);
+                    }
+                });
                 ui.add_space(12.0);
                 let project = match &self.page {
                     Page::Project(project) => Some(project),
-                    Page::Library | Page::Layers(_) => None,
+                    Page::Library | Page::History(_) | Page::Layers(_) => None,
                 };
                 let here = project.map(|project| project.id);
                 let slicing = project.and_then(|project| project.slicing());
@@ -239,6 +249,11 @@ impl eframe::App for StudioApp {
                     page.show(ui, |ui| library.show(ui, engine, imports, choose))
                         .inner
                 }
+                Page::History(history) => {
+                    let page = ScrollArea::vertical().auto_shrink(false);
+                    page.show(ui, |ui| history.show(ui, engine, exports, choose))
+                        .inner
+                }
             };
             go = next.or(go.take());
         });
@@ -248,7 +263,7 @@ impl eframe::App for StudioApp {
         }
         let project = match &mut self.page {
             Page::Project(project) => Some(project),
-            Page::Library | Page::Layers(_) => None,
+            Page::Library | Page::History(_) | Page::Layers(_) => None,
         };
         match project.map(|project| project.answered()) {
             // It's still asking.

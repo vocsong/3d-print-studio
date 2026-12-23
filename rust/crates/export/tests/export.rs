@@ -465,7 +465,7 @@ fn a_file_that_another_program_changed_is_read_like_any_other() {
         is_plain(&with_notes(change));
     }
     // Numbers that leave no room for the next one, or that can't be added up.
-    let huge: [&dyn Fn(&mut Value); 4] = [
+    let huge: [&dyn Fn(&mut Value); 5] = [
         &|notes| {
             part(notes)["id"] = json!(u32::MAX);
             let ids = notes["scene"]["plates"][0]["objects"]
@@ -475,6 +475,8 @@ fn a_file_that_another_program_changed_is_read_like_any_other() {
             *id.unwrap() = json!(u32::MAX);
         },
         &|notes| part(notes)["group"] = json!(u32::MAX),
+        // A project can have this one, but then nothing could be added to it.
+        &|notes| part(notes)["group"] = json!(1_000_000_000),
         &|notes| {
             notes["scene"]["filaments"][2]["id"] = json!(u32::MAX);
         },
@@ -907,7 +909,10 @@ fn parts_that_do_not_print_stay_out_of_files_that_cannot_say_so() {
         );
         let (file, notes) = export(format(vec![shade, hole, spare]));
         assert!(near(&file), "{what}");
-        assert!(notes[0].starts_with("Cable hole and 1 more parts don't print"));
+        assert_eq!(
+            notes[0],
+            "Cable hole and Spare don't print, so they aren't in the file."
+        );
         // If that's all there is, it's what was wanted.
         let (file, notes) = export(format(vec![hole]));
         assert!(near(&file), "{what}");

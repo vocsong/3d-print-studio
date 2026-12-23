@@ -184,7 +184,6 @@ fn a_filament_can_only_go_when_nothing_uses_it() {
         &Project::from_model("cube-binary.stl"),
         &[add(" PLA ", [1, 2, 3]), add("PETG", [4, 5, 6])],
     );
-    // Nobody prints with a filament that's half there.
     assert_eq!(
         project.scene.filaments,
         [
@@ -192,6 +191,10 @@ fn a_filament_can_only_go_when_nothing_uses_it() {
             filament(2, "PETG", [4, 5, 6])
         ]
     );
+    // Some spaces only look like one, and some letters don't show at all.
+    let odd = after(&project, &[add("PLA\u{a0}Silk\u{200b}", [0; 3])]);
+    assert_eq!(odd.scene.filaments[2].material, "PLA Silk");
+    assert_eq!(odd.scene.filaments[2].family(), Some("PLA"));
     let object = project.scene.objects[0].id;
     let paint = |paint| Edit::Paint {
         object,
@@ -216,7 +219,7 @@ fn a_filament_can_only_go_when_nothing_uses_it() {
     let more = after(&left, &[add("ABS", [7, 8, 9])]);
     assert_eq!(more.scene.filaments[1].id, 3);
     assert!(why(&left, &remove(1)).contains("isn't there"));
-    for material in ["", "  ", "PLA\u{7}", &"x".repeat(121)] {
+    for material in ["", "  ", "\u{200b}", "PLA\u{7}", &"x".repeat(121)] {
         assert!(why(&project, &add(material, [0; 3])).contains("material"));
     }
 }

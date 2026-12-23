@@ -67,19 +67,29 @@ impl Exports {
         file: AssetId,
         name: &str,
     ) {
-        const ENDING: &str = "gcode.3mf";
-        let name = format!("{}.{ENDING}", file_name(name));
-        let ending = ENDING;
+        self.choose_copy(engine, choose_file, file, name, "gcode.3mf");
+    }
+
+    /// The same for any file from the library. `name` comes without its ending.
+    pub fn choose_copy(
+        &mut self,
+        engine: &Engine,
+        choose_file: &mut ChooseFile,
+        file: AssetId,
+        name: &str,
+        ending: &'static str,
+    ) {
+        let name = format!("{}.{ending}", file_name(name));
         let Some(path) = choose_file(Choose::Save { name, ending }) else {
             return;
         };
         // That's how Bambu Studio and printers know it from a project.
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let right = name.to_lowercase().ends_with(&format!(".{ENDING}"));
+        let right = name.to_lowercase().ends_with(&format!(".{ending}"));
         let state = if right {
             State::Writing(engine.export_file(file, path.clone()))
         } else {
-            State::Failed(format!("Its name has to end with .{ENDING}."))
+            State::Failed(format!("Its name has to end with .{ending}."))
         };
         self.add(path, state);
     }

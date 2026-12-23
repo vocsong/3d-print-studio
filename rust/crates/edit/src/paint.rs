@@ -3,7 +3,7 @@
 use crate::{EditError, Editor, Result, need};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use studio_mesh::{Colour, Image, MAX_PAINTED, Mesh, Sampler};
+use studio_mesh::{Colour, Image, MAX_PAINTED, Mesh, Sampler, clean_name};
 use studio_scene::{Filament, Force, MAX_FILAMENTS};
 
 const LONGEST_NAME: usize = 120;
@@ -33,12 +33,14 @@ pub struct Stroke {
 
 fn words(text: &str, what: &str) -> Result<String> {
     let text = text.trim();
-    let usable = !text.is_empty() && text.chars().count() <= LONGEST_NAME;
+    let usable = text.chars().count() <= LONGEST_NAME && !text.chars().any(char::is_control);
+    // The same as when it comes back from a file.
+    let text = clean_name(usable.then_some(text), "");
     need(
-        usable && !text.chars().any(char::is_control),
+        !text.is_empty(),
         &format!("The {what} needs 1 to 120 letters."),
     )?;
-    Ok(text.to_owned())
+    Ok(text)
 }
 
 fn rgb(colour: &Colour) -> [f64; 3] {

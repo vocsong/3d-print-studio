@@ -21,6 +21,9 @@ pub struct FileNotes {
 const PLATE_STEP: f64 = 256.0 * 1.2;
 /// No text in a project is longer than this.
 const MAX_TEXT: usize = 16 * 1024;
+/// Studio counts up from 1, so its own files stay far below this. With a higher number there could be
+/// no room left for new parts.
+const HIGHEST: u32 = 1_000_000;
 
 /// How far a plate is from the first one in a 3MF file with this many plates. `plate` counts from
 /// zero.
@@ -70,6 +73,7 @@ impl FileNotes {
         let mut texts = paint.flatten().flat_map(|(key, value)| [key, value]);
         self.scene.plates.iter().all(|plate| plain(&plate.id))
             && texts.all(|text| text.len() <= MAX_TEXT)
+            && self.scene.numbers().all(|number| number <= HIGHEST)
     }
 
     /// Whether each object is where the model in the file has it, and prints if it does there.
