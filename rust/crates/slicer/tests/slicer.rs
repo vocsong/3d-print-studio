@@ -117,7 +117,11 @@ impl Library {
     fn slice(&self, request: &SliceRequest) -> Result<(Slice<i64>, Vec<u8>), String> {
         let id = queue_slice(&self.store, request).unwrap();
         let work = |job: &studio_core::RunningJob<'_>| slice(&self.store, job, &self.worker, None);
-        let job = self.store.run_next_job(SLICE, work, save_slice).unwrap().unwrap();
+        let job = self
+            .store
+            .run_next_job(SLICE, work, save_slice)
+            .unwrap()
+            .unwrap();
         assert_eq!(job.id, id);
         // Nothing stays behind, whether it worked or not.
         let left = fs::read_dir(self.folder.path().join("work")).unwrap();
@@ -320,7 +324,8 @@ fn a_slice_can_be_cancelled() {
             std::thread::sleep(std::time::Duration::from_secs(2));
             library.store.cancel_job(id).unwrap();
         });
-        let work = |job: &studio_core::RunningJob<'_>| slice(&library.store, job, &library.worker, None);
+        let work =
+            |job: &studio_core::RunningJob<'_>| slice(&library.store, job, &library.worker, None);
         library
             .store
             .run_next_job(SLICE, work, save_slice)

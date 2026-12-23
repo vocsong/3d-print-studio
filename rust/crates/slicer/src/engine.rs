@@ -366,7 +366,7 @@ pub(crate) fn made_up(material: &str) -> Profile {
             filament: format!("{material} Basic"),
         },
         filament_id: "GFX00".to_owned(),
-        hash: "0".repeat(64),
+        hash: hash(material.as_bytes()),
         sources: BTreeMap::new(),
         facts: Facts::default(),
         machine_settings: machine,

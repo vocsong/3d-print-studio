@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+use studio_core::AssetId;
 use studio_export::{Export, Exported};
 use studio_scene::Scene;
 
@@ -54,6 +55,32 @@ impl Exports {
             State::Failed(format!("Its name has to end with .{ending}."))
         };
         // The one before it is out of date. If it's still being written, that stops.
+        self.0.retain(|one| one.path != path);
+        self.0.push(One { path, state });
+    }
+
+    /// The same for a file from the library that's for printing.
+    pub fn choose_sliced(
+        &mut self,
+        engine: &Engine,
+        choose_file: &mut ChooseFile,
+        file: AssetId,
+        name: &str,
+    ) {
+        const ENDING: &str = "gcode.3mf";
+        let name = format!("{}.{ENDING}", file_name(name));
+        let ending = ENDING;
+        let Some(path) = choose_file(Choose::Save { name, ending }) else {
+            return;
+        };
+        // That's how Bambu Studio and printers know it from a project.
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let right = name.to_lowercase().ends_with(&format!(".{ENDING}"));
+        let state = if right {
+            State::Writing(engine.export_file(file, path.clone()))
+        } else {
+            State::Failed(format!("Its name has to end with .{ENDING}."))
+        };
         self.0.retain(|one| one.path != path);
         self.0.push(One { path, state });
     }

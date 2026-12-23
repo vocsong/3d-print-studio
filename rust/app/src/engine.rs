@@ -1,6 +1,7 @@
 //! Slow work, kept off the window's thread: copying files in, and running jobs.
 
 use crate::shapes::{Shapes, Wanted};
+use serde_json::Value;
 use std::{
     collections::HashSet,
     fs::File,
@@ -13,10 +14,7 @@ use std::{
     },
     thread::{self, JoinHandle},
 };
-use serde_json::Value;
-use studio_core::{
-    AssetId, Changes, Error, JobId, JobState, ProjectId, RunningJob, Store,
-};
+use studio_core::{AssetId, Changes, Error, JobId, JobState, ProjectId, RunningJob, Store};
 use studio_edit::{Edit, Preview, Saved, record};
 use studio_export::{Export, Exported, export, export_file};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
@@ -65,7 +63,7 @@ enum Looking {
 }
 
 /// Runs waiting jobs of one kind, each time it's told that there may be some.
-fn run_jobs<T>(
+fn run_jobs<T: 'static>(
     store: &Arc<Store>,
     shared: &Arc<Shared>,
     kind: &'static str,

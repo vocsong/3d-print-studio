@@ -5,7 +5,7 @@ use crate::{
     engine::{Profile, ROOM},
     input::MAX_TRIANGLES,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use studio_mesh::{Role, Status};
 use studio_scene::{Object, Plate, Scene};
 
@@ -35,45 +35,95 @@ fn filaments<F>(parts: &[&Object<F>]) -> BTreeSet<u32> {
     parts.iter().filter_map(|part| part.filament).collect()
 }
 
+/// Something about a part that has to be changed first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Obstacle {
+    NotOrdinary,
+    Painted,
+    LostPaint,
+    Open,
+    TooHigh,
+    OffTheBed,
+}
+
+impl Obstacle {
+    /// The same sentence for one part and for several.
+    fn say(self, names: &str, several: bool) -> String {
+        let (is, them) = if several {
+            ("are", "them")
+        } else {
+            ("is", "it")
+        };
+        match self {
+            Self::NotOrdinary => format!(
+                "{names} {is}n't ordinary, and Studio can't slice such parts. Remove {them}, or {}",
+                lower(ELSEWHERE)
+            ),
+            Self::Painted => {
+                format!("{names} {is} painted. Studio can't slice that yet. {ELSEWHERE}")
+            }
+            Self::LostPaint => format!(
+                "Paint on {names} was lost when the shape changed. Pick {them} and say that's fine."
+            ),
+            Self::Open => format!("{names} {is}n't closed. Repair {them} first."),
+            Self::TooHigh => format!("{names} {is} higher than the printer can print."),
+            Self::OffTheBed => format!("{names} {is}n't completely over the bed. Move {them}."),
+        }
+    }
+}
+
+/// What's wrong with one part.
+fn obstacles_of<F>(part: &Object<F>) -> Vec<Obstacle> {
+    if part.vendor_role.is_some() || part.role != Role::Model {
+        return vec![Obstacle::NotOrdinary];
+    }
+    let high = part.bounds.size()[2] > ROOM[2];
+    [
+        (
+            part.painted() > 0 || !part.vendor_paint.is_empty(),
+            Obstacle::Painted,
+        ),
+        (!part.lost_paint.is_empty(), Obstacle::LostPaint),
+        (part.report.volume.is_none(), Obstacle::Open),
+        (high, Obstacle::TooHigh),
+        (!high && !fits(&part.bounds), Obstacle::OffTheBed),
+    ]
+    .into_iter()
+    .filter_map(|(wrong, obstacle)| wrong.then_some(obstacle))
+    .collect()
+}
+
+/// Such as "Cube", "Cube and Lid" or "Cube, Lid and 5 more parts".
+fn listed(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [one, other] => format!("{one} and {other}"),
+        [one, other, third] => format!("{one}, {other} and {third}"),
+        [one, other, rest @ ..] => format!("{one}, {other} and {} more parts", rest.len()),
+    }
+}
+
 /// Everything that has to be changed before this plate can be sliced with these settings.
 pub fn obstacles<F>(scene: &Scene<F>, plate: &Plate, profile: &Profile) -> Vec<String> {
     let parts = parts(scene, plate);
     if parts.is_empty() {
         return vec!["There's nothing to print on this plate.".to_owned()];
     }
-    let mut found = Vec::new();
+    let mut wrong: BTreeMap<Obstacle, Vec<String>> = BTreeMap::new();
     for part in &parts {
         let mut name: String = part.name.chars().take(NAME).collect();
         if name.len() < part.name.len() {
             name.push('…');
         }
-        if part.vendor_role.is_some() || part.role != Role::Model {
-            found.push(format!(
-                "{name} isn't an ordinary part, and Studio can't slice those. Remove it, or \
-                 {}",
-                lower(ELSEWHERE)
-            ));
-            continue;
-        }
-        if part.painted() > 0 || !part.vendor_paint.is_empty() {
-            found.push(format!(
-                "{name} is painted. Studio can't slice that yet. {ELSEWHERE}"
-            ));
-        }
-        if !part.lost_paint.is_empty() {
-            found.push(format!(
-                "Paint on {name} was lost when its shape changed. Look at it and say that's fine."
-            ));
-        }
-        if part.report.volume.is_none() {
-            found.push(format!("{name} isn't closed. Repair it first."));
-        }
-        if part.bounds.size()[2] > ROOM[2] {
-            found.push(format!("{name} is higher than the printer can print."));
-        } else if !fits(&part.bounds) {
-            found.push(format!("{name} isn't completely over the bed. Move it."));
+        for obstacle in obstacles_of(part) {
+            wrong.entry(obstacle).or_default().push(name.clone());
         }
     }
+    let wrong = wrong.into_iter();
+    let mut found: Vec<_> = wrong
+        .map(|(obstacle, names)| obstacle.say(&listed(&names), names.len() > 1))
+        .collect();
     let used = filaments(&parts);
     if used.len() > 1 || used.len() == 1 && parts.iter().any(|part| part.filament.is_none()) {
         found.push(format!(
@@ -148,7 +198,6 @@ pub fn left_out<F>(scene: &Scene<F>, plate: &Plate, profile: &Profile) -> Vec<St
 mod tests {
     use super::*;
     use crate::engine::made_up;
-    use std::collections::BTreeMap;
     use studio_mesh::{Bounds, Report, Transform};
     use studio_scene::{Filament, Force, LostPaint};
 
@@ -243,11 +292,31 @@ mod tests {
         assert_eq!(
             all,
             [
-                "Cube isn't closed. Repair it first.",
-                "Cube isn't completely over the bed. Move it.",
                 "Lid is painted. Studio can't slice that yet. Export a 3MF and slice it in Bambu \
                  Studio.",
+                "Cube isn't closed. Repair it first.",
+                "Cube isn't completely over the bed. Move it.",
             ]
+        );
+        // Several parts with the same trouble share a line.
+        let mut scene = scene();
+        for part in &mut scene.objects {
+            part.report.volume = None;
+        }
+        let said = |scene: &Scene<i64>| obstacles(scene, &scene.plates[0], &made_up("PLA"));
+        assert_eq!(
+            said(&scene),
+            ["Cube and Lid aren't closed. Repair them first."]
+        );
+        for id in 3..9 {
+            let mut more = part(id, "More");
+            more.report.volume = None;
+            scene.objects.push(more);
+            scene.plates[0].objects.push(id);
+        }
+        assert_eq!(
+            said(&scene),
+            ["Cube, Lid and 6 more parts aren't closed. Repair them first."]
         );
         let one = |change: fn(&mut Scene<i64>), words: &str| {
             let found = problems(change);
@@ -271,11 +340,11 @@ mod tests {
                 scene.objects[0].printable = false;
                 scene.objects[0].vendor_role = Some("modifier_part".to_owned());
             },
-            "isn't an ordinary part",
+            "isn't ordinary",
         );
         one(
             |scene| scene.objects[0].role = Role::Support,
-            "isn't an ordinary part",
+            "isn't ordinary",
         );
         one(
             |scene| scene.objects[0].filament = Some(2),

@@ -1020,7 +1020,7 @@ mod tests {
         assert!(refused(|made| made.report.total_predication = 70.0).contains(ESTIMATES));
         assert!(refused(|made| made.report.filaments.clear()).contains(FILAMENT));
         assert!(refused(|made| made.report.filaments[0].total_used_g = 0.3).contains(ESTIMATES));
-        assert!(refused(|made| drop(made.given.pop())).contains(PARTS));
+        assert!(refused(|made| made.given.truncate(1)).contains(PARTS));
         assert!(refused(|made| made.given[1].bounds.max[0] = 80.0).contains(PARTS));
         let two = refused(|made| {
             let code = made.files[INSTRUCTIONS].clone();
