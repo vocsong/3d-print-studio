@@ -39,7 +39,8 @@ pub struct State {
     /// What it was asked to do, for the tests.
     pub starts: Vec<Start>,
     pub changes: Vec<Change>,
-    files: BTreeMap<String, Receipt>,
+    /// What it was sent and hasn't started.
+    pub files: BTreeMap<String, Receipt>,
     /// How long a print takes, in seconds. `None` goes on until somebody ends it.
     length: Option<f64>,
     /// How long the print has been going.

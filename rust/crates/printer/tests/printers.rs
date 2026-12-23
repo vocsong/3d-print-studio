@@ -981,7 +981,8 @@ fn a_damaged_file_is_noticed_before_anything_is_sent() {
         (record.stage, record.note),
         (Stage::NotSent, Some(Obstacle::File.to_string()))
     );
-    assert!(shop.simulator().state().starts.is_empty());
+    let simulator = shop.simulator();
+    assert!(simulator.state().starts.is_empty() && simulator.state().files.is_empty());
 }
 
 #[test]
