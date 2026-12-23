@@ -12,14 +12,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use studio_mesh::{
-    Bounds, MeshError, Package, PackageLimits,
+    Bounds, MeshError, Package, PackageLimits, clean_name,
     xml::{self, children, number, only, whole},
 };
 use studio_worker::Failure;
 
 /// Where the instructions for the printer are in it.
 pub const INSTRUCTIONS: &str = "Metadata/plate_1.gcode";
-const MODEL: &str = "3D/3dmodel.model";
+pub const MODEL: &str = "3D/3dmodel.model";
 const CONFIG: usize = 2 * 1024 * 1024;
 
 const LIMITS: PackageLimits = PackageLimits {
@@ -29,12 +29,12 @@ const LIMITS: PackageLimits = PackageLimits {
     sliced: true,
 };
 
-const CORE: &str = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02";
-const PRODUCTION: &str = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06";
-const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
-const CONTENT_TYPES: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
-const MODEL_LINK: &str = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel";
-const CODE_LINK: &str = "http://schemas.bambulab.com/package/2021/gcode";
+pub const CORE: &str = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02";
+pub const PRODUCTION: &str = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06";
+pub const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+pub const CONTENT_TYPES: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
+pub const MODEL_LINK: &str = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel";
+pub const CODE_LINK: &str = "http://schemas.bambulab.com/package/2021/gcode";
 
 /// A part that was given to the slicer.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -231,8 +231,8 @@ fn measure(node: roxmltree::Node<'_, '_>, place: impl Fn([f64; 3]) -> [f64; 3]) 
     })
 }
 
-/// Every part in the file, where it's going to be printed.
-fn placed_parts(package: &mut Package<'_>) -> Result<Vec<Given>> {
+/// Every part in the file with its id, where it's going to be printed.
+fn placed_parts(package: &mut Package<'_>) -> Result<Vec<(String, Given)>> {
     let damaged = || odd(DAMAGED);
     let bytes = package.read(MODEL, LIMITS.part).map_err(bad)?;
     let document = xml::parse(&bytes).map_err(bad)?;
@@ -258,11 +258,12 @@ fn placed_parts(package: &mut Package<'_>) -> Result<Vec<Given>> {
             PARTS,
         )?;
         // Each object is there once.
-        let object = objects.remove(&item.attribute("objectid"));
-        let object = object.ok_or_else(|| odd(PARTS))?;
+        let id = item.attribute("objectid");
+        let object = objects.remove(&id).ok_or_else(|| odd(PARTS))?;
+        let id = id.unwrap_or_default().to_owned();
         let outer = matrix(item.attribute("transform"))?;
         let Some(components) = only(object, (CORE, "components")) else {
-            found.push(measure(object, |point| apply(&outer, point))?);
+            found.push((id, measure(object, |point| apply(&outer, point))?));
             continue;
         };
         let component = only(components, (CORE, "component")).ok_or_else(damaged)?;
@@ -277,7 +278,8 @@ fn placed_parts(package: &mut Package<'_>) -> Result<Vec<Given>> {
         let wanted = component.attribute("objectid");
         let mut meshes = children(resources).filter(|object| object.attribute("id") == wanted);
         let mesh = meshes.next().ok_or_else(damaged)?;
-        found.push(measure(mesh, |point| apply(&outer, apply(&inner, point)))?);
+        let part = measure(mesh, |point| apply(&outer, apply(&inner, point)))?;
+        found.push((id, part));
         files.insert((MODEL_LINK.to_owned(), file));
     }
     need(objects.is_empty(), PARTS)?;
@@ -449,7 +451,8 @@ pub fn check(
     let mut package = Package::open_within(bytes, &LIMITS).map_err(bad)?;
     let package = &mut package;
     check_root(package)?;
-    let found = placed_parts(package)?;
+    let found = placed_parts(package)?.into_iter().map(|(_, part)| part);
+    let found: Vec<Given> = found.collect();
     need(same_parts(given, &found), PARTS)?;
     check_part_notes(package, given)?;
     let settings = object(package, "Metadata/project_settings.config")?;
@@ -515,9 +518,17 @@ pub fn check(
     Ok((summary, crate::hash(&code), path))
 }
 
-/// The moves in a sliced file from the library, to show them. It was checked from top to bottom when
-/// it was made, so this only makes sure that the moves are still the same.
-pub fn open_slice(bytes: &[u8]) -> Result<Toolpath> {
+/// A sliced file, to look at.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Opened {
+    pub path: Toolpath,
+    /// What the parts are called, by the slicer's own numbers for them.
+    pub parts: BTreeMap<u32, String>,
+}
+
+/// Opens a sliced file from the library. It was checked from top to bottom when it was made, so this
+/// only reads what's shown.
+pub fn open_slice(bytes: &[u8]) -> Result<Opened> {
     let mut package = Package::open_within(bytes, &LIMITS).map_err(bad)?;
     let info = package.read("Metadata/slice_info.config", CONFIG);
     let info = info.map_err(bad)?;
@@ -526,9 +537,96 @@ pub fn open_slice(bytes: &[u8]) -> Result<Toolpath> {
     let header = fields(header, "header_item")?;
     let version = header.get("X-BBL-Client-Version");
     let version = version.ok_or_else(|| odd(DAMAGED))?;
-    let parts = placed_parts(&mut package)?.len();
+    let parts = placed_parts(&mut package)?;
+    let names = part_names(&mut package)?;
     let code = package.read(INSTRUCTIONS, LIMITS.part).map_err(bad)?;
-    read_moves(&code, version, parts)
+    let path = read_moves(&code, version, parts.len())?;
+    let parts = name_parts(&path, &parts, &names);
+    Ok(Opened { path, parts })
+}
+
+/// What each part is called, by its id in the model.
+fn part_names(package: &mut Package<'_>) -> Result<BTreeMap<String, String>> {
+    let bytes = package.read("Metadata/model_settings.config", LIMITS.part);
+    let bytes = bytes.map_err(bad)?;
+    let document = xml::parse(&bytes).map_err(bad)?;
+    let objects = children(document.root_element()).filter(|node| node.has_tag_name("object"));
+    let mut names = BTreeMap::new();
+    for object in objects {
+        let name = fields(object, "metadata")?.remove("name");
+        if let (Some(id), Some(name)) = (object.attribute("id"), name) {
+            names.insert(id.to_owned(), clean_name(Some(&name), "Part"));
+        }
+    }
+    Ok(names)
+}
+
+/// The file doesn't say which part a number in the instructions is for, so this goes by where the
+/// lines are.
+fn name_parts(
+    path: &Toolpath,
+    parts: &[(String, Given)],
+    names: &BTreeMap<String, String>,
+) -> BTreeMap<u32, String> {
+    let mut printed: BTreeMap<u32, Bounds> = BTreeMap::new();
+    for segment in path.layers.iter().flat_map(|layer| &layer.segments) {
+        let kind = path.kind(segment);
+        let (Some(object), Some(_)) = (kind.object, kind.filament) else {
+            continue;
+        };
+        // These go around the part, not in it.
+        if matches!(
+            &path.features[usize::from(kind.feature)][..],
+            "Brim" | "Skirt"
+        ) {
+            continue;
+        }
+        let (from, to) = (segment.from.map(f64::from), segment.to.map(f64::from));
+        let line = Bounds {
+            min: std::array::from_fn(|axis| from[axis].min(to[axis])),
+            max: std::array::from_fn(|axis| from[axis].max(to[axis])),
+        };
+        let bounds = printed.entry(object).or_insert(line);
+        *bounds = bounds.with(&line);
+    }
+    let apart = |a: &Bounds, b: &Bounds| {
+        let sides = a.min.iter().zip(b.min).chain(a.max.iter().zip(b.max));
+        sides.map(|(a, b)| (a - b).abs()).sum::<f64>()
+    };
+    let mut pairs = Vec::new();
+    for (number, bounds) in &printed {
+        for (position, (_, part)) in parts.iter().enumerate() {
+            pairs.push((apart(bounds, &part.bounds), *number, position));
+        }
+    }
+    // The closest ones belong together.
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut found: BTreeMap<u32, usize> = BTreeMap::new();
+    let mut taken = BTreeSet::new();
+    for (_, number, position) in pairs {
+        if !found.contains_key(&number) && taken.insert(position) {
+            found.insert(number, position);
+        }
+    }
+    let mut used: BTreeMap<String, u32> = BTreeMap::new();
+    let name = |number: &u32| {
+        let part = found.get(number).and_then(|position| parts.get(*position));
+        let name = part.and_then(|(id, _)| names.get(id)).cloned();
+        let name = name.unwrap_or_else(|| format!("Part {number}"));
+        let count = used.entry(name.clone()).or_default();
+        *count += 1;
+        // Several can have the same name.
+        let again = *count > 1;
+        (
+            *number,
+            if again {
+                format!("{name} ({count})")
+            } else {
+                name
+            },
+        )
+    };
+    path.objects.iter().map(name).collect()
 }
 
 fn read_moves(code: &[u8], version: &str, parts: usize) -> Result<Toolpath> {
@@ -608,228 +706,28 @@ pub fn fits(bounds: &Bounds) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::made_up;
-    use studio_export::zip::pack;
+    use crate::{
+        engine,
+        made_up::{self, Made, VERSION},
+    };
 
-    const VERSION: &str = "02.09.01.70";
-
-    /// A sliced file before it's packed, and what goes with it.
-    struct Made {
-        files: BTreeMap<&'static str, String>,
-        report: PlateReport,
-        given: Vec<Given>,
-        profile: Profile,
-        /// Written instead of the right one.
-        sum: Option<String>,
-    }
-
-    /// Two flat blocks of one layer, the way the slicer writes them.
     fn made() -> Made {
-        let profile = made_up("PLA");
-        let mut files = BTreeMap::new();
-        files.insert(
-            "[Content_Types].xml",
-            format!(
-                "<Types xmlns=\"{CONTENT_TYPES}\"><Default Extension=\"rels\" ContentType=\"r\"/>\
-                 <Default Extension=\"gcode\" ContentType=\"text/x.gcode\"/></Types>"
-            ),
+        let code = format!(
+            "; BambuStudio {VERSION}\n; total layer number: 1\n; EXECUTABLE_BLOCK_START\nT0\n\
+             ; MACHINE_START_GCODE_END\nG90\nG21\nM83\n; CHANGE_LAYER\n; Z_HEIGHT: 0.2\n\
+             ; LAYER_HEIGHT: 0.2\n; OBJECT_ID: 8\nG1 X20 Y20 Z.2 F6000\n; FEATURE: Outer wall\n\
+             G1 X25 E.5 F1000\n; OBJECT_ID: 9\nG1 X60 Y30\nG1 X65 E.5\n\
+             ; MACHINE_END_GCODE_START\nT65535\n; EXECUTABLE_BLOCK_END\n"
         );
-        let links = |links: &[(&str, &str)]| {
-            let link = |(number, (kind, target)): (usize, &(&str, &str))| {
-                format!("<Relationship Id=\"r{number}\" Type=\"{kind}\" Target=\"/{target}\"/>")
-            };
-            let links: String = links.iter().enumerate().map(link).collect();
-            format!("<Relationships xmlns=\"{RELATIONSHIPS}\">{links}</Relationships>")
-        };
-        let picture = ("thumbnail", "Metadata/plate_1.png");
-        files.insert("_rels/.rels", links(&[(MODEL_LINK, MODEL), picture]));
-        files.insert("Metadata/plate_1.png", "a picture".to_owned());
-        files.insert(
-            "3D/_rels/3dmodel.model.rels",
-            links(&[
-                (MODEL_LINK, "3D/Objects/object_1.model"),
-                (MODEL_LINK, "3D/Objects/object_2.model"),
-            ]),
-        );
-        files.insert(
-            "Metadata/_rels/model_settings.config.rels",
-            links(&[(CODE_LINK, INSTRUCTIONS)]),
-        );
-        let block = |id: u32| {
-            let corner = |n: u32| {
-                let side = |bit: u32, size: f64| {
-                    if n >> bit & 1 == 1 { size } else { -size }
-                };
-                let [x, y, z] = [side(0, 5.0), side(1, 5.0), side(2, 0.1)];
-                format!("<vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>")
-            };
-            let corners: String = (0..8).map(corner).collect();
-            let faces = [
-                [0, 2, 1],
-                [1, 2, 3],
-                [4, 5, 6],
-                [5, 7, 6],
-                [0, 1, 4],
-                [1, 5, 4],
-                [2, 6, 3],
-                [3, 6, 7],
-                [0, 4, 2],
-                [2, 4, 6],
-                [1, 3, 5],
-                [3, 7, 5],
-            ];
-            let face =
-                |[a, b, c]: [u32; 3]| format!("<triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>");
-            let faces: String = faces.into_iter().map(face).collect();
-            format!(
-                "<model unit=\"millimeter\" xmlns=\"{CORE}\"><resources><object id=\"{id}\">\
-                 <mesh><vertices>{corners}</vertices><triangles>{faces}</triangles></mesh></object>\
-                 </resources></model>"
-            )
-        };
-        files.insert("3D/Objects/object_1.model", block(1));
-        files.insert("3D/Objects/object_2.model", block(3));
-        let object = |id: u32, file: u32, part: u32| {
-            format!(
-                "<object id=\"{id}\"><components><component p:path=\"/3D/Objects/object_{file}.model\" \
-                 objectid=\"{part}\" transform=\"1 0 0 0 1 0 0 0 1 0 0 0.1\"/></components></object>"
-            )
-        };
-        files.insert(
-            MODEL,
-            format!(
-                "<model unit=\"millimeter\" xmlns=\"{CORE}\" xmlns:p=\"{PRODUCTION}\"><resources>{}{}\
-                 </resources><build><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 20 20 0\" \
-                 printable=\"1\"/><item objectid=\"4\" transform=\"0 1 0 -2 0 0 0 0 1 60 30 0\" \
-                 printable=\"1\"/></build></model>",
-                object(2, 1, 1),
-                object(4, 2, 3)
-            ),
-        );
-        let notes = |id: u32| {
-            format!(
-                "<object id=\"{id}\"><metadata key=\"extruder\" value=\"1\"/><metadata face_count=\"12\"/>\
-                 <part id=\"1\" subtype=\"normal_part\"><mesh_stat face_count=\"12\" edges_fixed=\"0\" \
-                 degenerate_facets=\"0\" facets_removed=\"0\" facets_reversed=\"0\" \
-                 backwards_edges=\"0\"/></part></object>"
-            )
-        };
-        files.insert(
-            "Metadata/model_settings.config",
-            format!(
-                "<config>{}{}<plate><metadata key=\"plater_id\" value=\"1\"/><metadata \
-                 key=\"gcode_file\" value=\"{INSTRUCTIONS}\"/><metadata key=\"filament_maps\" \
-                 value=\"1\"/></plate></config>",
-                notes(2),
-                notes(4)
-            ),
-        );
-        let mut settings = json!({
-            "printer_model": "Printer", "printer_variant": "0.4", "nozzle_diameter": ["0.4"],
-            "default_nozzle_volume_type": ["Standard"], "printer_settings_id": "Printer 0.4",
-            "print_settings_id": "Standard", "filament_settings_id": ["PLA Basic"],
-            "filament_type": ["PLA"], "curr_bed_type": "Textured PEI Plate",
-            "printable_height": "256", "printable_area": ["0x0", "256x0", "256x256", "0x256"],
-            "bed_exclude_area": [], "gcode_flavor": "marlin", "enable_support": "0",
-            "layer_height": "0.2", "filament_colour": ["#112233"],
-        });
-        for part in [
-            &profile.machine_settings,
-            &profile.process_settings,
-            &profile.filament_settings,
-        ] {
-            for (key, value) in part {
-                settings[key] = value.clone();
-            }
-        }
-        files.insert("Metadata/project_settings.config", settings.to_string());
-        files.insert(
-            "Metadata/slice_info.config",
-            format!(
-                "<config><header><header_item key=\"X-BBL-Client-Type\" value=\"slicer\"/><header_item \
-                 key=\"X-BBL-Client-Version\" value=\"{VERSION}\"/></header><plate>\
-                 <metadata key=\"index\" value=\"1\"/><metadata key=\"nozzle_diameters\" value=\"0.4\"/>\
-                 <metadata key=\"prediction\" value=\"61\"/><metadata key=\"weight\" value=\"0.25\"/>\
-                 <metadata key=\"pause_count\" value=\"0\"/><metadata key=\"outside\" value=\"false\"/>\
-                 <metadata key=\"support_used\" value=\"false\"/><metadata key=\"filament_maps\" \
-                 value=\"1\"/><filament id=\"1\" tray_info_idx=\"GFX00\" type=\"PLA\" color=\"#112233\" \
-                 used_m=\"0.08\" used_g=\"0.25\" nozzle_diameter=\"0.40\" volume_type=\"Standard\" \
-                 used_for_object=\"true\" used_for_support=\"false\" directly_used=\"true\"/>\
-                 <nozzle id=\"0\" extruder_id=\"1\" nozzle_diameter=\"0.4\" volume_type=\"Standard\"/>\
-                 </plate></config>"
-            ),
-        );
-        files.insert(
-            "Metadata/plate_1.json",
-            json!({ "version": 2, "bed_type": "textured_plate", "first_extruder": 0,
-                "filament_ids": [0], "is_seq_print": false, "filament_colors": ["#112233"],
-                "nozzle_diameter": 0.4000000059604645, "bbox_objects": [{}, {}] })
-            .to_string(),
-        );
-        files.insert(
-            "Metadata/filament_sequence.json",
-            json!({ "plate_1": { "nozzle_sequence": [0], "optimal_assignment": [0],
-                "sequence": [1] } })
-            .to_string(),
-        );
-        files.insert(
-            INSTRUCTIONS,
-            format!(
-                "; BambuStudio {VERSION}\n; total layer number: 1\n; EXECUTABLE_BLOCK_START\nT0\n\
-                 ; MACHINE_START_GCODE_END\nG90\nG21\nM83\n; CHANGE_LAYER\n; Z_HEIGHT: 0.2\n\
-                 ; LAYER_HEIGHT: 0.2\n; OBJECT_ID: 8\nG1 X20 Y20 Z.2 F6000\n; FEATURE: Outer wall\n\
-                 G1 X25 E.5 F1000\n; OBJECT_ID: 9\nG1 X60 Y30\nG1 X65 E.5\n\
-                 ; MACHINE_END_GCODE_START\nT65535\n; EXECUTABLE_BLOCK_END\n"
-            ),
-        );
-        let part = |min: [f64; 2], max: [f64; 2]| Given {
-            triangles: 12,
-            bounds: Bounds {
-                min: [min[0], min[1], 0.0],
-                max: [max[0], max[1], 0.2],
-            },
-        };
-        Made {
-            files,
-            report: PlateReport {
-                id: 1,
-                warning_message: String::new(),
-                triangle_count: 24,
-                total_predication: 61.2,
-                filaments: vec![UsedFilament {
-                    id: 1,
-                    filament_id: "GFX00".to_owned(),
-                    total_used_g: 0.251,
-                    main_used_g: 0.251,
-                }],
-            },
-            // The second one is turned and twice as wide.
-            given: vec![
-                part([15.0, 15.0], [25.0, 25.0]),
-                part([50.0, 25.0], [70.0, 35.0]),
-            ],
-            profile,
-            sum: None,
-        }
+        made_up::made(0.2, code)
     }
 
     impl Made {
-        fn packed(&self) -> Vec<u8> {
-            let sum = crate::hex(&Md5::digest(&self.files[INSTRUCTIONS])).to_uppercase();
-            let sum = self.sum.clone().unwrap_or(sum);
-            let files = self
-                .files
-                .iter()
-                .map(|(name, text)| (*name, text.as_bytes()));
-            let sum = ("Metadata/plate_1.gcode.md5", sum.as_bytes());
-            pack(&files.chain([sum]).collect::<Vec<_>>())
-        }
-
         fn check(&self) -> std::result::Result<Summary, String> {
             let packed = self.packed();
             match check(&packed, &self.report, &self.profile, &self.given, VERSION) {
                 Ok((summary, _, path)) => {
-                    assert_eq!(open_slice(&packed).unwrap(), path);
+                    assert_eq!(open_slice(&packed).unwrap().path, path);
                     Ok(summary)
                 }
                 Err(Failure::Refused(reason)) => Err(reason),
@@ -854,6 +752,43 @@ mod tests {
         );
         assert_eq!(summary.bounds.min, [15.0, 15.0, 0.0]);
         assert_eq!(summary.bounds.max, [70.0, 35.0, 0.2]);
+    }
+
+    #[test]
+    fn a_sliced_file_tells_what_its_lines_are() {
+        let blocks = made_up::blocks();
+        let summary = blocks.check().unwrap();
+        assert_eq!((summary.layers, summary.parts), (10, 2));
+        let Opened { path, parts } = open_slice(&blocks.packed()).unwrap();
+        let named = |names: [&str; 2]| BTreeMap::from([(8, names[0].into()), (9, names[1].into())]);
+        assert_eq!(parts, named(["Block", "Frame"]));
+        assert_eq!(path.layers_with("Bridge"), [[4, 4]]);
+        assert_eq!(path.layers_with("Sparse infill"), [[1, 8]]);
+        let air = path.in_the_air(|| Ok::<_, ()>(())).unwrap();
+        assert_eq!(air.layers.keys().collect::<Vec<_>>(), [&6]);
+        let [line] = &air.layers[&6][..] else {
+            panic!("{air:?}")
+        };
+        let line = path.layers[6].segments[*line];
+        assert_eq!((line.from[0], line.to[0]), (55.0, 65.0));
+
+        // It goes by the places, not by the order. Some parts have the same name, or none.
+        let mut same = made_up::blocks();
+        same.change(INSTRUCTIONS, "; OBJECT_ID: 8", "; OBJECT_ID: 10");
+        let code = same.files.get_mut(INSTRUCTIONS).unwrap();
+        *code = code.replace("; OBJECT_ID: 8", "; OBJECT_ID: 10");
+        let parts = open_slice(&same.packed()).unwrap().parts;
+        assert_eq!((&parts[&10][..], &parts[&9][..]), ("Block", "Frame"));
+        same.change("Metadata/model_settings.config", "\"Frame\"", "\"Block\"");
+        let parts = open_slice(&same.packed()).unwrap().parts;
+        assert_eq!((&parts[&9][..], &parts[&10][..]), ("Block", "Block (2)"));
+        same.change(
+            "Metadata/model_settings.config",
+            "key=\"name\"",
+            "key=\"nick\"",
+        );
+        let parts = open_slice(&same.packed()).unwrap().parts;
+        assert_eq!((&parts[&9][..], &parts[&10][..]), ("Block", "Part 10"));
     }
 
     #[test]
@@ -1030,7 +965,7 @@ mod tests {
         let program = refused(|made| drop(made.files.insert("Metadata/run.exe", "MZ".to_owned())));
         assert!(program.contains("a program"), "{program}");
         // Another profile's settings don't fit this file.
-        assert!(refused(|made| made.profile = made_up("PETG")).contains(SETTINGS));
+        assert!(refused(|made| made.profile = engine::made_up("PETG")).contains(SETTINGS));
 
         // A file that's cut off, or damaged somewhere that nothing else looks at.
         let good = made();
