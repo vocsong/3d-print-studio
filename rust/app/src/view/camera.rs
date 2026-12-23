@@ -55,6 +55,16 @@ impl Camera {
         }
     }
 
+    /// From the same direction, but close to this place.
+    pub fn close_to(self, place: &Bounds) -> Self {
+        let there = Self::around(place, 1.0);
+        Self {
+            target: there.target,
+            distance: there.distance,
+            ..self
+        }
+    }
+
     pub fn looking_down(self) -> Self {
         Self {
             turn: -std::f64::consts::FRAC_PI_2,

@@ -107,7 +107,7 @@ Each Rust area gets its own feature-map row, with formatting, `clippy` and tests
 | S5 | Mesh crate: STL, 3MF, glTF, repair, booleans | S4 | `rust/crates/mesh` | A2 for the STL, 3MF and glTF fixtures | L0 L1 |
 | S6 | App shell, library, STEP file screening and import | S2, S3, S5 | `rust/app/library`, `rust/crates/import`, `rust/crates/scene` | A2 in full; import, tag and reopen a project | L0 L1 L2 |
 | S7 | 3D workspace, edits, parametric parts, painting, and exporting 3MF, STEP, STL and GLB | S6 | `rust/app/project`, `rust/crates/edit`, `rust/crates/export` | A3, A11 | L0 L1 L2 |
-| S8 | Measurement and printability checks | S7 | `rust/crates/inspect` | Matches reference files | L0 L1 L2 |
+| S8 | Measurement and printability checks, as two PRs: checks, then measuring | S7 | `rust/crates/inspect` | Matches reference files | L0 L1 L2 |
 | S9 | Slicing, sandbox, Prepare | S7 | `rust/crates/slicer`, `rust/app/prepare` | A5 | L0 L1 L2 |
 | S10 | Layer preview and history | S9 | `rust/app/preview`, `rust/app/history` | Changed preview bytes are refused | L0 L1 L2 |
 | S11 | Printer simulator, AMS, queue, maintenance, passive P2S | S10 | `rust/crates/printer`, `rust/app/printer` | A7 | L0 L1 L2 |
@@ -132,6 +132,8 @@ Paint covers whole triangles, as in the Python version, and a project can have 3
 Exports also run in the second copy. A 3MF has the parts for other programs, with places, names, filaments and colours, and next to that Studio's own notes: plates, all paint, dimensions, and which filament is which. The notes carry the SHA-256 of the model they belong to. If another program changed the model, they're left out and the file is read like any other. Exact shapes and pictures aren't in a 3MF; STEP and GLB files keep those. On 2026-12-24 Bambu Studio 2.9.1 opened all 25 exported test projects. It only accepts ordinary parts, so supports and surfaces are written as such, and the notes remember what they were.
 
 Projects that Bambu Studio saved come in better than in the Python version. Copies of a part inside one object are read; Python calls such a file damaged. Everything is where it is on its own plate; Python leaves the parts of the second plate next to the first one, where Bambu Studio draws them. And a project can have more than 31 different parts, or more than 16 filaments. On 2026-12-24 that was checked with a project of 60 parts on 15 plates, saved by Bambu Studio 2.9.1.
+
+Checks of a plate match the Python version's reviews of 31 recorded models. They look for the same things but don't stop early: every place is listed instead of the first one, a part can have several pieces, and there's no limit of 60,000 triangles. On 2026-12-24 a 161,604-triangle model took one second. Whether two triangles cross, lie on each other or only touch is decided exactly, so parts side by side are never mistaken for overlapping ones. Until Prepare exists, the checks assume lines of 0.42 mm and a first layer of 0.2 mm.
 
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate

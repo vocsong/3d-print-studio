@@ -17,8 +17,9 @@ use studio_core::{Changes, Error, JobId, JobState, ProjectId, Store};
 use studio_edit::{Edit, Preview, Saved, record};
 use studio_export::{Export, Exported, export};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
+use studio_inspect::{Report, Settings, inspect_plate};
 use studio_mesh::Unit;
-use studio_scene::Scene;
+use studio_scene::{Plate, Scene};
 use studio_worker::Worker;
 
 /// Enough to notice every import that's waiting or has just ended.
@@ -236,6 +237,14 @@ impl Engine {
         preview: Arc<Preview>,
     ) -> Working<Saved> {
         self.work(true, move |store, _| preview.save(store, project, expected))
+    }
+
+    /// Looks for things on a plate that often go wrong. Dropping the answer stops it.
+    pub fn inspect(&self, scene: Scene<i64>, plate: Plate, settings: Settings) -> Working<Report> {
+        let worker = self.worker.clone();
+        self.work(false, move |store, check| {
+            inspect_plate(store, &worker, &scene, &plate, settings, check)
+        })
     }
 
     /// Writes a file for other programs. Dropping the answer stops it, and then there's no file.

@@ -1,6 +1,7 @@
 //! One project: its plates in 3D, and everything that can be done to what's on them.
 
 mod boxes;
+mod checks;
 mod facts;
 mod filaments;
 mod form;
@@ -16,6 +17,7 @@ use crate::{
     theme::{self, chip, field, main_button},
     view::{Colours, Drag, Item, Layer, Pointed, Skin, View},
 };
+use checks::Checks;
 use eframe::{
     egui::{
         Align, Id, Key, KeyboardShortcut, Layout, Modal, Modifiers, RichText, ScrollArea,
@@ -62,6 +64,8 @@ pub struct ProjectPage {
     tool: Option<Tool>,
     /// What to open next.
     start: Option<Start>,
+    /// What the checks found, while that's open.
+    checks: Option<Checks>,
     problem: Option<String>,
     form: Form,
     dialog: Option<Dialog>,
@@ -132,6 +136,7 @@ impl ProjectPage {
             draft: None,
             tool: None,
             start: None,
+            checks: None,
             problem: None,
             form: Form::default(),
             dialog: None,
@@ -176,7 +181,7 @@ impl ProjectPage {
                     }
                 }
                 self.show_problem(ui);
-                act = self.show_plates(ui, &loaded.scene).or(act);
+                act = self.show_plates(ui, engine, &loaded).or(act);
                 act = self.show_body(ui, engine, &loaded).or(act);
                 act = self.show_dialog(ui, &loaded).or(act);
                 if act.is_none() && !tool_open {
@@ -514,7 +519,8 @@ impl ProjectPage {
         });
     }
 
-    fn show_plates(&mut self, ui: &mut Ui, scene: &Scene<i64>) -> Option<Act> {
+    fn show_plates(&mut self, ui: &mut Ui, engine: &Engine, loaded: &Loaded) -> Option<Act> {
+        let scene = &loaded.scene;
         let mut act = None;
         let before = self.plate.clone();
         ui.horizontal_wrapped(|ui| {
@@ -548,7 +554,18 @@ impl ProjectPage {
                     margin: MARGIN,
                 }));
             }
+            if !plate.objects.is_empty() && ui.button("Check").clicked() {
+                let revision = loaded.project.current_revision;
+                self.checks = Some(Checks::start(engine, scene, revision, &self.plate));
+            }
         });
+        if self
+            .checks
+            .as_ref()
+            .is_some_and(|checks| checks.plate != self.plate)
+        {
+            self.checks = None;
+        }
         if self.plate != before {
             self.selected.clear();
             self.draft = None;
@@ -573,6 +590,8 @@ impl ProjectPage {
                 if self.show_tool(ui, engine, loaded) {
                     return;
                 }
+                // It stays in sight while the parts it's about are being changed.
+                self.show_checks(ui, engine, loaded);
                 let side = ScrollArea::vertical().auto_shrink(false);
                 side.show(ui, |ui| {
                     facts::show_list(ui, scene, plate, &mut self.selected);
@@ -598,6 +617,25 @@ impl ProjectPage {
             });
         });
         act
+    }
+
+    fn show_checks(&mut self, ui: &mut Ui, engine: &Engine, loaded: &Loaded) {
+        let Some(mut checks) = self.checks.take() else {
+            return;
+        };
+        let revision = loaded.project.current_revision;
+        let look = checks.show(ui, engine, &loaded.scene, revision, &self.shapes);
+        let Some(look) = look else {
+            return;
+        };
+        self.checks = Some(checks);
+        if let Some(look) = look {
+            self.selected = look.parts;
+            if let Some(view) = &mut self.view {
+                view.look_at(&look.place);
+            }
+            ui.ctx().request_repaint();
+        }
     }
 
     /// Shows the open tool. Returns false if there's none.
@@ -634,7 +672,8 @@ impl ProjectPage {
         let marks = tool
             .as_ref()
             .map(|t| t.marks(&self.context(engine, loaded)));
-        let marks = marks.unwrap_or_default();
+        let found = self.checks.as_ref().map(Checks::marks);
+        let marks = marks.or(found.map(<[_]>::to_vec)).unwrap_or_default();
         let Some(view) = &mut self.view else {
             self.tool = tool;
             theme::panel().show(ui, |ui| {

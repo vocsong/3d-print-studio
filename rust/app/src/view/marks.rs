@@ -57,6 +57,15 @@ impl Mark {
         }
     }
 
+    /// The sides of a triangle.
+    pub fn triangle(corners: [[f64; 3]; 3]) -> Self {
+        Self {
+            points: corners.map(DVec3::from).into(),
+            closed: true,
+            filled: false,
+        }
+    }
+
     /// The edges of a box.
     pub fn block(bounds: &Bounds) -> Vec<Self> {
         let ([x, y, z], [_, _, top]) = (bounds.min, bounds.max);

@@ -2,12 +2,14 @@
 //! something will print, only point at places to look at.
 
 mod boxes;
+mod job;
 mod overhang;
 mod plate;
 mod relation;
 mod sections;
 mod surface;
 
+pub use job::{INSPECT, inspect_plate, printing, work};
 pub use overhang::Overhang;
 pub use plate::{PairReport, PartReport, Piece, Report, Settings, inspect};
 pub use relation::{Relation, Touch, relation};
