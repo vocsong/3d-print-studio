@@ -297,7 +297,7 @@ fn what_the_printer_does_not_know_can_be_filled_in() {
     let option = window.get_all_by_label("PETG").last().unwrap();
     option.click();
     window.run_steps(4);
-    set_number(&mut window, "Left on it, AMS 1, slot D", "640");
+    set_number(&mut window, "AMS 1, slot D: PETG", "640");
     assert!(!can_click(&window, "Save"));
     click(&mut window, "I looked at the printer");
     shot(&mut window, "printer-fill-in");

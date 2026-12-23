@@ -83,7 +83,7 @@ impl PrintDialog {
         } else {
             ui.label(format!("On {}", view.record.name));
         }
-        let mut done = None;
+        let (mut done, mut ready) = (None, false);
         if printer != view.id {
             self.trays.clear();
             self.wrong.clear();
@@ -99,23 +99,28 @@ impl PrintDialog {
             for obstacle in &self.wrong {
                 ui.colored_label(theme::ERROR, obstacle.to_string());
             }
-            let trays: Option<Vec<_>> = self.trays.iter().cloned().collect();
             ui.weak("It only starts once you've looked at the printer and said so.");
+            ready = true;
+        }
+        let id = view.id;
+        ui.horizontal(|ui| {
+            let trays: Option<Vec<_>> = self.trays.iter().cloned().collect();
+            let trays = trays.filter(|_| ready);
             let queue =
                 ui.add_enabled_ui(trays.is_some(), |ui| main_button(ui, "Put it in the queue"));
             if queue.inner.clicked()
                 && let Some(trays) = trays
             {
-                let queued = engine
-                    .printers
-                    .queue(view.id, self.slice, trays, self.again);
-                match queued {
-                    Ok(_) => done = Some(Done::Queued(view.id)),
+                match engine.printers.queue(id, self.slice, trays, self.again) {
+                    Ok(_) => done = Some(Done::Queued(id)),
                     Err(wrong) => self.wrong = wrong,
                 }
             }
-        }
+            if ui.button("Close").clicked() {
+                done = Some(Done::Closed);
+            }
+        });
         self.printer = Some(printer);
-        done.or(ui.button("Close").clicked().then_some(Done::Closed))
+        done
     }
 }

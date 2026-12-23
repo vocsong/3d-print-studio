@@ -123,27 +123,26 @@ impl InPerson {
                 }
             });
         }
+        ui.separator();
+        ui.weak("How much is left on each spool, roughly. Leave it at 0 if you don't know.");
         for row in &mut self.rows {
-            ui.separator();
             let place = row.place.to_string();
-            match &row.told {
-                Some(material) => drop(ui.label(format!("{place}: {material}"))),
-                None => {
-                    let shown = if row.material.is_empty() {
-                        "I don't know".to_owned()
-                    } else {
-                        row.material.clone()
-                    };
-                    choose(ui, &place, shown, |ui| {
-                        ui.selectable_value(&mut row.material, String::new(), "I don't know");
-                        for name in MATERIALS {
-                            ui.selectable_value(&mut row.material, name.to_owned(), name);
-                        }
-                    });
-                }
+            if row.told.is_none() {
+                let shown = if row.material.is_empty() {
+                    "I don't know".to_owned()
+                } else {
+                    row.material.clone()
+                };
+                choose(ui, &place, shown, |ui| {
+                    ui.selectable_value(&mut row.material, String::new(), "I don't know");
+                    for name in MATERIALS {
+                        ui.selectable_value(&mut row.material, name.to_owned(), name);
+                    }
+                });
             }
-            if row.told.is_some() || !row.material.is_empty() {
-                let name = format!("Left on it, {place}");
+            let material = row.told.as_ref().unwrap_or(&row.material);
+            if !material.is_empty() {
+                let name = format!("{place}: {material}");
                 number(ui, &name, " g", 0.0..=10_000.0, 1.0, &mut row.grams);
             }
         }
