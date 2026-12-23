@@ -1,0 +1,118 @@
+//! Where an object sits on the plate.
+
+use crate::{Bounds, MAX_COORDINATE, Mesh, MeshError};
+
+/// Moves, turns, stretches or mirrors. The last row of the full 4×4 matrix is always 0 0 0 1,
+/// so only the first three are kept.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Transform([[f64; 4]; 3]);
+
+const SMALLEST_SCALE: f64 = 1e-8;
+const LARGEST_SCALE: f64 = 1e4;
+
+impl Transform {
+    pub const IDENTITY: Self = Self([
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ]);
+
+    /// Refuses a transform that would flatten an object or make it absurdly large.
+    pub fn new(rows: [[f64; 4]; 3]) -> Result<Self, MeshError> {
+        let usable = |value: &f64| (-MAX_COORDINATE..=MAX_COORDINATE).contains(value);
+        if !rows.iter().flatten().all(usable) {
+            return Err(MeshError::BadTransform);
+        }
+        let [smallest, largest] = scales(&rows);
+        if smallest < SMALLEST_SCALE || largest > LARGEST_SCALE {
+            return Err(MeshError::BadTransform);
+        }
+        // Adding zero turns -0 into 0.
+        Ok(Self(rows.map(|row| row.map(|value| value + 0.0))))
+    }
+
+    pub fn rows(&self) -> &[[f64; 4]; 3] {
+        &self.0
+    }
+
+    /// Applies `inner` first, then this one.
+    pub fn after(&self, inner: &Self) -> Result<Self, MeshError> {
+        Self::new(multiply(&self.0, &inner.0))
+    }
+
+    pub fn apply(&self, point: [f64; 3]) -> [f64; 3] {
+        self.0
+            .map(|row| row[0] * point[0] + row[1] * point[1] + row[2] * point[2] + row[3])
+    }
+}
+
+pub(crate) fn multiply(a: &[[f64; 4]; 3], b: &[[f64; 4]; 3]) -> [[f64; 4]; 3] {
+    std::array::from_fn(|row| {
+        std::array::from_fn(|column| {
+            let sum: f64 = (0..3).map(|i| a[row][i] * b[i][column]).sum();
+            if column == 3 { sum + a[row][3] } else { sum }
+        })
+    })
+}
+
+/// The smallest and largest amount the transform stretches anything, found by turning the three
+/// columns until they're at right angles (one-sided Jacobi).
+fn scales(rows: &[[f64; 4]; 3]) -> [f64; 2] {
+    let mut columns: [[f64; 3]; 3] =
+        std::array::from_fn(|column| std::array::from_fn(|row| rows[row][column]));
+    let dot = |a: &[f64; 3], b: &[f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    for _ in 0..60 {
+        let mut settled = true;
+        for (p, q) in [(0, 1), (0, 2), (1, 2)] {
+            let (a, b) = (columns[p], columns[q]);
+            let (aa, bb, ab) = (dot(&a, &a), dot(&b, &b), dot(&a, &b));
+            if ab.abs() <= 1e-15 * (aa * bb).sqrt() {
+                continue;
+            }
+            settled = false;
+            let zeta = (bb - aa) / (2.0 * ab);
+            let tangent = zeta.signum() / (zeta.abs() + zeta.hypot(1.0));
+            let cosine = 1.0 / tangent.hypot(1.0);
+            let sine = cosine * tangent;
+            for i in 0..3 {
+                columns[p][i] = cosine * a[i] - sine * b[i];
+                columns[q][i] = sine * a[i] + cosine * b[i];
+            }
+        }
+        if settled {
+            break;
+        }
+    }
+    let lengths = columns.map(|column| dot(&column, &column).sqrt());
+    [
+        lengths.iter().copied().fold(f64::INFINITY, f64::min),
+        lengths.iter().copied().fold(0.0, f64::max),
+    ]
+}
+
+impl Mesh {
+    /// The size of the mesh once placed. Fails if that puts any of it out of range.
+    pub fn placed_bounds(&self, transform: &Transform) -> Result<Bounds, MeshError> {
+        let mut bounds = Bounds {
+            min: [f64::INFINITY; 3],
+            max: [f64::NEG_INFINITY; 3],
+        };
+        for vertex in self.vertices() {
+            for (axis, value) in transform
+                .apply(vertex.map(f64::from))
+                .into_iter()
+                .enumerate()
+            {
+                if value.abs() > MAX_COORDINATE {
+                    return Err(MeshError::BadCoordinate);
+                }
+                bounds.min[axis] = bounds.min[axis].min(value);
+                bounds.max[axis] = bounds.max[axis].max(value);
+            }
+        }
+        if bounds.size().into_iter().all(|size| size <= 1e-8) {
+            return Err(MeshError::Flat);
+        }
+        Ok(bounds)
+    }
+}

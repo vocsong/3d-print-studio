@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-animated.glb",
+ "refused": "Animated/skinned glTF is not supported",
+ "sha256": "73ae05216188900413eb14b39ad116b0f72b947fd8a0a855758d496c4f984953",
+ "units": "mm"
+}

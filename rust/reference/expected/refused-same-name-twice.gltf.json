@@ -1,0 +1,6 @@
+{
+ "input": "rust/reference/inputs/refused-same-name-twice.gltf",
+ "refused": "Invalid glTF JSON",
+ "sha256": "6776aed313e77a6a29c3a169d75f72524aeb600a06b273e97ba1d5c40f602775",
+ "units": "mm"
+}

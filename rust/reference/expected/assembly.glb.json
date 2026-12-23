@@ -1,0 +1,367 @@
+{
+ "input": "rust/reference/inputs/assembly.glb",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "annotations": {
+     "displayColors": {
+      "f:0": [
+       "#BC000080",
+       "#00890080",
+       "#BC89FF40"
+      ],
+      "f:1": [
+       "#BC000080",
+       "#BC89FF40",
+       "#0000FF80"
+      ],
+      "f:10": [
+       "#00890080",
+       "#00890080",
+       "#BC89FF40"
+      ],
+      "f:11": [
+       "#00890080",
+       "#BC89FF40",
+       "#BC89FF40"
+      ],
+      "f:2": [
+       "#BC000080",
+       "#0000FF80",
+       "#BC89FF40"
+      ],
+      "f:3": [
+       "#BC000080",
+       "#BC89FF40",
+       "#00890080"
+      ],
+      "f:4": [
+       "#BC000080",
+       "#BC000080",
+       "#00890080"
+      ],
+      "f:5": [
+       "#BC000080",
+       "#00890080",
+       "#00890080"
+      ],
+      "f:6": [
+       "#0000FF80",
+       "#BC89FF40",
+       "#BC89FF40"
+      ],
+      "f:7": [
+       "#0000FF80",
+       "#BC89FF40",
+       "#0000FF80"
+      ],
+      "f:8": [
+       "#BC000080",
+       "#0000FF80",
+       "#0000FF80"
+      ],
+      "f:9": [
+       "#BC000080",
+       "#0000FF80",
+       "#BC000080"
+      ]
+     }
+    },
+    "bounds": [
+     [
+      80.0,
+      -330.0,
+      200.0
+     ],
+     [
+      100.0,
+      -300.0,
+      210.0
+     ]
+    ],
+    "dimensions": [
+     20.0,
+     30.0,
+     10.0
+    ],
+    "displayColor": "#BC89FF80",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     -2.220446049250313e-16,
+     0.0,
+     -2.0000000000000004,
+     100.0,
+     0.0,
+     3.0,
+     0.0,
+     -300.0,
+     1.0000000000000002,
+     0.0,
+     -4.440892098500626e-16,
+     200.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Painted block",
+    "objectId": "obj-d1e4e20585b8dd4ab855-0001",
+    "sourceNode": 1,
+    "sourcePrimitive": 0,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "b1b50ecf4e3da9bc9ad5048abbcad509a435fcfbe643396bc8dd9e4b42c14db3"
+   },
+   {
+    "bounds": [
+     [
+      69.99999999999999,
+      -320.0,
+      230.0
+     ],
+     [
+      99.99999999999999,
+      -300.0,
+      250.0
+     ]
+    ],
+    "dimensions": [
+     30.0,
+     20.0,
+     20.0
+    ],
+    "displayColor": "#FFFFFFFF",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 6,
+     "vertices": 5,
+     "volumeMm3": 4000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     2.220446049250313e-16,
+     0.0,
+     -1.0000000000000002,
+     99.99999999999999,
+     0.0,
+     1.0,
+     0.0,
+     -300.0,
+     -1.0000000000000002,
+     0.0,
+     -2.220446049250313e-16,
+     250.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Node 3",
+    "objectId": "obj-d1e4e20585b8dd4ab855-0002",
+    "sourceNode": 2,
+    "sourcePrimitive": 0,
+    "storedFiles": [
+     "mesh",
+     "preview",
+     "texture"
+    ],
+    "trianglesSha256": "1efc0b1045ddefa6743fc72b7faba54fb07e0d490c3128862c8c8a6f67fef7cb"
+   },
+   {
+    "bounds": [
+     [
+      0.0,
+      -10.0,
+      -50.0
+     ],
+     [
+      10.0,
+      0.0,
+      -40.0
+     ]
+    ],
+    "dimensions": [
+     10.0,
+     10.0,
+     10.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 12,
+     "vertices": 8,
+     "volumeMm3": 1000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     -50.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Both",
+    "objectId": "obj-d1e4e20585b8dd4ab855-0003",
+    "sourceNode": 3,
+    "sourcePrimitive": 0,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "b1b50ecf4e3da9bc9ad5048abbcad509a435fcfbe643396bc8dd9e4b42c14db3"
+   },
+   {
+    "bounds": [
+     [
+      0.0,
+      -20.0,
+      -50.0
+     ],
+     [
+      20.0,
+      0.0,
+      -20.0
+     ]
+    ],
+    "dimensions": [
+     20.0,
+     20.0,
+     30.0
+    ],
+    "displayColor": "#BC89FF80",
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 6,
+     "vertices": 5,
+     "volumeMm3": 4000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     -50.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Both",
+    "objectId": "obj-d1e4e20585b8dd4ab855-0004",
+    "sourceNode": 3,
+    "sourcePrimitive": 1,
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "1efc0b1045ddefa6743fc72b7faba54fb07e0d490c3128862c8c8a6f67fef7cb"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-d1e4e20585b8dd4ab855-0001",
+     "obj-d1e4e20585b8dd4ab855-0002",
+     "obj-d1e4e20585b8dd4ab855-0003",
+     "obj-d1e4e20585b8dd4ab855-0004"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "Active scene hierarchy converted from Y-up/metres to Z-up/millimetres.",
+     "feature": "coordinateFrame",
+     "status": "transformed"
+    },
+    {
+     "detail": "Supported embedded PNG/JPEG textures regenerated as opaque PNG in display GLBs. No printable filament inferred.",
+     "feature": "baseColorTextures",
+     "status": "transformed"
+    },
+    {
+     "detail": "Unused or non-baseline textures are original-only.",
+     "feature": "otherTextures",
+     "status": "unsupported"
+    },
+    {
+     "detail": "Non-baseline appearance, alpha rendering or over-budget vertex colours are original-only.",
+     "feature": "rendering",
+     "status": "unsupported"
+    },
+    {
+     "detail": "Only the active glTF scene is imported.",
+     "feature": "otherScenes",
+     "status": "unsupported"
+    }
+   ],
+   "format": "glb",
+   "originalFilename": "assembly.glb",
+   "schemaVersion": 1,
+   "sourceUnits": "m"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "d1e4e20585b8dd4ab8550cec6479062a5d402c61fa30fea2f2b37d9716908983",
+ "units": "mm"
+}
