@@ -223,8 +223,8 @@ impl ComparePage {
             }
         });
         // Turning one turns the other.
-        let turned = views.iter().map(View::camera);
-        let turned = turned.filter(|camera| Some(*camera) != self.camera).last();
+        let mut turned = views.iter().map(View::camera);
+        let turned = turned.find(|camera| Some(*camera) != self.camera);
         if turned.is_some() {
             self.camera = turned;
             ui.ctx().request_repaint();
@@ -243,8 +243,12 @@ impl ComparePage {
         list.show(ui, |ui| {
             for one in &loaded.differences {
                 ui.horizontal(|ui| {
-                    let name = RichText::new(&one.name).strong();
-                    ui.add_sized(vec2(180.0, 22.0), Label::new(name).truncate());
+                    let size = vec2(180.0, 22.0);
+                    let layout = Layout::left_to_right(Align::Center);
+                    ui.allocate_ui_with_layout(size, layout, |ui| {
+                        ui.set_width(size.x);
+                        ui.add(Label::new(RichText::new(&one.name).strong()).truncate());
+                    });
                     if named_button(ui, "Show it", &format!("Show {}", one.name)) {
                         self.show_part(loaded, one.object);
                     }
