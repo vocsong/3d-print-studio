@@ -197,6 +197,15 @@ pub fn see(window: &mut Window, role: Option<Role>, label: &str) {
         find(window, role, label).scroll_to_me();
         window.run_steps(12);
     }
+    // A question in the middle of the window moves one frame after it got longer. A click before
+    // that would miss.
+    for _ in 0..10 {
+        let before = find(window, role, label).rect();
+        window.run_steps(1);
+        if find(window, role, label).rect() == before {
+            break;
+        }
+    }
 }
 
 pub fn click(window: &mut Window, label: &str) {
@@ -408,6 +417,7 @@ pub fn click_there(window: &mut Window, label: &str) {
 
 /// Picks one of several choices.
 pub fn pick(window: &mut Window, label: &str) {
+    see(window, Some(Role::RadioButton), label);
     window
         .get_by_role_and_label(Role::RadioButton, label)
         .click();
