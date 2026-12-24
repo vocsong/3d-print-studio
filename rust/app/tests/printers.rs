@@ -161,12 +161,20 @@ fn what_a_printer_does_is_said_while_the_user_is_away() {
     wait_until_it_is(&mut window, "Printing");
     let set = |doing: Doing| simulator(&printer).state().look.doing = Some(doing);
     let nothing = Vec::<String>::new();
+    // Long enough for a message that shouldn't come.
+    let wait = |window: &mut Window| {
+        for _ in 0..10 {
+            window.run_steps(1);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    wait(&mut window);
     assert_eq!(told(&window), nothing);
     look_away(&mut window, true);
     set(Doing::Paused);
     wait_until_it_is(&mut window, "Paused");
     let paused = format!("Workshop is paused: It waits with this: {PLATE}.");
-    assert_eq!(told(&window), [paused]);
+    assert_eq!(wait_until_told(&mut window), [paused]);
     set(Doing::Printing);
     wait_until_it_is(&mut window, "Printing");
     assert_eq!(told(&window), nothing);
@@ -184,6 +192,7 @@ fn what_a_printer_does_is_said_while_the_user_is_away() {
     click(&mut window, "Printers");
     set(Doing::Paused);
     wait_until_it_is(&mut window, "Paused");
+    wait(&mut window);
     assert_eq!(told(&window), nothing);
     set(Doing::Printing);
     wait_until_it_is(&mut window, "Printing");
@@ -195,11 +204,13 @@ fn what_a_printer_does_is_said_while_the_user_is_away() {
     look_away(&mut window, false);
     set(Doing::Paused);
     wait_until_it_is(&mut window, "Paused");
+    wait(&mut window);
     look_away(&mut window, true);
     assert_eq!(told(&window), nothing);
     set(Doing::Finished);
     wait_until_it_says(&mut window, "Finished just now");
-    assert_eq!(told(&window), [format!("Workshop is done: {PLATE}")]);
+    let done = format!("Workshop is done: {PLATE}");
+    assert_eq!(wait_until_told(&mut window), [done]);
 }
 
 /// Fills in the form for a spool. Whatever isn't given stays.
