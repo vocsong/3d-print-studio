@@ -263,12 +263,13 @@ fn a_print_takes_its_filament_from_the_spool_that_is_there() {
 
     click(&mut window, "History");
     click(&mut window, "Prints");
-    wait_until_it_says(&mut window, "0.3 g of PLA, SGD 0.01");
+    wait_until_it_says(&mut window, "It would have taken 0.3 g of PLA, SGD 0.01");
     shot(&mut window, "filament-history");
     press(&mut window, "Filament");
     window.get_by_label("White from the sale");
     assert!(says(&window, "PLA, 0 of 1,000 g left") && says(&window, "In Workshop, AMS 1, slot B"));
-    assert!(says(&window, "This month") && says(&window, "SGD 0.01"));
+    // The printer isn't real, so that doesn't count.
+    assert!(!says(&window, "This month"));
     click(&mut window, "Change White from the sale");
     click(&mut window, "It's used up");
     click(&mut window, "Save");
@@ -278,7 +279,7 @@ fn a_print_takes_its_filament_from_the_spool_that_is_there() {
     drop(window);
     let store = Store::open(folder.path()).unwrap();
     let spool = studio_ops::filament::spools(&store).unwrap().remove(0).body;
-    assert_eq!((spool.left, spool.price, spool.empty), (0.0, 25.0, true));
+    assert_eq!((spool.left, spool.price, spool.empty), (0.2, 25.0, true));
 }
 
 #[test]
@@ -326,6 +327,7 @@ fn what_was_printed_elsewhere_can_be_noted() {
     click(&mut window, "Save");
     press(&mut window, "Filament");
     assert!(says(&window, "PLA, 300 of 1,000 g left"));
+    assert!(says(&window, "This month") && says(&window, "SGD 0.01"));
     shot(&mut window, "filament");
     click(&mut window, "History");
     click(&mut window, "Prints");

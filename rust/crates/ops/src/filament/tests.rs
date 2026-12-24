@@ -41,10 +41,19 @@ fn tray(slot: &str, spool: &str) -> Tray {
 
 /// A printer with a spool in each of two places.
 fn printer(store: &Store) -> RecordId {
+    let address = studio_printer::records::Address {
+        host: "192.168.1.20".to_owned(),
+        fingerprint: "ab".repeat(32),
+        secret: "printer-1".to_owned(),
+    };
+    printer_of(store, Kind::P2s(address))
+}
+
+fn printer_of(store: &Store, kind: Kind) -> RecordId {
     let printer = PrinterRecord {
         name: "Workshop".to_owned(),
-        kind: Kind::Simulator,
-        serial: "SIM-1".to_owned(),
+        kind,
+        serial: "01P00A12".to_owned(),
         connection: 1,
         facts: Default::default(),
         spools: studio_printer::records::Spools {
@@ -233,6 +242,33 @@ fn a_print_takes_its_filament_from_the_spool_it_used() {
     assert_eq!(each.len(), 1);
     assert_eq!(each["PLA"], whole);
     assert_eq!(add_up(all.iter().copied(), 5000.1).0, Together::default());
+}
+
+/// The simulator shows how it works, but nobody has less filament after that.
+#[test]
+fn what_is_only_simulated_does_not_count() {
+    let (_folder, store) = library();
+    let (slice, printer) = (sliced(&store), printer_of(&store, Kind::Simulator));
+    let grams = summary(&store, slice).grams;
+    let loaded = Some(Loaded {
+        printer: printer.0,
+        tray: tray("A", "one"),
+    });
+    let black = add(&store, &spool("Black", 30.0, loaded));
+    end(
+        &store,
+        printer,
+        slice,
+        "A",
+        seen(Doing::Finished, None, false),
+    );
+    near(left(&store, black), 500.0);
+    let note = used(&store).unwrap().remove(0).1;
+    assert!(note.body.simulated && note.body.spool == Some(black.0));
+    near(note.body.filament.unwrap(), grams * 0.03);
+    assert_eq!(add_up([&note.body], 0.0).0, Together::default());
+    store.save(|c| forget_used(c, note.id)).unwrap();
+    near(left(&store, black), 500.0);
 }
 
 #[test]
