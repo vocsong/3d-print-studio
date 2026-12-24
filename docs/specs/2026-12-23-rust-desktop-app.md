@@ -74,7 +74,8 @@ None of these blocks the switch. Each one is its own PR.
 7. Scheduled automatic backups.
 8. Command palette and keyboard shortcuts.
 9. Cost and filament totals across print history.
-10. Delete projects by way of a bin, and files that only take up room. Added on 2026-12-24: the Python version can't delete anything.
+10. Pictures of what's in each project, in the library. Added on 2026-12-24.
+11. Delete projects by way of a bin, and files that only take up room. Added on 2026-12-24: the Python version can't delete anything.
 
 New printability warnings are left out on purpose: repo rules require a separate approved spec for those.
 
@@ -91,6 +92,8 @@ Studio can make backups by itself, every day or every week, in a folder that the
 **Filament** lists the user's spools, with what's left on each. The user says under **Printers** which spool is in which place, and that counts until the printer says something else about that place. When a print is over, Studio notes what it took in the same step in which it saves the end of the print, so nothing counts twice or gets lost. That goes by the slicer's estimate, and by how far the print was if it was stopped. What it cost is saved with it, by the prices of that day: the spool's own, or else the usual one for its material. Printers don't weigh anything, so all of this is an estimate, and the user can fill in what's really left. The simulated printer only says what it would have taken: nothing comes off a spool, and it isn't in the totals.
 
 A print that somebody started without Studio has no grams. The user can say which slice it was, or that they printed a slice somewhere else, and take that back. Totals for this month, this year and all time are on top of the page. Before a print goes in the queue, Studio says if there may be too little on its spool, but that doesn't hold anything up.
+
+The library shows what each project looks like: the first plate with anything on it, with its filaments, paint and pictures. That's drawn by the processor in the background, so it needs no graphics card, and kept in the database. When a project changes, its picture is drawn again the next time the library shows it.
 
 ## Test seams
 

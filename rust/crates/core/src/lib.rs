@@ -27,7 +27,7 @@ pub use json::read_strictly;
 pub use library::{Details, Filter, Labels, MAX_COLLECTION, MAX_TAG, MAX_TAGS, MAX_TITLE, Shelf};
 pub use moving::{delete_library, finish_move, is_library};
 pub use place::{delete_unfinished, folder_of, place_file};
-pub use projects::{Past, Project, Revision, Steps, Version};
+pub use projects::{Past, Project, ProjectPicture, Revision, Steps, Version};
 pub use records::{Owned, Record};
 pub use replace::{Copied, NewLibrary, OldLibrary};
 pub use secrets::{MemorySecrets, Secret, SecretError, Secrets, SystemSecrets};
@@ -58,6 +58,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ),
     ("004_records", include_str!("../migrations/004_records.sql")),
     ("005_bin", include_str!("../migrations/005_bin.sql")),
+    (
+        "006_pictures",
+        include_str!("../migrations/006_pictures.sql"),
+    ),
 ];
 
 macro_rules! ids {

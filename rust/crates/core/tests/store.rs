@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 use studio_core::{
-    AssetId, Details, Error, Filter, JobState, MemorySecrets, Past, ProjectId, Secret, SecretError,
-    Secrets, Store, SystemSecrets,
+    AssetId, Details, Error, Filter, JobState, MemorySecrets, Past, ProjectId, ProjectPicture,
+    Secret, SecretError, Secrets, Store, SystemSecrets,
 };
 use tempfile::{TempDir, tempdir};
 
@@ -682,6 +682,37 @@ fn a_project_leaves_the_library_for_the_bin_and_can_come_back() {
     assert_eq!(store.projects().unwrap().len(), 2);
     // Its number isn't used again, so nothing that still names it means another project.
     assert!(new_project(&store) > owl);
+}
+
+#[test]
+fn a_project_has_one_picture_as_long_as_it_is_there() {
+    let (_folder, store) = new_store();
+    let id = new_project(&store);
+    assert_eq!(store.picture(id).unwrap(), None);
+    let picture = |revision, file: Option<&[u8]>| ProjectPicture {
+        revision,
+        file: file.map(<[u8]>::to_vec),
+    };
+    let before = store.state().unwrap();
+    for new in [
+        picture(1, Some(b"one")),
+        picture(2, Some(b"two")),
+        picture(3, None),
+    ] {
+        store.save(|c| c.save_picture(id, &new)).unwrap();
+        assert_eq!(store.picture(id).unwrap(), Some(new));
+    }
+    // It says nothing new about the library.
+    assert_eq!(store.state().unwrap(), before);
+    store
+        .save(|c| {
+            c.put_in_bin(id)?;
+            c.delete_project(id)
+        })
+        .unwrap();
+    assert_eq!(store.picture(id).unwrap(), None);
+    let late = store.save(|c| c.save_picture(id, &picture(4, None)));
+    assert!(matches!(late, Err(Error::NotFound(_))));
 }
 
 #[test]

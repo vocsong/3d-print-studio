@@ -1,6 +1,7 @@
 //! Every project, and the way in for new models.
 
 mod bin;
+mod pictures;
 
 use crate::{
     ChooseFile, Go,
@@ -11,7 +12,11 @@ use crate::{
 };
 use bin::Bin;
 pub use bin::put_back;
-use eframe::egui::{self, ComboBox, Id, Modal, RichText, ScrollArea, Ui};
+use eframe::egui::{
+    self, ComboBox, CursorIcon, Id, Image, Modal, Rect, RichText, ScrollArea, Sense, TextureHandle,
+    Ui, vec2,
+};
+use pictures::Pictures;
 use serde_json::json;
 use studio_core::{
     Asset, AssetId, Details, Error, Filter, Labels, MAX_COLLECTION, MAX_TITLE, Project, ProjectId,
@@ -22,7 +27,8 @@ use studio_scene::{Origin, Scene};
 
 const PAGE: usize = 48;
 const CARD_WIDTH: f32 = 250.0;
-const CARD_HEIGHT: f32 = 150.0;
+const CARD_HEIGHT: f32 = 262.0;
+const PICTURE_HEIGHT: f32 = 112.0;
 
 #[derive(Default)]
 pub struct LibraryPage {
@@ -38,6 +44,7 @@ pub struct LibraryPage {
     binned: Option<(ProjectId, String)>,
     /// The user wants to type in the search box.
     searching: bool,
+    pictures: Pictures,
 }
 
 /// What the screen shows, read again when something changes.
@@ -253,6 +260,7 @@ impl LibraryPage {
             });
             return None;
         }
+        self.pictures.receive(ui.ctx());
         let (mut go, mut details) = (None, None);
         let gap = ui.spacing().item_spacing.x;
         let columns = ((ui.available_width() + gap) / (CARD_WIDTH + gap)).max(1.0) as usize;
@@ -267,7 +275,8 @@ impl LibraryPage {
                             let inside = size - egui::vec2(30.0, 30.0);
                             ui.set_min_size(inside);
                             ui.set_max_size(inside);
-                            show_card(ui, project, &mut go, &mut details);
+                            let picture = self.pictures.get(engine, project);
+                            show_card(ui, project, picture, &mut go, &mut details);
                         });
                     });
                 }
@@ -361,7 +370,24 @@ fn choose(ui: &mut Ui, label: &str, choices: &[String], chosen: &mut Option<Stri
     });
 }
 
-fn show_card(ui: &mut Ui, project: &Project, go: &mut Option<Go>, details: &mut Option<ProjectId>) {
+fn show_card(
+    ui: &mut Ui,
+    project: &Project,
+    picture: Option<&TextureHandle>,
+    go: &mut Option<Go>,
+    details: &mut Option<ProjectId>,
+) {
+    let size = vec2(ui.available_width(), PICTURE_HEIGHT);
+    let (place, pointed) = ui.allocate_exact_size(size, Sense::click());
+    ui.painter().rect_filled(place, 7.0, theme::BASE);
+    if let Some(picture) = picture {
+        let whole = Image::new(picture).fit_to_exact_size(place.size());
+        let shown = whole.calc_size(place.size(), Some(picture.resolution_vec2()));
+        whole.paint_at(ui, Rect::from_center_size(place.center(), shown));
+    }
+    if pointed.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+        *go = Some(Go::Project(project.id));
+    }
     let title = egui::Label::new(RichText::new(&project.title).strong().size(16.0));
     ui.add(title.truncate());
     let collection = project.collection.as_deref().unwrap_or("No collection");
