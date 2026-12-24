@@ -3,31 +3,43 @@
 
 use crate::{
     boxes::Boxes,
+    distance::{depth, gap},
+    groups::Groups,
     relation::{Relation, Triangle, relation},
 };
 use serde::{Deserialize, Serialize};
-use std::ops::ControlFlow;
+use std::{
+    collections::{BTreeMap, HashMap},
+    ops::ControlFlow,
+};
 use studio_mesh::{Mesh, Transform};
 
-/// It stops looking once it has found this many. That's plenty to see where the trouble is.
+/// As many of each kind are listed. That's plenty to see where the trouble is.
 pub const MAX_FOUND: usize = 1000;
+/// It stops looking after this many. A model that has everything twice could take forever.
+const PLENTY: usize = 200_000;
 /// How many pairs it looks at before it asks again whether to go on.
 const PATIENCE: usize = 4096;
+
+/// What's closer than this, in millimetres, touches, and what goes no deeper into each other than
+/// this does too. Files round their numbers, and turning a part does as well, so neighbours seldom
+/// fit exactly.
+pub const NEAR: f64 = 0.01;
 
 /// Two triangles, by their numbers.
 pub type Pair = [u32; 2];
 
-/// What's wrong with one mesh. The lists are in order.
+/// What's wrong with one mesh, or between two. The lists are in order.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Trouble {
-    /// They go through each other.
+    /// They go through each other, deeper than [`NEAR`].
     pub crossing: Vec<Pair>,
     /// They lie on each other.
     pub doubled: Vec<Pair>,
     /// They touch, but aren't connected there. Slicers may or may not join them.
     pub touching: Vec<Pair>,
-    /// There may be more, because it stopped at [`MAX_FOUND`].
+    /// There are more than are listed.
     pub more: bool,
 }
 
@@ -36,8 +48,10 @@ impl Trouble {
         self.crossing.is_empty() && self.doubled.is_empty() && self.touching.is_empty()
     }
 
-    fn count(&self) -> usize {
-        self.crossing.len() + self.doubled.len() + self.touching.len()
+    /// All of them, whatever is wrong.
+    pub fn pairs(&self) -> impl Iterator<Item = &Pair> {
+        let lists = [&self.crossing, &self.doubled, &self.touching];
+        lists.into_iter().flatten()
     }
 
     fn sorted(mut self) -> Self {
@@ -48,10 +62,64 @@ impl Trouble {
     }
 }
 
+/// What two triangles do to each other, from the worst on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Crossing,
+    Doubled,
+    Touching,
+}
+
+/// One place where a mesh is in its own way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// The worst that happens there.
+    pub kind: Kind,
+    pub pairs: Vec<Pair>,
+}
+
+impl Trouble {
+    /// The separate places in a mesh. Where two shapes go through each other, dozens of pairs
+    /// follow one line, and a few more touch right next to it. All that is one place.
+    pub fn places(&self, mesh: &Mesh) -> Vec<Place> {
+        let lists = [
+            (Kind::Crossing, &self.crossing),
+            (Kind::Doubled, &self.doubled),
+            (Kind::Touching, &self.touching),
+        ];
+        let all = lists
+            .iter()
+            .flat_map(|(kind, pairs)| pairs.iter().map(|pair| (*kind, *pair)));
+        let all: Vec<_> = all.collect();
+        // Pairs are next to each other if both of their triangles are.
+        let mut groups = Groups::new(all.len());
+        let mut known: HashMap<(u32, u32), usize> = HashMap::new();
+        for (position, (_, pair)) in all.iter().enumerate() {
+            let [one, other] = pair.map(|triangle| mesh.triangles()[triangle as usize]);
+            for a in one {
+                for b in other {
+                    let near = known.entry((a.min(b), a.max(b))).or_insert(position);
+                    groups.join(position, *near);
+                }
+            }
+        }
+        let mut found: BTreeMap<usize, Place> = BTreeMap::new();
+        for (position, (kind, pair)) in all.into_iter().enumerate() {
+            // The worst comes first.
+            let place = found.entry(groups.root(position)).or_insert_with(|| Place {
+                kind,
+                pairs: Vec::new(),
+            });
+            place.pairs.push(pair);
+        }
+        found.into_values().collect()
+    }
+}
+
 /// A mesh where it stands on the plate, ready to be compared.
 pub struct Placed {
-    pub(crate) triangles: Vec<Triangle>,
-    pub(crate) boxes: Boxes,
+    pub triangles: Vec<Triangle>,
+    pub boxes: Boxes,
 }
 
 impl Placed {
@@ -65,65 +133,112 @@ impl Placed {
     }
 }
 
-/// Asks `check` now and then, and fails when it does.
-struct Asking<'a, E> {
+/// Collects what's found, and says when to stop.
+struct Search<'a, E> {
     check: &'a dyn Fn() -> Result<(), E>,
-    count: usize,
+    looked: usize,
+    seen: usize,
+    found: Trouble,
 }
 
-impl<E> Asking<'_, E> {
-    fn ask(&mut self) -> Result<(), E> {
-        self.count += 1;
-        if self.count.is_multiple_of(PATIENCE) {
-            (self.check)()?;
+/// Why a search stopped before the end.
+enum Stop<E> {
+    Failed(E),
+    Plenty,
+}
+
+impl<'a, E> Search<'a, E> {
+    fn new(check: &'a dyn Fn() -> Result<(), E>) -> Self {
+        Self {
+            check,
+            looked: 0,
+            seen: 0,
+            found: Trouble::default(),
         }
-        Ok(())
+    }
+
+    /// Asks now and then whether to go on, and adds a pair if something is wrong with it.
+    fn look(&mut self, pair: Pair, kind: impl FnOnce() -> Option<Kind>) -> ControlFlow<Stop<E>> {
+        self.looked += 1;
+        if self.looked.is_multiple_of(PATIENCE)
+            && let Err(error) = (self.check)()
+        {
+            return ControlFlow::Break(Stop::Failed(error));
+        }
+        let list = match kind() {
+            None => return ControlFlow::Continue(()),
+            Some(Kind::Crossing) => &mut self.found.crossing,
+            Some(Kind::Doubled) => &mut self.found.doubled,
+            Some(Kind::Touching) => &mut self.found.touching,
+        };
+        if list.len() < MAX_FOUND {
+            list.push(pair);
+        } else {
+            self.found.more = true;
+        }
+        self.seen += 1;
+        // Neighbours that only touch mustn't hide the ones that go through each other.
+        if self.seen >= PLENTY || self.found.more && self.found.crossing.len() >= MAX_FOUND {
+            self.found.more = true;
+            return ControlFlow::Break(Stop::Plenty);
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn finish(self, end: ControlFlow<Stop<E>>) -> Result<Trouble, E> {
+        match end {
+            ControlFlow::Break(Stop::Failed(error)) => Err(error),
+            _ => Ok(self.found.sorted()),
+        }
     }
 }
 
-/// Looks at a mesh by itself, as it's stored. Moving, turning or stretching it changes nothing.
-pub fn within<E>(mesh: &Mesh, check: &dyn Fn() -> Result<(), E>) -> Result<Trouble, E> {
+/// Which piece each triangle is in.
+pub fn numbered(pieces: &[Vec<u32>]) -> Vec<u32> {
+    let mut numbers = vec![0; pieces.iter().map(Vec::len).sum()];
+    for (number, piece) in (0..).zip(pieces) {
+        for triangle in piece {
+            numbers[*triangle as usize] = number;
+        }
+    }
+    numbers
+}
+
+/// Looks at a mesh by itself, as it's stored. Moving or turning it changes nothing. `pieces` says
+/// which piece each triangle is in, and `near` is [`NEAR`] before the part is stretched.
+pub fn within<E>(
+    mesh: &Mesh,
+    pieces: &[u32],
+    near: f64,
+    check: &dyn Fn() -> Result<(), E>,
+) -> Result<Trouble, E> {
     check()?;
     let placed = Placed::new(mesh, &Transform::IDENTITY);
-    let mut pieces = vec![0; mesh.triangles().len()];
-    for (number, piece) in (0u32..).zip(mesh.pieces()) {
-        for triangle in piece {
-            pieces[triangle as usize] = number;
-        }
-    }
     let shares = |a: u32, b: u32| {
         let [a, b] = [a, b].map(|triangle| mesh.triangles()[triangle as usize]);
         a.iter().any(|corner| b.contains(corner))
     };
-    let mut asking = Asking { check, count: 0 };
-    let mut found = Trouble::default();
-    let done = placed.boxes.pairs(&mut |a, b| {
-        if let Err(error) = asking.ask() {
-            return ControlFlow::Break(Err(error));
-        }
-        let pair = [a.min(b), a.max(b)];
-        match placed.relation(a, &placed, b) {
-            Relation::Apart => {}
-            Relation::Crossing => found.crossing.push(pair),
-            Relation::Overlap => found.doubled.push(pair),
-            Relation::Touch(touch) => {
+    let mut search = Search::new(check);
+    let end = placed.boxes.pairs(near, &mut |a, b| {
+        search.look([a.min(b), a.max(b)], || {
+            let apart = pieces[a as usize] != pieces[b as usize];
+            let [one, other] = [a, b].map(|number| &placed.triangles[number as usize]);
+            match relation(one, other) {
+                Relation::Crossing if depth(one, other) > near => Some(Kind::Crossing),
+                Relation::Crossing => (!shares(a, b)).then_some(Kind::Touching),
+                Relation::Overlap => Some(Kind::Doubled),
                 // Neighbours touch where they're connected. That's how it should be.
-                let apart = pieces[a as usize] != pieces[b as usize];
-                if touch.flat && apart || !touch.flat && !shares(a, b) {
-                    found.touching.push(pair);
+                Relation::Touch(touch) => {
+                    let odd = if touch.flat { apart } else { !shares(a, b) };
+                    odd.then_some(Kind::Touching)
+                }
+                Relation::Apart => {
+                    (apart && !shares(a, b) && gap(one, other) <= near).then_some(Kind::Touching)
                 }
             }
-        }
-        if found.count() >= MAX_FOUND {
-            return ControlFlow::Break(Ok(()));
-        }
-        ControlFlow::Continue(())
+        })
     });
-    if let ControlFlow::Break(stopped) = done {
-        stopped?;
-        found.more = true;
-    }
-    Ok(found.sorted())
+    search.finish(end)
 }
 
 /// How two parts on a plate are in each other's way. The first triangle of each pair is from the
@@ -134,37 +249,19 @@ pub fn between<E>(
     check: &dyn Fn() -> Result<(), E>,
 ) -> Result<Trouble, E> {
     check()?;
-    let mut asking = Asking { check, count: 0 };
-    let mut found = Trouble::default();
-    let done = one.boxes.pairs_with(&other.boxes, &mut |a, b| {
-        if let Err(error) = asking.ask() {
-            return ControlFlow::Break(Err(error));
-        }
-        match one.relation(a, other, b) {
-            Relation::Apart => {}
-            Relation::Crossing => found.crossing.push([a, b]),
-            Relation::Overlap => found.doubled.push([a, b]),
-            Relation::Touch(_) => found.touching.push([a, b]),
-        }
-        if found.count() >= MAX_FOUND {
-            return ControlFlow::Break(Ok(()));
-        }
-        ControlFlow::Continue(())
+    let mut search = Search::new(check);
+    let end = one.boxes.pairs_with(&other.boxes, NEAR, &mut |a, b| {
+        search.look([a, b], || {
+            let (one, other) = (&one.triangles[a as usize], &other.triangles[b as usize]);
+            match relation(one, other) {
+                Relation::Crossing if depth(one, other) > NEAR => Some(Kind::Crossing),
+                Relation::Crossing | Relation::Touch(_) => Some(Kind::Touching),
+                Relation::Overlap => Some(Kind::Doubled),
+                Relation::Apart => (gap(one, other) <= NEAR).then_some(Kind::Touching),
+            }
+        })
     });
-    if let ControlFlow::Break(stopped) = done {
-        stopped?;
-        found.more = true;
-    }
-    Ok(found.sorted())
-}
-
-impl Placed {
-    fn relation(&self, own: u32, other: &Self, number: u32) -> Relation {
-        relation(
-            &self.triangles[own as usize],
-            &other.triangles[number as usize],
-        )
-    }
+    search.finish(end)
 }
 
 #[cfg(test)]
@@ -199,8 +296,12 @@ mod tests {
         Mesh::new(&corners, &triangles).unwrap()
     }
 
+    fn look<E>(mesh: &Mesh, check: &dyn Fn() -> Result<(), E>) -> Result<Trouble, E> {
+        within(mesh, &numbered(&mesh.pieces()), NEAR, check)
+    }
+
     fn trouble(places: &[[f64; 3]]) -> Trouble {
-        let Ok(found) = within(&cubes(places), NEVER);
+        let Ok(found) = look(&cubes(places), NEVER);
         found
     }
 
@@ -210,7 +311,7 @@ mod tests {
         assert!(trouble(&[[0.0; 3], [1.5, 0.0, 0.0]]).is_empty());
         for name in ["assembly.glb", "textured.glb"] {
             for object in Model::from_glb(&recorded(name)).unwrap().objects {
-                let Ok(found) = within(&object.mesh, NEVER);
+                let Ok(found) = look(&object.mesh, NEVER);
                 assert_eq!(found, Trouble::default(), "{name}");
             }
         }
@@ -258,7 +359,101 @@ mod tests {
                 Ok(())
             }
         };
-        assert_eq!(within(&mesh, &stop), Err("enough"));
+        assert_eq!(look(&mesh, &stop), Err("enough"));
+    }
+
+    #[test]
+    fn rounding_makes_no_difference() {
+        // A little apart, exactly side by side, and a little into each other.
+        for off in [-0.004, 0.0, 0.004] {
+            let beside = trouble(&[[0.0; 3], [1.0 + off, 0.5, 0.25]]);
+            assert!(beside.crossing.is_empty(), "{off}: {beside:?}");
+            assert!(!beside.is_empty(), "{off}");
+        }
+        assert!(trouble(&[[0.0; 3], [1.02, 0.5, 0.25]]).is_empty());
+        assert!(!trouble(&[[0.0; 3], [0.98, 0.5, 0.25]]).crossing.is_empty());
+    }
+
+    #[test]
+    fn each_place_counts_once_by_the_worst_that_happens_there() {
+        let kinds = |mesh: &Mesh| -> Vec<Kind> {
+            let Ok(found) = look(mesh, NEVER);
+            let places = found.places(mesh);
+            let pairs: usize = places.iter().map(|place| place.pairs.len()).sum();
+            assert_eq!(pairs, found.pairs().count());
+            places.iter().map(|place| place.kind).collect()
+        };
+        // Two cubes that go through each other. Their undersides line up.
+        let two = [[0.0; 3], [0.5, 0.25, 0.0]];
+        assert_eq!(kinds(&cubes(&two)), [Kind::Crossing]);
+        let beside = [[0.0, 9.0, 0.0], [1.0, 9.5, 0.25]];
+        let more = [two[0], two[1], beside[0], beside[1]];
+        assert_eq!(kinds(&cubes(&more)), [Kind::Crossing, Kind::Doubled]);
+        assert_eq!(kinds(&cube()), []);
+
+        // Four pegs through one large plate are four places, though it has only two triangles on
+        // each side.
+        let stretched = |size: [f64; 3], at: [f64; 3]| {
+            let rows = std::array::from_fn(|row| {
+                let mut numbers = [0.0; 4];
+                numbers[row] = size[row];
+                numbers[3] = at[row];
+                numbers
+            });
+            cube().placed(&Transform::new(rows).unwrap()).unwrap()
+        };
+        let mut parts = vec![stretched([50.0, 50.0, 2.0], [0.0; 3])];
+        let corners = [[10.0, 12.0], [31.0, 9.0], [12.0, 35.0], [38.0, 33.0]];
+        parts.extend(corners.map(|[x, y]| stretched([3.0, 3.0, 9.0], [x, y, -4.0])));
+        let (mut corners, mut triangles) = (Vec::new(), Vec::new());
+        for part in &parts {
+            let base = corners.len() as u32;
+            corners.extend(part.vertices().iter().map(|vertex| vertex.map(f64::from)));
+            let own = part.triangles().iter();
+            triangles.extend(own.map(|triangle| triangle.map(|corner| corner + base)));
+        }
+        // Each goes in on one side and out on the other.
+        let plate = Mesh::new(&corners, &triangles).unwrap();
+        assert_eq!(kinds(&plate), [Kind::Crossing; 8]);
+    }
+
+    #[test]
+    fn many_that_touch_dont_hide_one_that_goes_through() {
+        // A finely divided floor, a block on it, and a peg that goes into it.
+        const ACROSS: u32 = 60;
+        let place = |i: u32| {
+            [
+                f64::from(i % (ACROSS + 1)),
+                f64::from(i / (ACROSS + 1)),
+                0.0,
+            ]
+        };
+        let corners: Vec<_> = (0..(ACROSS + 1).pow(2)).map(place).collect();
+        let squares = (0..ACROSS * ACROSS).map(|n| n / ACROSS * (ACROSS + 1) + n % ACROSS);
+        let triangles = squares.flat_map(|at| {
+            let (right, back) = (at + 1, at + ACROSS + 1);
+            [[at, right, back], [right, back + 1, back]]
+        });
+        let floor = Mesh::new(&corners, &triangles.collect::<Vec<_>>()).unwrap();
+        let block = |size: f64, x: f64, z: f64| {
+            let rows = [
+                [size, 0.0, 0.0, x],
+                [0.0, size, 0.0, 3.25],
+                [0.0, 0.0, size, z],
+            ];
+            Placed::new(&cube(), &Transform::new(rows).unwrap())
+        };
+        let floor = Placed::new(&floor, &Transform::IDENTITY);
+        let Ok(on) = between(&floor, &block(50.0, 5.25, 0.0), NEVER);
+        assert!(on.more && on.crossing.is_empty() && on.doubled.len() == MAX_FOUND);
+        let mut both = block(50.0, 5.25, 0.0).triangles;
+        both.extend(block(0.5, 57.25, -0.25).triangles);
+        let both = Placed {
+            boxes: Boxes::new(&both),
+            triangles: both,
+        };
+        let Ok(found) = between(&floor, &both, NEVER);
+        assert!(!found.crossing.is_empty(), "{}", found.doubled.len());
     }
 
     #[test]

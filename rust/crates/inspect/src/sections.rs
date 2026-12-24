@@ -1,14 +1,21 @@
 //! Level cuts through a part, to find what's thinner than a printed line, and what has nothing
-//! under it.
+//! under it. Also what two parts have in common.
 
+use crate::{
+    boxes::Boxes,
+    distance::{facing, from_triangle, middle},
+    groups::Groups,
+    relation::{Point, Triangle},
+};
 use clipper2_rust::{
     ClipType, EndType, FillRule, JoinType, PathD, PathsD, Point as FlatPoint, PolyTreeD,
     area_paths, boolean_op_tree_d, difference_d, get_bounds_paths, inflate_paths_d,
     union_subjects_d,
 };
 use serde::{Deserialize, Serialize};
-use std::f64::consts::PI;
-use studio_mesh::{Mesh, Transform};
+use std::{collections::BTreeMap, f64::consts::PI, ops::ControlFlow};
+use studio_manifold::Solid;
+use studio_mesh::{Bounds, Mesh, Transform};
 
 /// Cuts that are evenly spread over the height.
 pub const CUTS: usize = 7;
@@ -20,6 +27,12 @@ const ROUND: f64 = 16.0;
 const SPARE: f64 = 0.002;
 /// Around areas in different cuts, so that ones that just touch don't count as apart.
 const PAD: f64 = 0.001;
+/// Room for rounding, for what reaches a cut.
+const REACH: f64 = 0.001;
+/// Two parts go into each other if a ball this wide, in millimetres, fits in what they have in
+/// common. A round shape is made of flat sides, so a pin that fits its hole exactly still sticks
+/// out here and there, and that's no more than this.
+const THICK: f64 = 0.1;
 
 /// Where something is in a cut.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -43,8 +56,183 @@ pub struct Sections {
     pub narrow: Vec<Spot>,
     /// Places in other areas that are thinner than a line, such as a rib.
     pub thin: Vec<Spot>,
-    /// Areas with nothing below them in the cut before, and nothing beside them.
+    /// Areas with nothing below them in the cut before, and nothing beside them. That may be
+    /// something that leans, or something that starts in between.
     pub floating: Vec<Spot>,
+    /// Which of those do start in between.
+    pub starts: Vec<Start>,
+}
+
+/// Something that begins above the bed, with nothing below it that it's joined to.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Start {
+    pub lowest: [f64; 3],
+    /// From there up to the cut that shows it.
+    pub bounds: Bounds,
+    /// The piece of the part that it belongs to.
+    pub piece: Option<usize>,
+}
+
+/// A closed part where it stands.
+pub struct Body {
+    bounds: Bounds,
+    solid: Solid,
+}
+
+impl Body {
+    /// `None` if it isn't closed, or some of its faces look the wrong way. Then there's no telling
+    /// what's inside.
+    pub fn new(mesh: &Mesh, place: &Transform) -> Option<Self> {
+        let mesh = mesh.placed(place).ok()?;
+        Some(Self {
+            bounds: mesh.bounds(),
+            solid: mesh.to_solid().ok()?,
+        })
+    }
+
+    /// Where this one and another both are, if they do more than touch.
+    pub fn shared<E>(
+        &self,
+        other: &Self,
+        check: &dyn Fn() -> Result<(), E>,
+    ) -> Result<Option<Bounds>, E> {
+        let (one, two) = (&self.bounds, &other.bounds);
+        let apart = |axis: usize| {
+            one.max[axis].min(two.max[axis]) - one.min[axis].max(two.min[axis]) < THICK
+        };
+        if (0..3).any(apart) {
+            return Ok(None);
+        }
+        check()?;
+        let both = self.solid.inside(&other.solid);
+        let Ok((corners, triangles)) = both.and_then(|both| both.mesh()) else {
+            return Ok(None);
+        };
+        let lumps = Lumps::new(&corners, &triangles);
+        let placed = |triangle: &[u32; 3]| triangle.map(|corner| lumps.corners[corner as usize]);
+        let faces: Vec<Triangle> = triangles.iter().map(placed).collect();
+        let boxes = Boxes::new(&faces);
+        let mut shared: BTreeMap<usize, Bounds> = BTreeMap::new();
+        for (number, (face, corners)) in faces.iter().zip(&triangles).enumerate() {
+            if number.is_multiple_of(1024) {
+                check()?;
+            }
+            let lump = lumps.of[corners[0] as usize];
+            if !shared.contains_key(&lump) && has_room(face, &faces, &boxes) {
+                shared.insert(lump, lumps.bounds[&lump]);
+            }
+        }
+        Ok(shared.into_values().reduce(|a, b| a.with(&b)))
+    }
+
+    /// What begins between two cuts, out of what the upper one shows in these places.
+    fn starts(&self, from: f64, to: f64, spots: &[Spot]) -> Vec<Start> {
+        let up = [0.0, 0.0, 1.0];
+        let between = self.solid.split(up, from);
+        let between = between.and_then(|(above, _)| above.split(up, to));
+        let Ok((corners, triangles)) = between.and_then(|(_, below)| below.mesh()) else {
+            return Vec::new();
+        };
+        let lumps = Lumps::new(&corners, &triangles);
+        // Around the part of each lump that reaches the upper cut.
+        let mut tops: BTreeMap<usize, Bounds> = BTreeMap::new();
+        let mut lowest: BTreeMap<usize, Point> = BTreeMap::new();
+        for (corner, lump) in lumps.corners.iter().zip(&lumps.of) {
+            if corner[2] >= to - REACH {
+                let place = at(*corner);
+                let top = tops.entry(*lump).or_insert(place);
+                *top = top.with(&place);
+            }
+            let low = lowest.entry(*lump).or_insert(*corner);
+            if corner[2] < low[2] {
+                *low = *corner;
+            }
+        }
+        let holds = |top: &Bounds, spot: &Spot| {
+            (0..2).all(|axis| {
+                top.min[axis] - REACH <= spot.low[axis] && spot.high[axis] <= top.max[axis] + REACH
+            })
+        };
+        let size = |bounds: &Bounds| bounds.size()[0] * bounds.size()[1];
+        let mut found: BTreeMap<usize, Start> = BTreeMap::new();
+        for spot in spots {
+            let holding = tops.iter().filter(|(_, top)| holds(top, spot));
+            let nearest = holding.min_by(|(_, a), (_, b)| size(a).total_cmp(&size(b)));
+            let Some((lump, _)) = nearest else {
+                continue;
+            };
+            let bounds = lumps.bounds[lump];
+            if bounds.min[2] > from + REACH {
+                let start = Start {
+                    lowest: lowest[lump],
+                    bounds,
+                    piece: None,
+                };
+                found.insert(*lump, start);
+            }
+        }
+        found.into_values().collect()
+    }
+}
+
+fn at(place: Point) -> Bounds {
+    Bounds {
+        min: place,
+        max: place,
+    }
+}
+
+/// The separate lumps that a cut or shared shape falls into.
+struct Lumps {
+    corners: Vec<Point>,
+    /// Which lump each corner is in.
+    of: Vec<usize>,
+    bounds: BTreeMap<usize, Bounds>,
+}
+
+impl Lumps {
+    fn new(corners: &[[f32; 3]], triangles: &[[u32; 3]]) -> Self {
+        let mut groups = Groups::new(corners.len());
+        for [a, b, c] in triangles {
+            groups.join(*a as usize, *b as usize);
+            groups.join(*a as usize, *c as usize);
+        }
+        let corners: Vec<Point> = corners.iter().map(|corner| corner.map(f64::from)).collect();
+        let of: Vec<_> = (0..corners.len())
+            .map(|corner| groups.root(corner))
+            .collect();
+        let mut bounds: BTreeMap<usize, Bounds> = BTreeMap::new();
+        for (corner, lump) in corners.iter().zip(&of) {
+            let place = at(*corner);
+            let around = bounds.entry(*lump).or_insert(place);
+            *around = around.with(&place);
+        }
+        Self {
+            corners,
+            of,
+            bounds,
+        }
+    }
+}
+
+/// Whether a ball of [`THICK`] fits in a closed shape so that it touches this face in the middle.
+fn has_room(face: &Triangle, faces: &[Triangle], boxes: &Boxes) -> bool {
+    let Some(facing) = facing(face) else {
+        return false;
+    };
+    let (middle, radius) = (middle(face), THICK / 2.0);
+    let ball: Point = std::array::from_fn(|axis| middle[axis] - facing[axis] * radius);
+    let (low, high) = (ball.map(|v| v - radius), ball.map(|v| v + radius));
+    let blocked = boxes.meeting(low, high, &mut |number| {
+        // The face itself is exactly as far as the ball reaches.
+        if from_triangle(ball, &faces[number as usize]) < radius * 0.98 {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    });
+    blocked.is_continue()
 }
 
 /// One area with its holes.
@@ -109,59 +297,107 @@ fn apart(one: &Spot, other: &Spot) -> bool {
     })
 }
 
-/// Cuts a part where it stands. `line` is how wide a printed line is. `None` if the part isn't
-/// closed, so there's no telling what's inside.
+/// What one cut shows.
+#[derive(Clone)]
+struct Cut {
+    outlines: Vec<Vec<[f64; 2]>>,
+    areas: Vec<Spot>,
+    narrow: Vec<Spot>,
+    thin: Vec<Spot>,
+}
+
+impl Cut {
+    fn new<E>(
+        outlines: Vec<Vec<[f64; 2]>>,
+        height: f64,
+        line: f64,
+        check: &dyn Fn() -> Result<(), E>,
+    ) -> Result<Self, E> {
+        let path = |line: &Vec<[f64; 2]>| -> PathD {
+            line.iter().map(|&[x, y]| FlatPoint { x, y }).collect()
+        };
+        let paths: PathsD = outlines.iter().map(path).collect();
+        let joined = union_subjects_d(&paths, FillRule::Positive, DECIMALS);
+        let mut cut = Self {
+            outlines,
+            areas: Vec::new(),
+            narrow: Vec::new(),
+            thin: Vec::new(),
+        };
+        for area in areas(&joined, height) {
+            check()?;
+            cut.look(&area, line);
+            cut.areas.push(area.spot);
+        }
+        Ok(cut)
+    }
+
+    /// The same outlines at another height.
+    fn moved(&self, height: f64) -> Self {
+        let mut cut = self.clone();
+        for spots in [&mut cut.areas, &mut cut.narrow, &mut cut.thin] {
+            for spot in spots {
+                spot.height = height;
+            }
+        }
+        cut
+    }
+
+    /// Areas that are apart from all others here and from all areas below.
+    fn floating(&self, below: &Self) -> Vec<Spot> {
+        // One area over one other is just a part that goes on somewhere else.
+        if self.areas.len() < 2 || below.areas.is_empty() {
+            return Vec::new();
+        }
+        let alone = |(number, area): &(usize, &Spot)| {
+            let mut others = self.areas.iter().enumerate();
+            others.all(|(other, there)| other == *number || apart(area, there))
+                && below.areas.iter().all(|under| apart(area, under))
+        };
+        let areas = self.areas.iter().enumerate().filter(alone);
+        areas.map(|(_, area)| *area).collect()
+    }
+}
+
+/// Cuts a part at heights that are evenly spread. `line` is how wide a printed line is. `None` if
+/// it can't be cut.
 pub fn sections<E>(
-    mesh: &Mesh,
-    place: &Transform,
+    body: &Body,
     line: f64,
     cuts: usize,
     check: &dyn Fn() -> Result<(), E>,
 ) -> Result<Option<Sections>, E> {
-    check()?;
-    let solid = mesh.placed(place).and_then(|mesh| {
-        let (bounds, solid) = (mesh.bounds(), mesh.to_solid()?);
-        Ok((bounds, solid))
-    });
-    let Ok((bounds, solid)) = solid else {
-        return Ok(None);
-    };
-    let (bottom, tall) = (bounds.min[2], bounds.size()[2]);
+    let (bottom, tall) = (body.bounds.min[2], body.bounds.size()[2]);
+    let height = |cut: usize| bottom + tall * cut as f64 / (cuts + 1) as f64;
     let mut found = Sections::default();
-    let mut below: Vec<Area> = Vec::new();
+    let mut below: Option<Cut> = None;
     for cut in 1..=cuts {
         check()?;
-        let height = bottom + tall * cut as f64 / (cuts + 1) as f64;
-        let Ok(lines) = solid.slice(height) else {
+        let Ok(outlines) = body.solid.slice(height(cut)) else {
             return Ok(None);
         };
-        let path = |line: Vec<[f64; 2]>| -> PathD {
-            line.into_iter().map(|[x, y]| FlatPoint { x, y }).collect()
+        // Many parts are the same all the way up.
+        let here = match &below {
+            Some(below) if below.outlines == outlines => below.moved(height(cut)),
+            _ => Cut::new(outlines, height(cut), line, check)?,
         };
-        let lines: PathsD = lines.into_iter().map(path).collect();
-        let here = areas(
-            &union_subjects_d(&lines, FillRule::Positive, DECIMALS),
-            height,
-        );
-        found.areas += here.len();
-        for (number, area) in here.iter().enumerate() {
-            check()?;
-            found.look(area, line);
-            let mut others = here.iter().enumerate();
-            let alone = others
-                .all(|(other, area_there)| other == number || apart(&area.spot, &area_there.spot));
-            // One area over one other is just a part that goes on somewhere else.
-            let several = here.len() > 1 && !below.is_empty();
-            if several && alone && below.iter().all(|under| apart(&area.spot, &under.spot)) {
-                found.floating.push(area.spot);
+        found.areas += here.areas.len();
+        found.narrow.extend(&here.narrow);
+        found.thin.extend(&here.thin);
+        if let Some(below) = &below {
+            let floating = here.floating(below);
+            if !floating.is_empty() {
+                let starts = body.starts(height(cut - 1), height(cut), &floating);
+                found.starts.extend(starts);
+                found.floating.extend(floating);
             }
         }
-        below = here;
+        below = Some(here);
     }
     Ok(Some(found))
 }
 
-impl Sections {
+impl Cut {
     fn look(&mut self, area: &Area, line: f64) {
         let half = (line - SPARE) / 2.0;
         if half <= 0.0 {

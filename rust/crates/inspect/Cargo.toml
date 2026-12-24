@@ -19,6 +19,9 @@ name = "exact"
 name = "inspect"
 
 [[test]]
+name = "plate"
+
+[[test]]
 name = "side"
 
 [dependencies]
