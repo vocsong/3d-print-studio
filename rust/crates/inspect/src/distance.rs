@@ -108,6 +108,28 @@ pub fn gap(a: &Triangle, b: &Triangle) -> f64 {
     least
 }
 
+/// Whether two triangles clearly have nothing in common but this corner. The others are their other
+/// corners. If it's close, the answer is no.
+pub fn only_meet_at(corner: Point, one: [Point; 2], other: [Point; 2]) -> bool {
+    let away = |ends: [Point; 2]| ends.map(|end| minus(end, corner));
+    let (one, other) = (away(one), away(other));
+    let way = |[a, b]: [Point; 2]| {
+        let sum: Point = std::array::from_fn(|axis| a[axis] + b[axis]);
+        let size = length(sum);
+        sum.map(|value| value / size)
+    };
+    // A plane between the two, through that corner. If they're in opposite directions or without
+    // size, nothing is clear about it.
+    let across = minus(way(one), way(other));
+    let clear = |ends: [Point; 2], side: f64| {
+        ends.iter().all(|end| {
+            let size: f64 = end.iter().map(|value| value.abs()).sum();
+            side * dot(*end, across) > 1e-9 * size
+        })
+    };
+    clear(one, 1.0) && clear(other, -1.0)
+}
+
 /// How deep two triangles that cross go into each other: how far the one that sticks out the least
 /// does so, or how long the line is that they have in common, if that's less.
 pub fn depth(a: &Triangle, b: &Triangle) -> f64 {
@@ -181,6 +203,25 @@ mod tests {
         let over = [[2.0, -3.0, 1.0], [2.0, 9.0, 1.0], [2.0, 3.0, 9.0]];
         close(gap(&FLOOR, &over), 1.0);
         close(gap(&over, &FLOOR), 1.0);
+    }
+
+    #[test]
+    fn slices_of_a_cake_only_meet_in_the_middle() {
+        let place = |degrees: f64| {
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            [3.0 + 5.0 * cos, 1.0 + 5.0 * sin, 2.0]
+        };
+        let slice = |from: f64, to: f64| [place(from), place(to)];
+        let middle = [3.0, 1.0, 2.0];
+        let meet = |a: [Point; 2], b: [Point; 2]| only_meet_at(middle, a, b);
+        for (from, to) in [(20.0, 30.0), (90.0, 100.0), (180.0, 190.0), (350.0, 359.0)] {
+            assert!(meet(slice(0.0, 10.0), slice(from, to)), "{from}");
+        }
+        // The same place, partly the same place, and next to each other.
+        for (from, to) in [(0.0, 10.0), (5.0, 15.0), (-5.0, 20.0), (10.0, 20.0)] {
+            assert!(!meet(slice(0.0, 10.0), slice(from, to)), "{from}");
+        }
+        assert!(!meet([middle; 2], slice(0.0, 10.0)));
     }
 
     #[test]

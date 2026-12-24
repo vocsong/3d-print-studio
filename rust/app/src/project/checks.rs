@@ -43,7 +43,7 @@ pub struct Checks {
 struct Find {
     text: String,
     /// What helps.
-    advice: &'static str,
+    advice: String,
     /// The parts it's about.
     parts: Vec<u32>,
     marks: Vec<Mark>,
@@ -164,7 +164,7 @@ impl Find {
     /// Returns true if the user wants to see it.
     fn show(&self, ui: &mut Ui, shown: bool) -> bool {
         let row = ui.selectable_label(shown, RichText::new(&self.text));
-        ui.weak(self.advice);
+        ui.weak(&self.advice);
         ui.add_space(4.0);
         row.on_hover_text("Show where").clicked()
     }
@@ -208,7 +208,7 @@ impl<'a> Part<'a> {
             .collect()
     }
 
-    fn find(&self, text: String, advice: &'static str, corners: Vec<[[f64; 3]; 3]>) -> Find {
+    fn find(&self, text: String, advice: impl Into<String>, corners: Vec<[[f64; 3]; 3]>) -> Find {
         find(
             text,
             advice,
@@ -219,7 +219,7 @@ impl<'a> Part<'a> {
     }
 
     /// Something in level cuts.
-    fn cuts(&self, text: String, advice: &'static str, spots: &[Spot]) -> Find {
+    fn cuts(&self, text: String, advice: impl Into<String>, spots: &[Spot]) -> Find {
         let mut marks = Vec::new();
         for spot in spots.iter().take(DRAWN) {
             let ([x, y], [right, back]) = (spot.low, spot.high);
@@ -232,7 +232,7 @@ impl<'a> Part<'a> {
         );
         Find {
             text,
-            advice,
+            advice: advice.into(),
             parts: vec![self.object.id],
             marks,
             place: place.unwrap_or(self.object.bounds),
@@ -242,14 +242,14 @@ impl<'a> Part<'a> {
 
 fn find(
     text: String,
-    advice: &'static str,
+    advice: impl Into<String>,
     parts: Vec<u32>,
     corners: Vec<[[f64; 3]; 3]>,
     otherwise: Bounds,
 ) -> Find {
     Find {
         text,
-        advice,
+        advice: advice.into(),
         parts,
         place: around(corners.iter().flatten().copied()).unwrap_or(otherwise),
         marks: corners.into_iter().map(Mark::triangle).collect(),
@@ -281,16 +281,19 @@ fn finds(
     let mut found = Vec::new();
     for pair in &report.pairs {
         if let [Some(one), Some(other)] = pair.parts.map(|part| parts.get(part)) {
-            found.extend(find_pair(pair, one, other));
+            let known = |part: &usize| report.parts[*part].sections.is_some();
+            let sure = pair.parts.iter().all(known);
+            found.extend(find_pair(pair, one, other, sure));
         }
     }
     for (part, report) in parts.iter().zip(&report.parts) {
-        find_part(part, report, line, &mut found);
+        find_part(part, &parts, report, line, &mut found);
     }
     found
 }
 
-fn find_pair(pair: &PairReport, one: &Part<'_>, other: &Part<'_>) -> Option<Find> {
+/// `sure` if both of them have an inside. Otherwise only surfaces can be compared.
+fn find_pair(pair: &PairReport, one: &Part<'_>, other: &Part<'_>, sure: bool) -> Option<Find> {
     let (a, b) = (one.object, other.object);
     let trouble = &pair.trouble;
     let (text, advice, faces) = if pair.overlap.is_some() {
@@ -305,11 +308,19 @@ fn find_pair(pair: &PairReport, one: &Part<'_>, other: &Part<'_>) -> Option<Find
         if a.group.is_some() && a.group == b.group {
             return None;
         }
-        (
-            format!("{} and {} touch.", one.name, other.name),
-            "They'd be printed as one piece. Move them apart if they shouldn't be.",
-            None,
-        )
+        let (touch, advice) = if sure {
+            (
+                "touch",
+                "They'd be printed as one piece. Move them apart if they shouldn't be.",
+            )
+        } else {
+            (
+                "touch or overlap",
+                "One of them isn't closed, so Studio can't tell which.",
+            )
+        };
+        let text = format!("{} and {} {touch}.", one.name, other.name);
+        (text, advice, None)
     };
     let faces: Vec<_> = match faces {
         Some(faces) => faces.iter().collect(),
@@ -327,10 +338,16 @@ fn find_pair(pair: &PairReport, one: &Part<'_>, other: &Part<'_>) -> Option<Find
     Some(find)
 }
 
-fn find_part(part: &Part<'_>, report: &PartReport, line: f64, found: &mut Vec<Find>) {
+fn find_part(
+    part: &Part<'_>,
+    all: &[Part<'_>],
+    report: &PartReport,
+    line: f64,
+    found: &mut Vec<Find>,
+) {
     find_off_the_bed(part, found);
     find_trouble(part, report, found);
-    find_raised(part, &report.pieces, found);
+    find_raised(part, all, &report.pieces, found);
     match &report.sections {
         None => found.push(find_unknown(part)),
         Some(sections) => {
@@ -392,42 +409,59 @@ fn find_trouble(part: &Part<'_>, report: &PartReport, found: &mut Vec<Find>) {
         let these: Vec<_> = places.iter().filter(|place| place.kind == kind).collect();
         let many = match these.len() {
             0 => continue,
-            _ if report.trouble.more => "in many places".to_owned(),
             1 => "in one place".to_owned(),
             many => format!("in {} places", count(many)),
         };
+        // It stopped counting at some point.
+        let more = if report.trouble.more { " or more" } else { "" };
         let faces = these.iter().flat_map(|place| &place.pairs).flatten();
         let faces = part.mark(faces.copied());
-        found.push(part.find(format!("{start} {many}{end}."), advice, faces));
+        found.push(part.find(format!("{start} {many}{more}{end}."), advice, faces));
     }
 }
 
 /// Whether nothing holds this piece up.
 fn is_loose(piece: &Piece) -> bool {
-    piece.raised && !piece.rests
+    piece.raised && !piece.held
 }
 
-fn find_raised(part: &Part<'_>, pieces: &[Piece], found: &mut Vec<Find>) {
+fn find_raised(part: &Part<'_>, all: &[Part<'_>], pieces: &[Piece], found: &mut Vec<Find>) {
     let loose: Vec<_> = pieces.iter().filter(|piece| is_loose(piece)).collect();
     let places = loose.iter().map(|piece| piece.bounds);
     let Some(place) = places.reduce(|a, b| a.with(&b)) else {
         return;
     };
     let name = &part.name;
+    let gap = loose.iter().filter_map(|piece| {
+        let below = piece.below?;
+        Some(piece.bounds.min[2] - below)
+    });
+    let gap = gap.reduce(f64::min);
     let (text, advice) = if loose.len() == pieces.len() {
+        // The button moves a whole group, until one of it is on the bed.
+        let group = part.object.group.filter(|_| {
+            let mut others = all.iter().map(|other| other.object);
+            others.any(|other| other.group == part.object.group && other.bounds.min[2] < SAME)
+        });
+        let advice = match (gap, group) {
+            (Some(gap), _) => {
+                format!("There's a gap of {gap:.2} mm under it. Move it down onto what's there.")
+            }
+            (None, None) => "Nothing is under it. Drop to bed puts it down.".to_owned(),
+            (None, Some(_)) => {
+                "Nothing is under it. Ungroup it to put it down by itself.".to_owned()
+            }
+        };
         let height = place.min[2];
         (
             format!("{name} starts {height:.2} mm above the bed."),
-            match part.object.group {
-                None => "Nothing is under it. Drop to bed puts it down.",
-                Some(_) => "Nothing is under it. Ungroup it to put it down by itself.",
-            },
+            advice,
         )
     } else {
         let (some, all) = (count(loose.len()), count(pieces.len()));
         (
             format!("{some} of {all} pieces of {name} start above the bed."),
-            "Nothing is under them.",
+            "Nothing holds them up.".to_owned(),
         )
     };
     let mut find = part.find(text, advice, Vec::new());
@@ -443,15 +477,20 @@ fn find_raised(part: &Part<'_>, pieces: &[Piece], found: &mut Vec<Find>) {
 /// For a part without an inside to look at.
 fn find_unknown(part: &Part<'_>) -> Find {
     let (name, report) = (&part.name, &part.object.report);
-    let (why, advice) = if report.boundary_edges > 0 || report.non_manifold_edges > 0 {
+    let (why, advice) = if report.boundary_edges > 0 {
         ("isn't closed", "Repair can close small holes.")
+    } else if report.non_manifold_edges > 0 {
+        (
+            "has edges where more than two faces meet",
+            "Repair can remove triangles that are there twice.",
+        )
     } else {
         (
             "has faces that look the wrong way",
             "Repair can turn them around.",
         )
     };
-    let text = format!("{name} {why}, so its walls and what hangs can't be checked.");
+    let text = format!("{name} {why}, so its walls, overlaps and what hangs can't be checked.");
     part.find(text, advice, Vec::new())
 }
 

@@ -137,9 +137,10 @@ Checks of a plate find what the Python version's reviews of 31 recorded models f
 
 - Two parts overlap if a ball of 0.1 mm fits in what they have in common. That also finds a part inside another one, which Python doesn't notice. What's closer than 0.01 mm touches.
 - A level face can hang although it was turned, and it's looked at in many places instead of only in the middle of each triangle.
-- Something only starts in the air if nothing joins it to what's lower. A part that just leans, or stands on another part, isn't mentioned.
+- Something only starts in the air if nothing joins it to what's lower. A part that just leans isn't mentioned.
+- A part or a piece that starts above the bed is only mentioned if nothing holds it up. Something lower can be below it, or come up into it. What's only beside it or around it doesn't count.
 
-On 2026-12-24 a 161,604-triangle model took half a second with 24 level cuts, and a plate with 3,600 holes nine seconds. Until Prepare exists, the checks assume lines of 0.42 mm and a first layer of 0.2 mm.
+On 2026-12-24 a 161,604-triangle model took half a second with 24 level cuts, and a plate with 3,600 holes twelve seconds. Until Prepare exists, the checks assume lines of 0.42 mm and a first layer of 0.2 mm.
 
 Measuring takes one or two clicks. A click near a corner or an edge takes that. It tells what kind of side is there, with its area, and for a round one how wide and deep it is. Only what goes all the way around counts as a hole or a rod; the rest is rounded, with a radius. A flat place on a shaft is its own side, and what bends in two directions, such as a ball or a ring, gets no description. Two clicks give the distance, also between two level sides or from the middle of one hole to the next. For CAD shapes and parts made from dimensions the numbers come from the exact shape, and match the Python version's to nine digits. Python only measures CAD shapes with straight edges or plain cylinders, and has no hole widths. It can also add up the area of triangles picked one by one, which a click on the side replaces. If a side can't be found on the exact shape, the card says that only the size of the part is exact. On 2026-12-24 a click on a side of 160,000 triangles took 0.6 seconds at most.
 

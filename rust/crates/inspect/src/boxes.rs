@@ -1,19 +1,44 @@
 //! Finds boxes that overlap, without comparing each with every other.
 
-use std::ops::ControlFlow;
+use std::{
+    num::NonZeroU32,
+    ops::{ControlFlow, Range},
+};
 
 type Point = [f64; 3];
 
 /// Boxes at the ends of the tree, at most.
 const LEAF: usize = 4;
 
+/// With short numbers, because there are millions of them. They're rounded outwards, so nothing is
+/// ever missed.
 #[derive(Clone, Copy)]
 struct Extent {
-    low: Point,
-    high: Point,
+    low: [f32; 3],
+    high: [f32; 3],
+}
+
+fn down(value: f64) -> f32 {
+    let short = value as f32;
+    if f64::from(short) > value {
+        short.next_down()
+    } else {
+        short
+    }
+}
+
+fn up(value: f64) -> f32 {
+    -down(-value)
 }
 
 impl Extent {
+    fn new(low: Point, high: Point) -> Self {
+        Self {
+            low: low.map(down),
+            high: high.map(up),
+        }
+    }
+
     fn around(all: &[Self]) -> Self {
         let mut around = all[0];
         for one in all {
@@ -27,7 +52,7 @@ impl Extent {
 
     /// Whether they're no further apart than `room` along any axis. Without room they still meet
     /// if they only touch.
-    fn meets(&self, other: &Self, room: f64) -> bool {
+    fn meets(&self, other: &Self, room: f32) -> bool {
         (0..3).all(|axis| {
             self.low[axis] <= other.high[axis] + room && other.low[axis] <= self.high[axis] + room
         })
@@ -36,10 +61,25 @@ impl Extent {
 
 struct Node {
     extent: Extent,
-    start: usize,
-    end: usize,
+    start: u32,
+    end: u32,
     /// The second half. The first half comes right after this one. `None` at the ends.
-    second: Option<usize>,
+    second: Option<NonZeroU32>,
+}
+
+impl Node {
+    fn items(&self) -> Range<usize> {
+        self.start as usize..self.end as usize
+    }
+
+    fn halves(&self, own: usize) -> Option<[usize; 2]> {
+        self.second.map(|second| [own + 1, second.get() as usize])
+    }
+}
+
+/// Room for rounding the room.
+fn roomy(room: f64) -> f32 {
+    if room > 0.0 { up(room * 1.01) } else { 0.0 }
 }
 
 /// The boxes around some triangles.
@@ -55,10 +95,7 @@ impl Boxes {
             let bound = |pick: fn(f64, f64) -> f64| {
                 [0, 1, 2].map(|axis| triangle.iter().map(|p| p[axis]).reduce(pick).unwrap_or(0.0))
             };
-            Extent {
-                low: bound(f64::min),
-                high: bound(f64::max),
-            }
+            Extent::new(bound(f64::min), bound(f64::max))
         };
         let mut all: Vec<_> = triangles.iter().map(extent).zip(0..).collect();
         let mut nodes = Vec::new();
@@ -83,18 +120,17 @@ impl Boxes {
         if self.nodes.is_empty() {
             return ControlFlow::Continue(());
         }
+        let room = roomy(room);
         let mut within = vec![0];
         while let Some(node) = within.pop() {
-            let Node {
-                start, end, second, ..
-            } = self.nodes[node];
-            if let Some(second) = second {
-                self.between(node + 1, self, second, room, visit)?;
-                within.extend([node + 1, second]);
+            let found = &self.nodes[node];
+            if let Some([first, second]) = found.halves(node) {
+                self.between(first, self, second, room, visit)?;
+                within.extend([first, second]);
                 continue;
             }
-            for one in start..end {
-                for other in one + 1..end {
+            for one in found.items() {
+                for other in one + 1..found.items().end {
                     if self.extents[one].meets(&self.extents[other], room) {
                         visit(self.numbers[one], self.numbers[other])?;
                     }
@@ -111,18 +147,18 @@ impl Boxes {
         high: Point,
         visit: &mut impl FnMut(u32) -> ControlFlow<B>,
     ) -> ControlFlow<B> {
-        let wanted = Extent { low, high };
+        let wanted = Extent::new(low, high);
         let mut waiting: Vec<usize> = (0..self.nodes.len().min(1)).collect();
         while let Some(node) = waiting.pop() {
             let found = &self.nodes[node];
             if !found.extent.meets(&wanted, 0.0) {
                 continue;
             }
-            if let Some(second) = found.second {
-                waiting.extend([node + 1, second]);
+            if let Some(halves) = found.halves(node) {
+                waiting.extend(halves);
                 continue;
             }
-            for one in found.start..found.end {
+            for one in found.items() {
                 if self.extents[one].meets(&wanted, 0.0) {
                     visit(self.numbers[one])?;
                 }
@@ -141,7 +177,7 @@ impl Boxes {
         if self.nodes.is_empty() || other.nodes.is_empty() {
             return ControlFlow::Continue(());
         }
-        self.between(0, other, 0, room, visit)
+        self.between(0, other, 0, roomy(room), visit)
     }
 
     fn between<B>(
@@ -149,7 +185,7 @@ impl Boxes {
         node: usize,
         other: &Self,
         other_node: usize,
-        room: f64,
+        room: f32,
         visit: &mut impl FnMut(u32, u32) -> ControlFlow<B>,
     ) -> ControlFlow<B> {
         let mut waiting = vec![(node, other_node)];
@@ -158,10 +194,11 @@ impl Boxes {
             if !a.extent.meets(&b.extent, room) {
                 continue;
             }
-            match (a.second, b.second) {
+            let larger = a.items().len() >= b.items().len();
+            match (a.halves(node), b.halves(other_node)) {
                 (None, None) => {
-                    for one in a.start..a.end {
-                        for two in b.start..b.end {
+                    for one in a.items() {
+                        for two in b.items() {
                             if self.extents[one].meets(&other.extents[two], room) {
                                 visit(self.numbers[one], other.numbers[two])?;
                             }
@@ -169,12 +206,10 @@ impl Boxes {
                     }
                 }
                 // The larger one is divided first.
-                (Some(second), _) if b.second.is_none() || a.end - a.start >= b.end - b.start => {
-                    waiting.extend([(node + 1, other_node), (second, other_node)]);
+                (Some(halves), second) if second.is_none() || larger => {
+                    waiting.extend(halves.map(|half| (half, other_node)));
                 }
-                (_, Some(second)) => {
-                    waiting.extend([(node, other_node + 1), (node, second)]);
-                }
+                (_, Some(halves)) => waiting.extend(halves.map(|half| (node, half))),
                 (Some(_), None) => {}
             }
         }
@@ -188,8 +223,8 @@ fn divide(all: &mut [(Extent, u32)], start: usize, nodes: &mut Vec<Node>) {
     let own = nodes.len();
     nodes.push(Node {
         extent,
-        start,
-        end: start + all.len(),
+        start: start as u32,
+        end: (start + all.len()) as u32,
         second: None,
     });
     if all.len() <= LEAF {
@@ -207,7 +242,7 @@ fn divide(all: &mut [(Extent, u32)], start: usize, nodes: &mut Vec<Node>) {
     });
     let (first, second) = all.split_at_mut(half);
     divide(first, start, nodes);
-    nodes[own].second = Some(nodes.len());
+    nodes[own].second = NonZeroU32::new(nodes.len() as u32);
     divide(second, start + half, nodes);
 }
 
