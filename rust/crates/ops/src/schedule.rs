@@ -3,7 +3,7 @@
 use crate::{BACKUP_ENDING, BackupFacts, Check, Progress, refuse, write_backup};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf};
-use studio_core::{Changes, Error, Store};
+use studio_core::{Changes, Error, Store, delete_unfinished};
 
 /// What the user wants.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +90,8 @@ pub fn back_up(
         store.save(|changes| changes.save_setting(DONE, &done))?;
         return Ok(None);
     }
+    // One can be as large as the library.
+    delete_unfinished(&plan.folder);
     let name = format!(
         "Vocs 3D Studio automatic {}.{BACKUP_ENDING}",
         store.local_time()?
@@ -148,6 +150,17 @@ mod tests {
         set(Some(&plan));
         assert_eq!(backup_plan(&store).unwrap().as_ref(), Some(&plan));
         assert_eq!(last_backup(&store).unwrap(), None);
+        // The computer went off in the middle of one. The other one may still be going on.
+        let halves =
+            [".studio-export-old", ".studio-export-new"].map(|name| place.path().join(name));
+        for half in &halves {
+            fs::write(half, "half").unwrap();
+        }
+        let old = fs::File::options().write(true).open(&halves[0]).unwrap();
+        let day = std::time::Duration::from_secs(DAY as u64 + 60);
+        old.set_modified(std::time::SystemTime::now() - day)
+            .unwrap();
+        drop(old);
         // The user's own files there are none of its business.
         let mine = [
             "Vocs 3D Studio 2026-01-01.studio-backup",
@@ -161,6 +174,11 @@ mod tests {
         for turn in 0..4 {
             assert!(is_backup_due(&store, now).unwrap(), "{turn}");
             let facts = run(now).unwrap();
+            assert_eq!(
+                halves.each_ref().map(|half| half.exists()),
+                [false, turn == 0]
+            );
+            let _ = fs::remove_file(&halves[1]);
             assert_eq!(facts.projects, turn + 1);
             assert_eq!(last_backup(&store).unwrap(), Some(now));
             assert!(!is_backup_due(&store, now + 7 * DAY - 1).unwrap());
