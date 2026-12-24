@@ -1,0 +1,204 @@
+{
+ "texts": [
+  {
+   "licenseEvidence": "Cable clip",
+   "text": "Cable clip",
+   "title": "Cable clip"
+  },
+  {
+   "licenseEvidence": "Cable clip for desks",
+   "text": "  Cable \t clip\n\nfor desks ",
+   "title": "Cable clip for desks"
+  },
+  {
+   "licenseEvidence": null,
+   "text": "",
+   "title": null
+  },
+  {
+   "licenseEvidence": null,
+   "text": "   ",
+   "title": null
+  },
+  {
+   "licenseEvidence": "See for more",
+   "text": "See https://example.org/a?b for more",
+   "title": "See for more"
+  },
+  {
+   "licenseEvidence": "Clip, and more",
+   "text": "Clip,www.example.org and more",
+   "title": "Clip, and more"
+  },
+  {
+   "licenseEvidence": "CC BY 4.0 (",
+   "text": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "title": "CC BY 4.0 ("
+  },
+  {
+   "licenseEvidence": null,
+   "text": "javascript:alert(1)",
+   "title": null
+  },
+  {
+   "licenseEvidence": "x x",
+   "text": "xJavaScript:alert(1) x",
+   "title": "x x"
+  },
+  {
+   "licenseEvidence": "meta none",
+   "text": "metadata: none",
+   "title": "meta none"
+  },
+  {
+   "licenseEvidence": "now",
+   "text": "steam://run/1 now",
+   "title": "now"
+  },
+  {
+   "licenseEvidence": null,
+   "text": "a+steam://run/1",
+   "title": null
+  },
+  {
+   "licenseEvidence": "(",
+   "text": "(steam://run/1)",
+   "title": "("
+  },
+  {
+   "licenseEvidence": "1ftp: b",
+   "text": "1ftp://a b",
+   "title": "1ftp: b"
+  },
+  {
+   "licenseEvidence": "a c",
+   "text": "a//b c",
+   "title": "a c"
+  },
+  {
+   "licenseEvidence": "and/or",
+   "text": "and/or",
+   "title": "and/or"
+  },
+  {
+   "licenseEvidence": null,
+   "text": "file:///C:/a.stl",
+   "title": null
+  },
+  {
+   "licenseEvidence": null,
+   "text": "Mailto:a@example.org",
+   "title": null
+  },
+  {
+   "licenseEvidence": "10:30",
+   "text": "10:30",
+   "title": "10:30"
+  },
+  {
+   "licenseEvidence": "https:/one",
+   "text": "https:/one",
+   "title": "https:/one"
+  },
+  {
+   "licenseEvidence": "http",
+   "text": "http//two",
+   "title": "http"
+  },
+  {
+   "licenseEvidence": null,
+   "text": "blob:x data:y",
+   "title": null
+  },
+  {
+   "licenseEvidence": "J\u00fcrgen \u6050\u9f99 \ud83e\udd96",
+   "text": "J\u00fcrgen \u6050\u9f99 \ud83e\udd96",
+   "title": "J\u00fcrgen \u6050\u9f99 \ud83e\udd96"
+  },
+  {
+   "licenseEvidence": "abc",
+   "text": "a\u200bb\u00adc",
+   "title": "abc"
+  },
+  {
+   "licenseEvidence": "agnp.exe",
+   "text": "a\u202egnp.exe",
+   "title": "agnp.exe"
+  },
+  {
+   "licenseEvidence": "bells",
+   "text": "bell\u0007s",
+   "title": "bells"
+  },
+  {
+   "licenseEvidence": "a b c",
+   "text": "a\u001cb\u0085c",
+   "title": "a b c"
+  },
+  {
+   "licenseEvidence": "one two three",
+   "text": "one\u00a0two\u2003three",
+   "title": "one two three"
+  },
+  {
+   "licenseEvidence": "private",
+   "text": "\ue000private",
+   "title": "private"
+  },
+  {
+   "licenseEvidence": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx y",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx y",
+   "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "licenseEvidence": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy",
+   "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "licenseEvidence": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx https://example.org",
+   "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx h"
+  },
+  {
+   "licenseEvidence": "https://www.printables.com/model/99",
+   "text": "https://www.printables.com/de/model/99-lid/files",
+   "title": null
+  },
+  {
+   "licenseEvidence": "https://www.thingiverse.com/thing:42",
+   "text": " https://thingiverse.com/thing:42 ",
+   "title": null
+  },
+  {
+   "licenseEvidence": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+   "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+   "title": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+  },
+  {
+   "licenseEvidence": "<b>bold</b> & more",
+   "text": "<b>bold</b> & more",
+   "title": "<b>bold</b> & more"
+  },
+  {
+   "licenseEvidence": "a_",
+   "text": "a_https://b",
+   "title": "a_"
+  },
+  {
+   "licenseEvidence": "\u00e4",
+   "text": "\u00e4http://b",
+   "title": "\u00e4"
+  },
+  {
+   "licenseEvidence": "\u00e4ftp:",
+   "text": "\u00e4ftp://b",
+   "title": "\u00e4ftp:"
+  },
+  {
+   "licenseEvidence": "-ftp:",
+   "text": "-ftp://b",
+   "title": "-ftp:"
+  }
+ ]
+}

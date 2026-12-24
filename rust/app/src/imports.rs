@@ -10,6 +10,7 @@ use std::{collections::HashSet, path::PathBuf};
 use studio_core::{Error, Job, JobId, JobState, ProjectId};
 use studio_import::{Format, IMPORT, ImportRequest, Place, import_request};
 use studio_mesh::Unit;
+use studio_scene::Origin;
 
 const UNITS: [(Unit, &str); 6] = [
     (Unit::Millimetre, "Millimetres"),
@@ -35,11 +36,18 @@ struct Asking {
     file: PathBuf,
     unit: Unit,
     into: Option<Place>,
+    origin: Option<Origin>,
 }
 
 impl Imports {
-    /// Lets the user pick a file, and starts importing it.
-    pub fn choose(&mut self, engine: &Engine, choose_file: &mut ChooseFile, into: Option<Place>) {
+    /// Lets the user pick a file, and starts importing it. `origin` is where they got it.
+    pub fn choose(
+        &mut self,
+        engine: &Engine,
+        choose_file: &mut ChooseFile,
+        into: Option<Place>,
+        origin: Option<Origin>,
+    ) {
         let Some(file) = choose_file(Choose::Model) else {
             return;
         };
@@ -49,9 +57,10 @@ impl Imports {
                 file,
                 unit: Unit::Millimetre,
                 into,
+                origin,
             });
         } else {
-            engine.import(file, Unit::Millimetre, into);
+            engine.import(file, Unit::Millimetre, into, origin);
         }
     }
 
@@ -112,7 +121,8 @@ impl Imports {
             ui.horizontal(|ui| {
                 let import = main_button(ui, "Import").clicked();
                 if import {
-                    engine.import(asking.file.clone(), asking.unit, asking.into.clone());
+                    let (into, origin) = (asking.into.clone(), asking.origin.clone());
+                    engine.import(asking.file.clone(), asking.unit, into, origin);
                 }
                 import | ui.button("Close").clicked()
             })

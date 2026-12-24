@@ -1,4 +1,4 @@
-//! How Studio reaches printers. The tests have their own way.
+//! How Studio reaches printers and the web. The tests have their own ways.
 
 use std::{
     sync::Arc,
@@ -12,6 +12,7 @@ use studio_printer::{
     records::Kind,
     simulator::Simulator,
 };
+use studio_providers::{PublicWeb, web::Web};
 
 /// What Studio is called in the system's password store.
 const NAME: &str = "Vocs 3D Studio";
@@ -23,7 +24,8 @@ pub type LookAt = Arc<dyn Fn(&str) -> Result<Certificate, Trouble> + Send + Sync
 
 pub struct Reach {
     pub connect: Connect,
-    /// Where access codes are kept.
+    pub web: Arc<dyn Web>,
+    /// Where access codes and keys are kept.
     pub secrets: Arc<dyn Secrets>,
     pub look_at: LookAt,
     pub clock: Clock,
@@ -36,7 +38,7 @@ fn now() -> f64 {
 }
 
 impl Reach {
-    /// The real printers in the user's network, and the simulator.
+    /// The real printers in the user's network, the simulator, and the real web.
     pub fn real() -> Self {
         let clock: Clock = Arc::new(now);
         let secrets: Arc<dyn Secrets> = Arc::new(SystemSecrets::new(NAME));
@@ -55,6 +57,7 @@ impl Reach {
                     Box::new(P2s::new(host, &printer.serial, pin, code, time.clone()))
                 }
             }),
+            web: Arc::new(PublicWeb::default()),
             secrets,
             look_at: Arc::new(p2s::look_at_certificate),
             clock,

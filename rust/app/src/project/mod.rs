@@ -237,7 +237,7 @@ impl ProjectPage {
                             project: self.id.0,
                             plate: self.plate.clone(),
                         };
-                        imports.choose(engine, choose_file, Some(place));
+                        imports.choose(engine, choose_file, Some(place), None);
                     }
                     Some(Files::Export(what)) => {
                         let name = self.export_name(&loaded, &what);

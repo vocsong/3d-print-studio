@@ -13,8 +13,7 @@ use crate::{
     },
 };
 use std::{
-    collections::{BTreeMap, hash_map::RandomState},
-    hash::BuildHasher as _,
+    collections::BTreeMap,
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
@@ -23,7 +22,7 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-use studio_core::{AssetId, Error, JobId, Record, RecordId, Secret, Secrets, Store};
+use studio_core::{AssetId, Error, JobId, Record, RecordId, Secret, Secrets, Store, new_name};
 use studio_slicer::slice_result;
 
 /// How often to look for news.
@@ -64,12 +63,6 @@ struct Line {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// A name that nothing else has.
-fn new_name() -> String {
-    let random = || RandomState::new().hash_one(0u8);
-    format!("{:016x}{:016x}", random(), random())
 }
 
 /// What a print is made of, and what it needs.

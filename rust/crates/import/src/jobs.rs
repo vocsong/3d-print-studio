@@ -12,7 +12,7 @@ use std::{
 };
 use studio_core::{AssetId, Changes, Error, Job, JobId, ProjectId, RunningJob, StagedAsset, Store};
 use studio_mesh::{Mesh, Unit};
-use studio_scene::{FileKind, Scene};
+use studio_scene::{FileKind, Origin, Scene};
 use studio_worker::{Worker, library_kind, nonsense};
 
 /// The kind of job this is.
@@ -23,6 +23,8 @@ struct Payload {
     file: i64,
     unit: Unit,
     into: Option<Place>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<Origin>,
 }
 
 /// Where in an existing project an import goes.
@@ -40,16 +42,18 @@ pub struct Imported {
     scene: Scene<String>,
     files: BTreeMap<String, StagedAsset>,
     into: Option<Place>,
+    origin: Option<Origin>,
 }
 
 /// Keeps a copy of the file and queues a job to read it. `unit` only matters for STL files. It
-/// becomes a new project unless `into` names one.
+/// becomes a new project unless `into` names one. `origin` stays with it.
 pub fn queue_import(
     store: &Store,
     file: &mut dyn Read,
     file_name: &str,
     unit: Unit,
     into: Option<Place>,
+    origin: Option<Origin>,
 ) -> Result<JobId, Error> {
     if is_sliced(file_name) {
         return Err(Error::Job(
@@ -72,6 +76,7 @@ pub fn queue_import(
             file: changes.add_asset(&staged)?.0,
             unit,
             into,
+            origin,
         };
         changes.queue_job(IMPORT, &serde_json::to_value(payload)?)
     })
@@ -126,7 +131,7 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
 
     // Only the library knows which file this was.
     for import in &mut scene.imports {
-        import.file = None;
+        (import.file, import.origin) = (None, None);
     }
     let mut files = BTreeMap::new();
     let mut meshes = BTreeMap::new();
@@ -158,6 +163,7 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
         scene,
         files,
         into: payload.into,
+        origin: payload.origin,
     })
 }
 
@@ -173,6 +179,7 @@ pub fn save_import(changes: &Changes<'_>, imported: Imported) -> Result<Value, E
         .map_files(|_, name| ids.get(&name).copied().ok_or(Error::NotFound("file")))?;
     for import in &mut scene.imports {
         import.file = Some(imported.original.0);
+        import.origin.clone_from(&imported.origin);
     }
     let operation = json!({ "operation": IMPORT, "file": imported.original.0 });
     if let Some(place) = imported.into {

@@ -7,13 +7,13 @@ use crate::{
     text::{ago, file_size},
     theme::{self, chip, field, main_button},
 };
-use eframe::egui::{self, ComboBox, Id, Modal, RichText, Ui};
+use eframe::egui::{self, ComboBox, Id, Modal, RichText, ScrollArea, Ui};
 use serde_json::json;
 use studio_core::{
     Asset, AssetId, Details, Error, Filter, Labels, MAX_COLLECTION, MAX_TITLE, Project, ProjectId,
     Shelf,
 };
-use studio_scene::Scene;
+use studio_scene::{Origin, Scene};
 
 const PAGE: usize = 48;
 const CARD_WIDTH: f32 = 250.0;
@@ -51,7 +51,8 @@ struct DetailsForm {
     title: String,
     collection: String,
     tags: String,
-    originals: Vec<Asset>,
+    /// The files it's made from, and where each comes from.
+    originals: Vec<(Asset, Option<Origin>)>,
     problem: Option<String>,
 }
 
@@ -61,8 +62,10 @@ impl DetailsForm {
         let scene = engine.store.revision(id, project.current_revision)?.scene;
         let scene: Scene<i64> = serde_json::from_value(scene)?;
         let mut originals = Vec::new();
-        for file in scene.imports.iter().filter_map(|import| import.file) {
-            originals.push(engine.store.asset(AssetId(file))?);
+        for import in scene.imports {
+            if let Some(file) = import.file {
+                originals.push((engine.store.asset(AssetId(file))?, import.origin));
+            }
         }
         Ok(Self {
             title: project.title.clone(),
@@ -102,7 +105,7 @@ impl LibraryPage {
             ui.heading("Model library");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if main_button(ui, "Import model").clicked() {
-                    imports.choose(engine, choose_file, None);
+                    imports.choose(engine, choose_file, None, None);
                 }
                 if ui.button("New project").clicked() {
                     self.dialog = Some(Dialog::NewProject {
@@ -328,6 +331,26 @@ fn show_card(ui: &mut Ui, project: &Project, go: &mut Option<Go>, details: &mut 
     });
 }
 
+/// Where a file comes from, as the user or a website put it.
+fn show_origin(ui: &mut Ui, origin: &Origin) {
+    let title = origin.title.as_deref().unwrap_or("A model");
+    let creator = origin.creator.as_deref();
+    let by = creator.map_or(String::new(), |creator| format!(" by {creator}"));
+    let licence = origin.licence.as_deref().unwrap_or("not noted");
+    let text = format!("{title}{by}, from {}. Licence: {licence}", origin.site);
+    ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
+    let evidence = origin.evidence.as_deref();
+    // The same link twice says nothing new.
+    if let Some(evidence) = evidence.filter(|evidence| origin.page.as_deref() != Some(evidence)) {
+        let text = RichText::new(format!("About the licence: {evidence}"));
+        ui.add(egui::Label::new(text.weak().small()).wrap());
+    }
+    if let Some(page) = &origin.page {
+        let text = RichText::new("Open its page").small().color(theme::ACCENT);
+        ui.hyperlink_to(text, page);
+    }
+}
+
 /// Says if it was saved, and if it was closed.
 fn show_details(ui: &mut Ui, engine: &Engine, form: &mut DetailsForm) -> (bool, bool) {
     ui.strong("Project details");
@@ -336,12 +359,18 @@ fn show_details(ui: &mut Ui, engine: &Engine, form: &mut DetailsForm) -> (bool, 
     field(ui, "Tags, separated by commas", &mut form.tags, 2000);
     if !form.originals.is_empty() {
         ui.small("Original files");
-        for file in &form.originals {
-            ui.horizontal(|ui| {
-                ui.add(egui::Label::new(&file.filename).truncate());
-                ui.weak(file_size(file.size));
-            });
-        }
+        let files = ScrollArea::vertical().max_height(260.0);
+        files.show(ui, |ui| {
+            for (file, origin) in &form.originals {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(&file.filename).truncate());
+                    ui.weak(file_size(file.size));
+                });
+                if let Some(origin) = origin {
+                    show_origin(ui, origin);
+                }
+            }
+        });
     }
     show_problem(ui, form.problem.as_deref());
     let mut result = (false, false);

@@ -154,6 +154,8 @@ Printers follow the Python version's rules, and one of them comes before all oth
 
 A P2S can only be watched, as in the Python version, and that hasn't been tried with a real one. Studio has no code that could send it a file or an order. It connects to a private address only, and to nothing but the one certificate that the user confirmed; the access code isn't sent before that's certain. In the Python version the user types that certificate's fingerprint. Here Studio reads it from the printer, shows it with the serial number that's in it, and waits until the user says that it's their printer. The access code is kept in the system's password store and nowhere else.
 
+Looking for models follows the Python version's rules. Nothing is asked until the user turns on a search service with a key of their own, and then only what they look for goes there. Links are recognized without opening them, and Studio never takes files or pictures from a site: the user gets a file there and imports it, with a note about where it's from. That note belongs to the file from then on, whatever happens to the link. For 90 links and 37 texts, Studio does the same as Python. Its connection to the web is its own: only encrypted, only to public addresses, with a limit on time and size, and each question is asked once.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs

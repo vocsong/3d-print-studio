@@ -10,7 +10,7 @@ name = "vocs-3d-studio"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "=0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "wgpu"] }
+eframe = { version = "=0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "wgpu"] }
 egui_system_font_provider = { version = "=0.38.1", default-features = false }
 glam = "0.34"
 rfd = { version = "0.18", default-features = false }
@@ -23,6 +23,7 @@ studio-import = { path = "../crates/import" }
 studio-inspect = { path = "../crates/inspect" }
 studio-mesh = { path = "../crates/mesh" }
 studio-printer = { path = "../crates/printer" }
+studio-providers = { path = "../crates/providers" }
 studio-scene = { path = "../crates/scene" }
 studio-slicer = { path = "../crates/slicer" }
 studio-worker = { path = "../crates/worker" }

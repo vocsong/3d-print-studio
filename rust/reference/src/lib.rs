@@ -180,6 +180,36 @@ pub fn measures() -> io::Result<Vec<Measured>> {
     records.map(read).collect()
 }
 
+/// What the Python version makes of links to models.
+#[derive(Debug, Clone)]
+pub struct Links {
+    /// Each with the page it leads to, or `null`.
+    pub links: Vec<(String, Value)>,
+    /// Texts, and what's left of each as a title and as evidence for a licence.
+    pub texts: Vec<(String, [Option<String>; 2])>,
+}
+
+pub fn links() -> io::Result<Links> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("expected/web");
+    let read = |name: &str| -> io::Result<Value> {
+        Ok(serde_json::from_slice(&fs::read(folder.join(name))?)?)
+    };
+    let (mut links, mut texts) = (Vec::new(), Vec::new());
+    let rows = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    for row in rows(&read("links.json")?["links"]) {
+        links.push((
+            serde_json::from_value(row["link"].clone())?,
+            row["page"].clone(),
+        ));
+    }
+    for row in rows(&read("texts.json")?["texts"]) {
+        let text = |key: &str| serde_json::from_value(row[key].clone());
+        let left = [text("title")?, text("licenseEvidence")?];
+        texts.push((serde_json::from_value(row["text"].clone())?, left));
+    }
+    Ok(Links { links, texts })
+}
+
 /// Every recorded model, in name order.
 pub fn cases() -> io::Result<Vec<Case>> {
     let mut cases = Vec::new();

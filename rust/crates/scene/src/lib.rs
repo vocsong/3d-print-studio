@@ -158,6 +158,24 @@ pub struct Import<F> {
     pub findings: Vec<Finding>,
     /// Parts of the file that weren't read at all.
     pub unread_parts: Vec<String>,
+    /// Where the user got it, if they said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+}
+
+/// Where a file comes from, in the user's own words or those of a website. Nobody checked them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Origin {
+    /// The name of a website or a service.
+    pub site: String,
+    /// A link to the model there.
+    pub page: Option<String>,
+    pub title: Option<String>,
+    pub creator: Option<String>,
+    pub licence: Option<String>,
+    /// Where that licence can be read, or how somebody knows.
+    pub evidence: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -433,6 +451,7 @@ impl<F> Scene<F> {
                 settings: import.settings,
                 findings: import.findings,
                 unread_parts: import.unread_parts,
+                origin: import.origin,
             });
         }
         Ok(Scene {
