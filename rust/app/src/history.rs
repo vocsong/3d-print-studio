@@ -445,7 +445,12 @@ fn took(used: &Used) -> String {
         grams, material, ..
     } = used;
     let money = used.money().map(|amount| format!(", {}", money(amount)));
-    format!("{grams:.1} g of {material}{}", money.unwrap_or_default())
+    let took = format!("{grams:.1} g of {material}{}", money.unwrap_or_default());
+    if used.simulated {
+        format!("It would have taken {took}")
+    } else {
+        took
+    }
 }
 
 /// Something that the user printed without a printer that Studio knows.
