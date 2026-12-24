@@ -85,7 +85,18 @@ pub struct Store {
     active_jobs: jobs::Active,
     closing: AtomicBool,
     // Last, so the folder stays ours until the database has closed.
-    _owner: File,
+    _owner: Owner,
+}
+
+/// Nobody else can open the folder while this is there.
+struct Owner(File);
+
+impl Drop for Owner {
+    /// Closing the file isn't always enough. On a Mac, a program that's just being started is a copy
+    /// of this one for a moment, and has it open too.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
 }
 
 /// Changes that are saved together, or not at all. Read through this, not the [`Store`], while
@@ -119,6 +130,7 @@ impl Store {
             Err(TryLockError::WouldBlock) => return Err(Error::InUse),
             Err(TryLockError::Error(error)) => return Err(error.into()),
         }
+        let owner = Owner(owner);
         replace::exchange(&root)?;
         for name in ["assets", "incoming", "work"] {
             create_private_dir(&root.join(name))?;
@@ -279,6 +291,17 @@ mod tests {
         assert_eq!(setting("synchronous").unwrap(), 2);
         assert_eq!(setting("fullfsync").unwrap(), 1);
         assert_eq!(setting("checkpoint_fullfsync").unwrap(), 1);
+    }
+
+    #[test]
+    fn a_closed_folder_is_free_even_if_something_still_has_the_lock_open() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let copy = store._owner.0.try_clone().unwrap();
+        assert!(matches!(Store::open(folder.path()), Err(Error::InUse)));
+        drop(store);
+        drop(Store::open(folder.path()).unwrap());
+        drop(copy);
     }
 
     #[test]
