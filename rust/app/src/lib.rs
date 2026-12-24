@@ -1,6 +1,7 @@
 //! The desktop window. Product rules belong in crates that don't depend on this one,
 //! so they can be reused without a window.
 
+mod discover;
 mod engine;
 mod exports;
 mod history;
@@ -11,6 +12,7 @@ mod print;
 mod printers;
 mod project;
 mod reach;
+mod settings;
 mod shapes;
 mod slices;
 mod text;
@@ -20,6 +22,7 @@ mod view;
 pub use engine::{Engine, Slicer, Wake};
 pub use reach::{LookAt, Reach};
 
+use discover::DiscoverPage;
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
 use history::HistoryPage;
@@ -27,6 +30,7 @@ use layers::LayersPage;
 use print::{Done, PrintDialog};
 use printers::PrintersPage;
 use project::ProjectPage;
+use settings::SettingsPage;
 use std::{mem, path::PathBuf};
 use studio_core::{Error, JobId, ProjectId, RecordId};
 use studio_printer::View;
@@ -53,6 +57,8 @@ pub type ChooseFile = Box<dyn FnMut(Choose) -> Option<PathBuf>>;
 /// What a screen wants the window to do next.
 enum Go {
     Library,
+    Discover,
+    Settings,
     History,
     /// The prints in the history.
     Prints,
@@ -71,6 +77,8 @@ enum Go {
 
 enum Page {
     Library,
+    Discover(Box<DiscoverPage>),
+    Settings(SettingsPage),
     History(HistoryPage),
     Printers(Box<PrintersPage>),
     Project(Box<ProjectPage>),
@@ -142,6 +150,8 @@ impl StudioApp {
         let new = |id| Box::new(ProjectPage::new(id, self.graphics.clone()));
         let page = match to {
             Go::Library => Page::Library,
+            Go::Discover => Page::Discover(Box::default()),
+            Go::Settings => Page::Settings(SettingsPage::default()),
             Go::History => Page::History(HistoryPage::default()),
             Go::Prints => Page::History(HistoryPage::prints()),
             Go::Printers(chosen) => Page::Printers(Box::new(PrintersPage::new(chosen))),
@@ -220,6 +230,10 @@ impl eframe::App for StudioApp {
                     if ui.selectable_label(here, "Library").clicked() {
                         go = Some(Go::Library);
                     }
+                    let here = matches!(self.page, Page::Discover(_));
+                    if ui.selectable_label(here, "Find a model").clicked() {
+                        go = Some(Go::Discover);
+                    }
                     let here = matches!(self.page, Page::History(_));
                     if ui.selectable_label(here, "History").clicked() {
                         go = Some(Go::History);
@@ -230,6 +244,10 @@ impl eframe::App for StudioApp {
                     }
                     printers::refresh(ui, engine, &mut self.printers, &mut self.printers_made);
                     printers::show_news(ui, &self.printers);
+                    let here = matches!(self.page, Page::Settings(_));
+                    if ui.selectable_label(here, "Settings").clicked() {
+                        go = Some(Go::Settings);
+                    }
                 });
                 ui.add_space(12.0);
                 let project = match &self.page {
@@ -280,6 +298,16 @@ impl eframe::App for StudioApp {
                     let page = ScrollArea::vertical().auto_shrink(false);
                     page.show(ui, |ui| library.show(ui, engine, imports, choose))
                         .inner
+                }
+                Page::Discover(discover) => {
+                    let page = ScrollArea::vertical().auto_shrink(false);
+                    page.show(ui, |ui| discover.show(ui, engine, imports, choose))
+                        .inner
+                }
+                Page::Settings(settings) => {
+                    let page = ScrollArea::vertical().auto_shrink(false);
+                    page.show(ui, |ui| settings.show(ui, engine));
+                    None
                 }
                 Page::History(history) => {
                     let page = ScrollArea::vertical().auto_shrink(false);

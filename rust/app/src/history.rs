@@ -8,7 +8,7 @@ use crate::{
     text::{ago, duration, file_size},
     theme::{self, main_button, named_button},
 };
-use eframe::egui::{Align, Label, Layout, RichText, Ui, vec2};
+use eframe::egui::Ui;
 use studio_core::{Asset, AssetId, Error, Job, JobId, JobState, ProjectId, RecordId, Store};
 use studio_import::{IMPORT, import_request, is_sliced};
 use studio_printer::{Past, PastPrint, records::Verdict};
@@ -263,22 +263,6 @@ impl HistoryPage {
     }
 }
 
-/// A card with what it's about on the left, and buttons on the right.
-fn card(ui: &mut Ui, name: &str, about: impl FnOnce(&mut Ui), buttons: impl FnOnce(&mut Ui)) {
-    theme::panel().show(ui, |ui| {
-        // As high as what's in it, not as the page.
-        let size = vec2(ui.available_width(), 0.0);
-        ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Min), |ui| {
-            buttons(ui);
-            let size = vec2(ui.available_width(), 0.0);
-            ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
-                ui.add(Label::new(RichText::new(name).strong()).truncate());
-                about(ui);
-            });
-        });
-    });
-}
-
 fn show_done(ui: &mut Ui, entries: &[Entry]) -> Option<Wish> {
     if entries.is_empty() {
         ui.add_space(30.0);
@@ -290,7 +274,7 @@ fn show_done(ui: &mut Ui, entries: &[Entry]) -> Option<Wish> {
     let mut wish = None;
     for entry in entries {
         let name = &entry.name;
-        card(
+        theme::row(
             ui,
             name,
             |ui| entry.show(ui),
@@ -370,7 +354,7 @@ fn show_prints(ui: &mut Ui, prints: &[Past]) -> Option<Wish> {
             ),
         };
         let mut rated = None;
-        card(
+        theme::row(
             ui,
             name,
             |ui| {
@@ -446,7 +430,7 @@ fn show_files(ui: &mut Ui, files: &[Asset]) -> Option<Wish> {
     for file in files {
         let name = &file.filename;
         let kept = ago(&file.created_at);
-        card(
+        theme::row(
             ui,
             name,
             |ui| {

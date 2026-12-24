@@ -113,6 +113,16 @@ impl Changes<'_> {
             Err(Error::NotFound("record"))
         }
     }
+
+    /// It can't have anything that belongs to it.
+    pub fn delete_record(&self, kind: &str, id: RecordId) -> Result<(), Error> {
+        let query = "DELETE FROM records WHERE id = ?1 AND kind = ?2";
+        if self.tx.execute(query, (id.0, kind))? == 1 {
+            Ok(())
+        } else {
+            Err(Error::NotFound("record"))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -156,5 +166,14 @@ mod tests {
         // It has to belong to something that's there.
         let orphan = store.save(|c| c.add_record("print", Some(RecordId(999)), &1));
         assert!(orphan.is_err());
+
+        let delete = |kind: &str, id| store.save(|c| c.delete_record(kind, id));
+        assert!(matches!(delete("printer", print), Err(Error::NotFound(_))));
+        // Its print would belong to nothing.
+        assert!(delete("printer", two).is_err());
+        delete("print", print).unwrap();
+        delete("printer", one).unwrap();
+        let left: Vec<Record<String>> = store.records("printer", None).unwrap();
+        assert_eq!(left.len(), 1);
     }
 }

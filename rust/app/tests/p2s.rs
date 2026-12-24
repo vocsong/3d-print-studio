@@ -124,12 +124,13 @@ fn open_there(folder: &Path) -> (Window, Network) {
         let clock: Clock = Arc::new(now);
         let reach = Reach {
             connect,
+            web: Arc::new(NoWeb),
             secrets: codes,
             look_at,
             clock,
         };
         let nowhere = std::env::temp_dir().join("no slicer here");
-        Engine::start(store, worker, Some(nowhere), wake)?.with_printers(reach)
+        Engine::start(store, worker, Some(nowhere), wake)?.with_reach(reach)
     });
     window.run_steps(3);
     (window, network)

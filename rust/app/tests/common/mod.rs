@@ -43,6 +43,19 @@ impl DerefMut for Window {
     }
 }
 
+/// For tests that never go to the web.
+pub struct NoWeb;
+
+impl studio_providers::web::Web for NoWeb {
+    fn ask(
+        &self,
+        request: &studio_providers::web::Request<'_>,
+        _: &mut dyn std::io::Write,
+    ) -> Result<Option<u32>, studio_providers::web::Problem> {
+        panic!("this test goes to {}", request.url)
+    }
+}
+
 /// The file the user will pick next. For saving it can be a folder. Then the user goes along with
 /// the suggested name.
 pub type Picked = Arc<Mutex<Option<PathBuf>>>;
@@ -295,8 +308,9 @@ pub fn click_at(window: &mut Window, at: egui::Pos2) {
     window.run_steps(3);
 }
 
+/// Once or more often.
 pub fn says(window: &Window, text: &str) -> bool {
-    window.query_by_label_contains(text).is_some()
+    window.query_all_by_label_contains(text).next().is_some()
 }
 
 pub fn wait_until_it_says(window: &mut Window, text: &str) {

@@ -26,7 +26,8 @@ use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
 use studio_printer::{Printers, link::Picture, p2s::Certificate};
-use studio_scene::{Object, Plate, Scene};
+use studio_providers::{Connections, Search, Site, web::Web};
+use studio_scene::{Object, Origin, Plate, Scene};
 use studio_slicer::{SLICE, SliceRequest, find_slicer, queue_slice, save_slice, slice};
 use studio_worker::Worker;
 
@@ -38,14 +39,25 @@ pub const PRINT_FILE: &str = "print-file";
 /// Asks the window to draw again. Called from other threads.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
+/// A file to bring in.
+struct NewFile {
+    path: PathBuf,
+    unit: Unit,
+    into: Option<Place>,
+    origin: Option<Origin>,
+}
+
 pub struct Engine {
     pub store: Arc<Store>,
     pub printers: Arc<Printers>,
+    /// The services on the web that the user turned on.
+    pub connections: Arc<Connections>,
+    web: Arc<dyn Web>,
     look_at: LookAt,
     worker: Worker,
     shared: Arc<Shared>,
     /// `None` once it's closing.
-    files: Option<Sender<(PathBuf, Unit, Option<Place>)>>,
+    files: Option<Sender<NewFile>>,
     jobs: Option<Sender<()>>,
     slices: Option<Sender<()>>,
     slicer_folder: Option<PathBuf>,
@@ -179,7 +191,7 @@ impl Engine {
             problems: Mutex::default(),
             closing: AtomicBool::new(false),
         });
-        let (files, new_files) = channel::<(PathBuf, Unit, Option<Place>)>();
+        let (files, new_files) = channel::<NewFile>();
         let (jobs, new_jobs) = channel::<()>();
         let (slices, new_slices) = channel::<()>();
         // Jobs may be waiting from last time.
@@ -189,11 +201,13 @@ impl Engine {
         let copy = {
             let (store, shared, jobs) = (store.clone(), shared.clone(), jobs.clone());
             thread::spawn(move || {
-                for (path, unit, into) in new_files {
+                for new in new_files {
+                    let NewFile { path, unit, .. } = new;
                     let name = path.file_name().unwrap_or_default().to_string_lossy();
-                    let queued = File::open(&path)
-                        .map_err(Error::from)
-                        .and_then(|mut file| queue_import(&store, &mut file, &name, unit, into));
+                    let queue = |mut file: File| {
+                        queue_import(&store, &mut file, &name, unit, new.into, new.origin)
+                    };
+                    let queued = File::open(&path).map_err(Error::from).and_then(queue);
                     match queued {
                         Ok(_) => {
                             shared.changed();
@@ -217,11 +231,14 @@ impl Engine {
             run_jobs(&store, &shared, SLICE, new_slices, make, save_slice)
         };
         let reach = Reach::real();
-        let look_at = reach.look_at.clone();
+        let (look_at, web) = (reach.look_at.clone(), reach.web.clone());
+        let connections = Connections::new(store.clone(), reach.secrets.clone());
         let printers = open_printers(&store, &shared, reach)?;
         Ok(Self {
             store,
             printers,
+            connections: Arc::new(connections),
+            web,
             look_at,
             worker,
             shared,
@@ -252,12 +269,30 @@ impl Engine {
     }
 
     /// Copies a file into the library and reads it in the background. It becomes a new project
-    /// unless it's meant for one.
-    pub fn import(&self, path: PathBuf, unit: Unit, into: Option<Place>) {
+    /// unless it's meant for one. `origin` stays with it.
+    pub fn import(&self, path: PathBuf, unit: Unit, into: Option<Place>, origin: Option<Origin>) {
         if let Some(files) = &self.files {
             // This fails only if the thread is gone, and that only happens while closing.
-            let _ = files.send((path, unit, into));
+            let _ = files.send(NewFile {
+                path,
+                unit,
+                into,
+                origin,
+            });
         }
+    }
+
+    /// Looks for models with these words, at these sites or at all of them.
+    pub fn search(&self, words: &str, sites: &[Site]) -> Result<Search, Error> {
+        let (connections, web) = (&self.connections, &self.web);
+        Search::start(
+            &self.store,
+            connections,
+            web,
+            words,
+            sites,
+            &self.shared.wake,
+        )
     }
 
     /// Saves an edit as a new version, but only if `expected` is still the latest one.
@@ -312,10 +347,12 @@ impl Engine {
         self
     }
 
-    /// Reaches printers in another way. The tests have their own.
-    pub fn with_printers(mut self, reach: Reach) -> Result<Self, Error> {
+    /// Reaches everything outside this computer in another way. The tests have their own.
+    pub fn with_reach(mut self, reach: Reach) -> Result<Self, Error> {
         self.printers.close();
-        self.look_at = reach.look_at.clone();
+        (self.look_at, self.web) = (reach.look_at.clone(), reach.web.clone());
+        let connections = Connections::new(self.store.clone(), reach.secrets.clone());
+        self.connections = Arc::new(connections);
         self.printers = open_printers(&self.store, &self.shared, reach)?;
         Ok(self)
     }

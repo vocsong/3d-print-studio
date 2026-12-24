@@ -22,7 +22,10 @@ sys.path.insert(0, str(ROOT))
 import cadquery as cq  # noqa: E402
 import numpy as np  # noqa: E402
 
+from services.api.adapters.sources.catalogue import model_reference  # noqa: E402
+from services.api.adapters.sources.egress import ExternalFailure  # noqa: E402
 from services.api.domain.horizontal_review import scope_reason  # noqa: E402
+from services.api.domain.source_attribution import bookmark_fields  # noqa: E402
 from services.workers.geometry import GeometryError, _solid_bounds, _solid_faces, edit_scene, import_model  # noqa: E402
 from services.workers.geometry._printability import inspect_plate  # noqa: E402
 from services.workers.mesh_review_limits import MAX_OBJECTS, MAX_TRIANGLES  # noqa: E402
@@ -484,6 +487,72 @@ def record_measures(path):
     return {"model": path.name, "places": measured}
 
 
+# Every way to write a link to a model page, and links that are only nearly like that.
+LINKS = [
+    "https://makerworld.com/en/models/123456", "https://www.makerworld.com/de/models/123456-cable-clip/",
+    "http://makerworld.com/zh-cn/models/7-a_b-c?from=search#profileId-9", "HTTPS://MakerWorld.com/en/models/8",
+    "https://makerworld.com/models/123456", "https://makerworld.com/xx/models/1", "https://makerworld.com/en/models/0123",
+    "https://makerworld.com/en/models/1-", "https://makerworld.com/en/models/1--a", "https://makerworld.com/en/models/1-_a",
+    "https://makerworld.com/en/models/1//", "https://makerworld.com/EN/models/1", "https://makerworld.com/en/collections/1",
+    "https://makerworld.com/en/models/1/download", "https://makerworld.com/en/models/1234567890123456789",
+    "https://makerworld.com/en/models/123456789012345678", "https://makerworld.com/en/models/1-a.b",
+    "https://www.printables.com/model/99-lid", "https://printables.com/de/model/99/files", "https://printables.com/model/99/",
+    "https://www.printables.com/model/99-lid/comments/", "https://www.printables.com/model/99/makes?x",
+    "https://www.printables.com/model/99/remixes", "https://www.printables.com/model/99/related",
+    "https://www.printables.com/en/de/model/99", "https://www.printables.com/@somebody", "https://www.printables.com/model/",
+    "https://www.thingiverse.com/thing:42", "https://thingiverse.com/thing:42/files", "https://www.thingiverse.com/thing:42/zip",
+    "https://www.thingiverse.com/thing:042", "https://www.thingiverse.com/thing:42-a", "https://www.thingiverse.com/things:42",
+    "https://www.thingiverse.com/en/thing:42", "https://cdn.thingiverse.com/thing:42",
+    "https://cults3d.com/en/3d-model/tool/Cable-Clip_2", "https://cults3d.com/fr/3d-model/tool/clip/", "https://cults3d.com/3d-model/tool/clip",
+    "https://cults3d.com/en/3d-model/Tool/clip", "https://cults3d.com/en/3d-model/t/clip", "https://cults3d.com/en/3d-model/tool/-clip",
+    "https://cults3d.com/en/3d-model/tool/clip/files", "https://cults3d.com/en/3d-model/abcdefghijklmnopqrstuvwxy/clip",
+    "https://cults3d.com/en/3d-model/various/" + "a" * 300, "https://cults3d.com/en/3d-model/various/" + "a" * 301,
+    "https://www.myminifactory.com/object/3d-print-Small-Dragon-777", "https://myminifactory.com/object/3d-print-777",
+    "https://www.myminifactory.com/object/3d-print-a--5", "https://www.myminifactory.com/object/3d-print-5-7",
+    "https://www.myminifactory.com/object/3d-print--5", "https://www.myminifactory.com/object/3d-print-dragon",
+    "https://www.myminifactory.com/object/dragon-777", "https://www.myminifactory.com/object/3D-print-777",
+    "https://www.myminifactory.com/object/3d-print-777/download", "https://www.myminifactory.com/api/v2/objects/777",
+    "https://thangs.com/designer/Some%20Body/3d-model/Low%20Profile%20Clip-31415", "https://thangs.com/designer/a/3d-model/b-1/",
+    "https://thangs.com/designer/J%C3%BCrgen/3d-model/%E6%81%90%E9%BE%99-2", "https://thangs.com/designer/a/3d-model/b--c-2",
+    "https://thangs.com/designer/a%2Fb/3d-model/c-1", "https://thangs.com/designer/%2e%2E/3d-model/c-1",
+    "https://thangs.com/designer/a/3d-model/%20-1", "https://thangs.com/designer/a%E2%80%8Bb/3d-model/c-1",
+    "https://thangs.com/designer/a%zz/3d-model/c-1", "https://thangs.com/designer/%ff/3d-model/c-1",
+    "https://thangs.com/designer/a!b/3d-model/c'(d)-1", "https://thangs.com/designer/a/3d-model/c", "https://thangs.com/designer/a/3d-model/-1",
+    "https://thangs.com/designer/" + "%41" * 240 + "/3d-model/" + "%42" * 700 + "-1", "https://thangs.com/designer/" + "a" * 241 + "/3d-model/b-1",
+    "https://thangs.com/m/31415", "https://thangs.com/designer/a%25b/3d-model/c-1", "https://thangs.com/designer/a%0Ab/3d-model/c-1",
+    "", "makerworld.com/en/models/1", "ftp://makerworld.com/en/models/1", "https://makerworld.com:443/en/models/1",
+    "https://user@makerworld.com/en/models/1", "https://makerworld.com.example.org/en/models/1", "https://example.org/en/models/1",
+    "https://makerworld.com./en/models/1", " https://makerworld.com/en/models/1", "https://makerworld.com/en/models/1 2",
+    "https://makerworld.com\\@example.org/en/models/1", "https://m\u0430kerworld.com/en/models/1", "https://127.0.0.1/en/models/1",
+    "https://makerworld.com", "https://makerworld.com?/en/models/1", "https://makerworld.com/en/models/1;a", "https://makerworld.com/en%2Fmodels/1",
+]
+# What somebody could write or paste as a title, a name or a licence.
+TEXTS = [
+    "Cable clip", "  Cable \t clip\n\nfor desks ", "", "   ", "See https://example.org/a?b for more", "Clip,www.example.org and more",
+    "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)", "javascript:alert(1)", "xJavaScript:alert(1) x", "metadata: none",
+    "steam://run/1 now", "a+steam://run/1", "(steam://run/1)", "1ftp://a b", "a//b c", "and/or", "file:///C:/a.stl", "Mailto:a@example.org",
+    "10:30", "https:/one", "http//two", "blob:x data:y", "J\u00fcrgen \u6050\u9f99 \U0001f996", "a\u200bb\u00adc", "a\u202egnp.exe", "bell\u0007s",
+    "a\u001cb\u0085c", "one\u00a0two\u2003three", "\ue000private", "x" * 239 + " y", "x" * 240 + "y", "x" * 238 + " https://example.org",
+    "https://www.printables.com/de/model/99-lid/files", " https://thingiverse.com/thing:42 ", "y" * 1001, "<b>bold</b> & more", "a_https://b", "\u00e4http://b",
+    "\u00e4ftp://b", "-ftp://b",
+]
+
+
+def record_links():
+    answers = []
+    for link in LINKS:
+        try:
+            page = model_reference(link)
+        except ExternalFailure:
+            page = None
+        answers.append({"link": link, "page": page})
+    return {"links": answers}
+
+
+def record_texts():
+    return {"texts": [{"text": text, **bookmark_fields({"title": text, "licenseEvidence": text})} for text in TEXTS]}
+
+
 def text(answer):
     return json.dumps(answer, indent=1, sort_keys=True, allow_nan=False) + "\n"
 
@@ -503,6 +572,7 @@ def main():
     measures = {f"measures/{p.name}.json": record_measures(p) for p in inputs}
     measures = {name: text(answer) for name, answer in measures.items() if answer is not None}
     answers |= checks | measures
+    answers |= {"web/links.json": text(record_links()), "web/texts.json": text(record_texts())}
 
     expected = HERE / "expected"
     if check:
@@ -513,14 +583,14 @@ def main():
     else:
         for path in expected.rglob("*.json"):
             path.unlink()
-        for folder in ("edits", "chains", "checks", "measures"):
+        for folder in ("edits", "chains", "checks", "measures", "web"):
             (expected / folder).mkdir(parents=True, exist_ok=True)
         for name, answer in answers.items():
             (expected / name).write_text(answer, encoding="utf-8", newline="\n")
     refused = sum(answer.count('"refused"') for answer in answers.values())
     steps = sum(len(steps) for _, steps in CHAINS.values())
     print(f"{len(inputs)} models, {len(EDITS)} edits, {steps} steps, {len(checks)} checks and {len(measures)} measured, "
-          f"{refused} refused")
+          f"{refused} refused, {len(LINKS)} links and {len(TEXTS)} texts")
 
 
 if __name__ == "__main__":

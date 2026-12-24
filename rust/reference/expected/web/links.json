@@ -1,0 +1,468 @@
+{
+ "links": [
+  {
+   "link": "https://makerworld.com/en/models/123456",
+   "page": {
+    "canonicalUrl": "https://makerworld.com/en/models/123456",
+    "provider": "makerworld",
+    "sourceId": "123456"
+   }
+  },
+  {
+   "link": "https://www.makerworld.com/de/models/123456-cable-clip/",
+   "page": {
+    "canonicalUrl": "https://makerworld.com/en/models/123456",
+    "provider": "makerworld",
+    "sourceId": "123456"
+   }
+  },
+  {
+   "link": "http://makerworld.com/zh-cn/models/7-a_b-c?from=search#profileId-9",
+   "page": {
+    "canonicalUrl": "https://makerworld.com/en/models/7",
+    "provider": "makerworld",
+    "sourceId": "7"
+   }
+  },
+  {
+   "link": "HTTPS://MakerWorld.com/en/models/8",
+   "page": {
+    "canonicalUrl": "https://makerworld.com/en/models/8",
+    "provider": "makerworld",
+    "sourceId": "8"
+   }
+  },
+  {
+   "link": "https://makerworld.com/models/123456",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/xx/models/1",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/models/0123",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/models/1-",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/models/1--a",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/models/1-_a",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/models/1//",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/EN/models/1",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/collections/1",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/models/1/download",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/models/1234567890123456789",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/models/123456789012345678",
+   "page": {
+    "canonicalUrl": "https://makerworld.com/en/models/123456789012345678",
+    "provider": "makerworld",
+    "sourceId": "123456789012345678"
+   }
+  },
+  {
+   "link": "https://makerworld.com/en/models/1-a.b",
+   "page": null
+  },
+  {
+   "link": "https://www.printables.com/model/99-lid",
+   "page": {
+    "canonicalUrl": "https://www.printables.com/model/99",
+    "provider": "printables",
+    "sourceId": "99"
+   }
+  },
+  {
+   "link": "https://printables.com/de/model/99/files",
+   "page": {
+    "canonicalUrl": "https://www.printables.com/model/99",
+    "provider": "printables",
+    "sourceId": "99"
+   }
+  },
+  {
+   "link": "https://printables.com/model/99/",
+   "page": {
+    "canonicalUrl": "https://www.printables.com/model/99",
+    "provider": "printables",
+    "sourceId": "99"
+   }
+  },
+  {
+   "link": "https://www.printables.com/model/99-lid/comments/",
+   "page": {
+    "canonicalUrl": "https://www.printables.com/model/99",
+    "provider": "printables",
+    "sourceId": "99"
+   }
+  },
+  {
+   "link": "https://www.printables.com/model/99/makes?x",
+   "page": {
+    "canonicalUrl": "https://www.printables.com/model/99",
+    "provider": "printables",
+    "sourceId": "99"
+   }
+  },
+  {
+   "link": "https://www.printables.com/model/99/remixes",
+   "page": {
+    "canonicalUrl": "https://www.printables.com/model/99",
+    "provider": "printables",
+    "sourceId": "99"
+   }
+  },
+  {
+   "link": "https://www.printables.com/model/99/related",
+   "page": null
+  },
+  {
+   "link": "https://www.printables.com/en/de/model/99",
+   "page": null
+  },
+  {
+   "link": "https://www.printables.com/@somebody",
+   "page": null
+  },
+  {
+   "link": "https://www.printables.com/model/",
+   "page": null
+  },
+  {
+   "link": "https://www.thingiverse.com/thing:42",
+   "page": {
+    "canonicalUrl": "https://www.thingiverse.com/thing:42",
+    "provider": "thingiverse",
+    "sourceId": "42"
+   }
+  },
+  {
+   "link": "https://thingiverse.com/thing:42/files",
+   "page": {
+    "canonicalUrl": "https://www.thingiverse.com/thing:42",
+    "provider": "thingiverse",
+    "sourceId": "42"
+   }
+  },
+  {
+   "link": "https://www.thingiverse.com/thing:42/zip",
+   "page": null
+  },
+  {
+   "link": "https://www.thingiverse.com/thing:042",
+   "page": null
+  },
+  {
+   "link": "https://www.thingiverse.com/thing:42-a",
+   "page": null
+  },
+  {
+   "link": "https://www.thingiverse.com/things:42",
+   "page": null
+  },
+  {
+   "link": "https://www.thingiverse.com/en/thing:42",
+   "page": null
+  },
+  {
+   "link": "https://cdn.thingiverse.com/thing:42",
+   "page": null
+  },
+  {
+   "link": "https://cults3d.com/en/3d-model/tool/Cable-Clip_2",
+   "page": {
+    "canonicalUrl": "https://cults3d.com/en/3d-model/tool/cable-clip_2",
+    "provider": "cults3d",
+    "sourceId": "cable-clip_2"
+   }
+  },
+  {
+   "link": "https://cults3d.com/fr/3d-model/tool/clip/",
+   "page": {
+    "canonicalUrl": "https://cults3d.com/en/3d-model/tool/clip",
+    "provider": "cults3d",
+    "sourceId": "clip"
+   }
+  },
+  {
+   "link": "https://cults3d.com/3d-model/tool/clip",
+   "page": null
+  },
+  {
+   "link": "https://cults3d.com/en/3d-model/Tool/clip",
+   "page": null
+  },
+  {
+   "link": "https://cults3d.com/en/3d-model/t/clip",
+   "page": null
+  },
+  {
+   "link": "https://cults3d.com/en/3d-model/tool/-clip",
+   "page": null
+  },
+  {
+   "link": "https://cults3d.com/en/3d-model/tool/clip/files",
+   "page": null
+  },
+  {
+   "link": "https://cults3d.com/en/3d-model/abcdefghijklmnopqrstuvwxy/clip",
+   "page": null
+  },
+  {
+   "link": "https://cults3d.com/en/3d-model/various/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "page": {
+    "canonicalUrl": "https://cults3d.com/en/3d-model/various/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "provider": "cults3d",
+    "sourceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  },
+  {
+   "link": "https://cults3d.com/en/3d-model/various/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "page": null
+  },
+  {
+   "link": "https://www.myminifactory.com/object/3d-print-Small-Dragon-777",
+   "page": {
+    "canonicalUrl": "https://www.myminifactory.com/object/3d-print-small-dragon-777",
+    "provider": "myminifactory",
+    "sourceId": "777"
+   }
+  },
+  {
+   "link": "https://myminifactory.com/object/3d-print-777",
+   "page": {
+    "canonicalUrl": "https://www.myminifactory.com/object/3d-print-777",
+    "provider": "myminifactory",
+    "sourceId": "777"
+   }
+  },
+  {
+   "link": "https://www.myminifactory.com/object/3d-print-a--5",
+   "page": {
+    "canonicalUrl": "https://www.myminifactory.com/object/3d-print-a--5",
+    "provider": "myminifactory",
+    "sourceId": "5"
+   }
+  },
+  {
+   "link": "https://www.myminifactory.com/object/3d-print-5-7",
+   "page": {
+    "canonicalUrl": "https://www.myminifactory.com/object/3d-print-5-7",
+    "provider": "myminifactory",
+    "sourceId": "7"
+   }
+  },
+  {
+   "link": "https://www.myminifactory.com/object/3d-print--5",
+   "page": null
+  },
+  {
+   "link": "https://www.myminifactory.com/object/3d-print-dragon",
+   "page": null
+  },
+  {
+   "link": "https://www.myminifactory.com/object/dragon-777",
+   "page": null
+  },
+  {
+   "link": "https://www.myminifactory.com/object/3D-print-777",
+   "page": null
+  },
+  {
+   "link": "https://www.myminifactory.com/object/3d-print-777/download",
+   "page": null
+  },
+  {
+   "link": "https://www.myminifactory.com/api/v2/objects/777",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/Some%20Body/3d-model/Low%20Profile%20Clip-31415",
+   "page": {
+    "canonicalUrl": "https://thangs.com/designer/Some%20Body/3d-model/Low%20Profile%20Clip-31415",
+    "provider": "thangs",
+    "sourceId": "31415"
+   }
+  },
+  {
+   "link": "https://thangs.com/designer/a/3d-model/b-1/",
+   "page": {
+    "canonicalUrl": "https://thangs.com/designer/a/3d-model/b-1",
+    "provider": "thangs",
+    "sourceId": "1"
+   }
+  },
+  {
+   "link": "https://thangs.com/designer/J%C3%BCrgen/3d-model/%E6%81%90%E9%BE%99-2",
+   "page": {
+    "canonicalUrl": "https://thangs.com/designer/J%C3%BCrgen/3d-model/%E6%81%90%E9%BE%99-2",
+    "provider": "thangs",
+    "sourceId": "2"
+   }
+  },
+  {
+   "link": "https://thangs.com/designer/a/3d-model/b--c-2",
+   "page": {
+    "canonicalUrl": "https://thangs.com/designer/a/3d-model/b--c-2",
+    "provider": "thangs",
+    "sourceId": "2"
+   }
+  },
+  {
+   "link": "https://thangs.com/designer/a%2Fb/3d-model/c-1",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/%2e%2E/3d-model/c-1",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/a/3d-model/%20-1",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/a%E2%80%8Bb/3d-model/c-1",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/a%zz/3d-model/c-1",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/%ff/3d-model/c-1",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/a!b/3d-model/c'(d)-1",
+   "page": {
+    "canonicalUrl": "https://thangs.com/designer/a%21b/3d-model/c%27%28d%29-1",
+    "provider": "thangs",
+    "sourceId": "1"
+   }
+  },
+  {
+   "link": "https://thangs.com/designer/a/3d-model/c",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/a/3d-model/-1",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41/3d-model/%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42%42-1",
+   "page": {
+    "canonicalUrl": "https://thangs.com/designer/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/3d-model/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB-1",
+    "provider": "thangs",
+    "sourceId": "1"
+   }
+  },
+  {
+   "link": "https://thangs.com/designer/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/3d-model/b-1",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/m/31415",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/a%25b/3d-model/c-1",
+   "page": null
+  },
+  {
+   "link": "https://thangs.com/designer/a%0Ab/3d-model/c-1",
+   "page": null
+  },
+  {
+   "link": "",
+   "page": null
+  },
+  {
+   "link": "makerworld.com/en/models/1",
+   "page": null
+  },
+  {
+   "link": "ftp://makerworld.com/en/models/1",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com:443/en/models/1",
+   "page": null
+  },
+  {
+   "link": "https://user@makerworld.com/en/models/1",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com.example.org/en/models/1",
+   "page": null
+  },
+  {
+   "link": "https://example.org/en/models/1",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com./en/models/1",
+   "page": null
+  },
+  {
+   "link": " https://makerworld.com/en/models/1",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/models/1 2",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com\\@example.org/en/models/1",
+   "page": null
+  },
+  {
+   "link": "https://m\u0430kerworld.com/en/models/1",
+   "page": null
+  },
+  {
+   "link": "https://127.0.0.1/en/models/1",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com?/en/models/1",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en/models/1;a",
+   "page": null
+  },
+  {
+   "link": "https://makerworld.com/en%2Fmodels/1",
+   "page": null
+  }
+ ]
+}

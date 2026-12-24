@@ -39,14 +39,19 @@ fn is_public(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(address) => {
             let [a, b, c, _] = address.octets();
-            let special = match (a, b, c) {
-                (0 | 10 | 127, ..) | (224.., ..) => true,
-                (100, 64..128, _) | (169, 254, _) | (172, 16..32, _) => true,
-                (192, 168, _) | (192, 0, 0 | 2) | (192, 88, 99) => true,
-                (198, 18 | 19, _) | (198, 51, 100) | (203, 0, 113) => true,
-                _ => false,
-            };
-            !special
+            !matches!(
+                (a, b, c),
+                (0 | 10 | 127 | 224.., ..)
+                    | (100, 64..=127, _)
+                    | (169, 254, _)
+                    | (172, 16..=31, _)
+                    | (192, 168, _)
+                    | (192, 0, 0 | 2)
+                    | (192, 88, 99)
+                    | (198, 18 | 19, _)
+                    | (198, 51, 100)
+                    | (203, 0, 113)
+            )
         }
         IpAddr::V6(address) => {
             let [a, b, ..] = address.segments();
@@ -65,7 +70,7 @@ struct Turn<'a>(&'a AtomicUsize);
 impl<'a> Turn<'a> {
     fn take(count: &'a AtomicUsize, most: usize) -> Result<Self, Problem> {
         let more = |now: usize| (now < most).then_some(now + 1);
-        let taken = count.fetch_update(Ordering::AcqRel, Ordering::Acquire, more);
+        let taken = count.try_update(Ordering::AcqRel, Ordering::Acquire, more);
         taken.map(|_| Self(count)).map_err(|_| Why::Busy.into())
     }
 }
@@ -426,8 +431,8 @@ impl PublicWeb {
             wait: head.wait,
         };
         match head.status {
-            200..300 if head.status == 206 || head.encoded => Err(problem(Why::Broken)),
-            200..300 => {
+            200..=299 if head.status == 206 || head.encoded => Err(problem(Why::Broken)),
+            200..=299 => {
                 let mut sink = Sink {
                     into,
                     most: request.most,

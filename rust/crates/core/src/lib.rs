@@ -26,7 +26,9 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use std::{
+    collections::hash_map::RandomState,
     fs::{self, File, TryLockError},
+    hash::BuildHasher as _,
     path::{Path, PathBuf},
     sync::{
         Mutex, MutexGuard, PoisonError,
@@ -52,6 +54,12 @@ macro_rules! ids {
     )*};
 }
 ids!(AssetId, ProjectId, JobId, RecordId);
+
+/// A name that nothing else has: 32 letters and digits.
+pub fn new_name() -> String {
+    let random = || RandomState::new().hash_one(0u8);
+    format!("{:016x}{:016x}", random(), random())
+}
 
 pub struct Store {
     root: PathBuf,

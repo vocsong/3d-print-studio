@@ -11,7 +11,7 @@ use studio_core::{AssetId, Error, Job, JobState, ProjectId, Store};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_mesh::{Mesh, Role, Source, Status, Transform, Unit};
 use studio_reference::{Answer, cases, differences, repository};
-use studio_scene::{Object, Scene};
+use studio_scene::{Object, Origin, Scene};
 use studio_worker::{Limits, WORKER_FLAG, Worker};
 
 fn worker() -> Worker {
@@ -28,7 +28,7 @@ fn run(store: &Store, worker: &Worker) -> Job {
 }
 
 fn import_bytes(store: &Store, bytes: &[u8], name: &str, unit: Unit) -> Job {
-    queue_import(store, &mut &*bytes, name, unit, None).unwrap();
+    queue_import(store, &mut &*bytes, name, unit, None, None).unwrap();
     run(store, &worker())
 }
 
@@ -250,7 +250,7 @@ fn every_recorded_model_imports_as_in_python() {
         let before = store.projects().unwrap().len();
         // An empty file is refused before there's a job.
         if bytes.is_empty() {
-            let queued = queue_import(&store, &mut &*bytes, &case.name, unit, None);
+            let queued = queue_import(&store, &mut &*bytes, &case.name, unit, None, None);
             assert!(matches!(queued, Err(Error::EmptyFile)));
             refused += 1;
             continue;
@@ -311,6 +311,7 @@ fn a_worker_that_fails_saves_nothing_and_the_next_import_still_works() {
             "a.stl",
             Unit::Millimetre,
             None,
+            None,
         )
         .unwrap();
         let started = Instant::now();
@@ -345,7 +346,15 @@ fn a_worker_that_fails_saves_nothing_and_the_next_import_still_works() {
 fn cancelling_stops_the_worker_at_once() {
     let folder = tempfile::tempdir().unwrap();
     let store = Store::open(folder.path()).unwrap();
-    let id = queue_import(&store, &mut &b"hang"[..], "a.stl", Unit::Millimetre, None).unwrap();
+    let id = queue_import(
+        &store,
+        &mut &b"hang"[..],
+        "a.stl",
+        Unit::Millimetre,
+        None,
+        None,
+    )
+    .unwrap();
     let work = folder.path().join("work").join(id.0.to_string());
     thread::scope(|scope| {
         let running = scope.spawn(|| run(&store, &worker()));
@@ -464,7 +473,7 @@ fn only_known_kinds_and_sizes_are_queued() {
     let folder = tempfile::tempdir().unwrap();
     let store = Store::open(folder.path()).unwrap();
     for name in ["a.gcode", "a", ".stl", "a.stl.exe", ""] {
-        let queued = queue_import(&store, &mut &b"x"[..], name, Unit::Millimetre, None);
+        let queued = queue_import(&store, &mut &b"x"[..], name, Unit::Millimetre, None, None);
         assert!(matches!(queued, Err(Error::Job(_))), "{name}");
     }
     let limit = studio_cad::MAX_FILE_BYTES;
@@ -476,10 +485,50 @@ fn only_known_kinds_and_sizes_are_queued() {
             "a.STEP",
             Unit::Millimetre,
             None,
+            None,
         )
     };
     assert!(queue(limit).is_ok());
     assert!(matches!(queue(limit + 1), Err(Error::Job(_))));
+}
+
+#[test]
+fn a_file_stays_with_where_it_is_from() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = Store::open(folder.path()).unwrap();
+    let origin = |title: &str| Origin {
+        site: "A website".to_owned(),
+        page: Some("https://example.org/1".to_owned()),
+        title: Some(title.to_owned()),
+        creator: None,
+        licence: Some("CC BY 4.0".to_owned()),
+        evidence: None,
+    };
+    let cube = repository().join("rust/reference/inputs/cube-binary.stl");
+    let cube = fs::read(cube).unwrap();
+    let add = |into: Option<i64>, origin: Option<Origin>| {
+        let place = |project| Place {
+            project,
+            plate: "1".to_owned(),
+        };
+        let (mm, into) = (Unit::Millimetre, into.map(place));
+        queue_import(&store, &mut &cube[..], "cube.stl", mm, into, origin).unwrap();
+        run(&store, &worker()).result.unwrap()["project"]
+            .as_i64()
+            .unwrap()
+    };
+    // The same file twice, from two places, and once from who knows where.
+    let project = add(None, Some(origin("One")));
+    add(Some(project), Some(origin("Two")));
+    add(Some(project), None);
+    let id = ProjectId(project);
+    let latest = store.project(id).unwrap().current_revision;
+    let scene = store.revision(id, latest).unwrap().scene;
+    let scene: Scene<i64> = serde_json::from_value(scene).unwrap();
+    let origins: Vec<_> = scene.imports.iter().map(|i| i.origin.clone()).collect();
+    assert_eq!(origins, [Some(origin("One")), Some(origin("Two")), None]);
+    let files: Vec<_> = scene.imports.iter().map(|i| i.file.unwrap()).collect();
+    assert!(files.iter().all(|file| *file == files[0]));
 }
 
 #[test]
@@ -496,7 +545,7 @@ fn a_file_can_be_added_to_a_project() {
             project,
             plate: plate.to_owned(),
         };
-        queue_import(&store, &mut &*model(name), name, mm, Some(place)).unwrap();
+        queue_import(&store, &mut &*model(name), name, mm, Some(place), None).unwrap();
         run(&store, &worker())
     };
     let latest = || {

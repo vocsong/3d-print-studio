@@ -136,6 +136,7 @@ fn on_one_plate(objects: Vec<Object<String>>, unit: &str, findings: Vec<Finding>
             settings: BTreeMap::new(),
             findings,
             unread_parts: Vec::new(),
+            origin: None,
         }],
     }
 }
@@ -507,6 +508,7 @@ fn several(model: Model, output: &mut Output) -> Result<Scene<String>, Failure> 
                 .collect(),
             findings: findings.collect(),
             unread_parts: model.unread_parts,
+            origin: None,
         }],
     })
 }

@@ -1,7 +1,8 @@
 //! Colours and small pieces that every screen uses.
 
 use eframe::egui::{
-    self, Color32, CornerRadius, Frame, Margin, Response, RichText, Stroke, Ui, Visuals,
+    self, Align, Color32, CornerRadius, Frame, Label, Layout, Margin, Response, RichText, Stroke,
+    Ui, Visuals, vec2,
 };
 use egui_system_font_provider::SystemFontProvider;
 use std::sync::Arc;
@@ -75,6 +76,22 @@ pub fn panel() -> Frame {
 /// A small panel for the sidebar.
 pub fn card() -> Frame {
     panel().inner_margin(Margin::same(10))
+}
+
+/// A card with what it's about on the left, and buttons on the right.
+pub fn row(ui: &mut Ui, name: &str, about: impl FnOnce(&mut Ui), buttons: impl FnOnce(&mut Ui)) {
+    panel().show(ui, |ui| {
+        // As high as what's in it, not as the page.
+        let size = vec2(ui.available_width(), 0.0);
+        ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Min), |ui| {
+            buttons(ui);
+            let size = vec2(ui.available_width(), 0.0);
+            ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
+                ui.add(Label::new(RichText::new(name).strong()).truncate());
+                about(ui);
+            });
+        });
+    });
 }
 
 pub fn dialog() -> Frame {

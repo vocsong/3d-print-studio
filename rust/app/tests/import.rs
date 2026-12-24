@@ -25,7 +25,7 @@ fn the_app_reads_models_in_a_second_copy_of_itself() {
     for name in ["solid-bounds-cylinder.step", "part-assignment.3mf"] {
         let path = repository().join("tests/fixtures").join(name);
         let mut file = fs::File::open(path).unwrap();
-        queue_import(&store, &mut file, name, Unit::Millimetre, None).unwrap();
+        queue_import(&store, &mut file, name, Unit::Millimetre, None, None).unwrap();
         let job = store.run_next_job(IMPORT, |job| import(&store, job, &worker), save_import);
         let job = job.unwrap().unwrap();
         assert_eq!(job.state, JobState::Completed, "{name}: {:?}", job.error);
@@ -45,7 +45,7 @@ fn the_app_changes_shapes_in_a_second_copy_of_itself() {
     let store = Store::open(folder.path()).unwrap();
     let cube = repository().join("rust/reference/inputs/cube-binary.stl");
     let mut cube = fs::File::open(cube).unwrap();
-    queue_import(&store, &mut cube, "cube.stl", Unit::Millimetre, None).unwrap();
+    queue_import(&store, &mut cube, "cube.stl", Unit::Millimetre, None, None).unwrap();
     let job = store.run_next_job(IMPORT, |job| import(&store, job, &worker()), save_import);
     assert_eq!(job.unwrap().unwrap().state, JobState::Completed);
     let id = store.projects().unwrap()[0].id;
@@ -100,7 +100,15 @@ fn a_large_model_changes_quickly() {
     let folder = tempfile::tempdir().unwrap();
     let store = Store::open(folder.path()).unwrap();
     let worker = worker();
-    queue_import(&store, &mut &ring()[..], "ring.stl", Unit::Millimetre, None).unwrap();
+    queue_import(
+        &store,
+        &mut &ring()[..],
+        "ring.stl",
+        Unit::Millimetre,
+        None,
+        None,
+    )
+    .unwrap();
     let started = Instant::now();
     let job = store.run_next_job(IMPORT, |job| import(&store, job, &worker), save_import);
     assert_eq!(job.unwrap().unwrap().state, JobState::Completed);

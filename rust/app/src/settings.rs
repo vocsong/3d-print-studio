@@ -1,0 +1,153 @@
+//! What the user chose for the whole app.
+
+use crate::{
+    engine::Engine,
+    theme::{self, main_button, named_button, secret_field},
+};
+use eframe::egui::Ui;
+use studio_core::Secret;
+use studio_providers::{Connection, MOST_KEY, Service};
+
+#[derive(Default)]
+pub struct SettingsPage {
+    services: Vec<ServiceForm>,
+    /// Which state of the library this is from.
+    changes: Option<u64>,
+    problem: Option<String>,
+}
+
+struct ServiceForm {
+    service: Service,
+    state: Connection,
+    key: String,
+    /// The user wants to put in another key.
+    changing: bool,
+    problem: Option<String>,
+}
+
+/// What it does, and where a key comes from.
+fn about(service: Service) -> (&'static str, &'static str) {
+    match service {
+        Service::Brave => (
+            "Searches the web, so it finds models on all six sites. You need an account at Brave. \
+             Look there what it costs.",
+            "https://api-dashboard.search.brave.com/",
+        ),
+        Service::MyMiniFactory => (
+            "Searches only MyMiniFactory, but it knows who made a model and its licence. You need \
+             a key for its API.",
+            "https://www.myminifactory.com/pages/for-developers",
+        ),
+    }
+}
+
+impl SettingsPage {
+    pub(crate) fn show(&mut self, ui: &mut Ui, engine: &Engine) {
+        self.load(engine);
+        ui.heading("Settings");
+        ui.add_space(6.0);
+        ui.strong("Searching the web");
+        ui.weak(
+            "These are off until you turn them on. What you look for then goes to them, together \
+             with your key, and nothing else does. Keys are kept in the system's password store.",
+        );
+        theme::sometimes(ui, |ui| {
+            if let Some(problem) = &self.problem {
+                ui.colored_label(theme::ERROR, problem);
+            }
+        });
+        for form in &mut self.services {
+            theme::panel().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                form.show(ui, engine);
+            });
+        }
+    }
+
+    fn load(&mut self, engine: &Engine) {
+        let changes = engine.changes();
+        if self.changes == Some(changes) {
+            return;
+        }
+        self.changes = Some(changes);
+        for service in Service::ALL {
+            match engine.connections.get(service) {
+                Err(error) => self.problem = Some(error.to_string()),
+                Ok(state) => match self.services.iter_mut().find(|s| s.service == service) {
+                    Some(known) => known.state = state,
+                    None => self.services.push(ServiceForm {
+                        service,
+                        state,
+                        key: String::new(),
+                        changing: false,
+                        problem: None,
+                    }),
+                },
+            }
+        }
+    }
+}
+
+impl ServiceForm {
+    fn show(&mut self, ui: &mut Ui, engine: &Engine) {
+        let service = self.service;
+        let name = service.name();
+        let (what, site) = about(service);
+        let Connection { on, has_key } = self.state;
+        ui.horizontal(|ui| {
+            ui.strong(name);
+            theme::chip(ui, if on { "On" } else { "Off" });
+        });
+        ui.weak(what);
+        let mut done = None;
+        if !has_key || self.changing {
+            let label = format!("Key for {name}");
+            secret_field(ui, &label, &mut self.key, MOST_KEY);
+            ui.horizontal_wrapped(|ui| {
+                let any = !self.key.trim().is_empty();
+                let save = ui.add_enabled_ui(any, |ui| main_button(ui, "Save the key and turn on"));
+                if save.inner.clicked() {
+                    // People often copy a space or a line break with it.
+                    let key = Secret::new(self.key.trim().to_owned());
+                    done = Some(engine.connections.turn_on(service, Some(&key)));
+                }
+                if self.changing && ui.button("Leave the key as it is").clicked() {
+                    (self.changing, self.problem) = (false, None);
+                    self.key.clear();
+                }
+                ui.hyperlink_to("Get a key", site);
+            });
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                let button = |ui: &mut Ui, text: &str| {
+                    // Screen readers need to know which service each button is for.
+                    named_button(ui, text, &format!("{text}: {name}"))
+                };
+                if on && button(ui, "Turn off") {
+                    done = Some(engine.connections.turn_off(service));
+                }
+                if !on && button(ui, "Turn on") {
+                    done = Some(engine.connections.turn_on(service, None));
+                }
+                if button(ui, "Use another key") {
+                    self.changing = true;
+                }
+                if button(ui, "Forget the key") {
+                    done = Some(engine.connections.forget_key(service));
+                }
+            });
+        }
+        if let Some(problem) = &self.problem {
+            ui.colored_label(theme::ERROR, problem);
+        }
+        match done {
+            None => {}
+            Some(Err(error)) => self.problem = Some(error.to_string()),
+            Some(Ok(())) => {
+                (self.changing, self.problem) = (false, None);
+                self.key.clear();
+                engine.changed();
+            }
+        }
+    }
+}

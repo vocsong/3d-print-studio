@@ -46,11 +46,12 @@ fn with_printer(folder: &std::path::Path) -> (Window, Printer) {
         let nowhere = std::env::temp_dir().join("no slicer here");
         let reach = Reach {
             connect,
+            web: Arc::new(NoWeb),
             secrets: Arc::new(MemorySecrets::default()),
             look_at: Arc::new(|_| Err(Trouble::Unreachable)),
             clock,
         };
-        Engine::start(store, worker, Some(nowhere), wake)?.with_printers(reach)
+        Engine::start(store, worker, Some(nowhere), wake)?.with_reach(reach)
     });
     window.run_steps(3);
     (window, printer)

@@ -49,6 +49,12 @@ impl<'a> Request<'a> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
+    /// The user turned it off in the meantime.
+    Off,
+    /// The key isn't in the password store, or that's locked.
+    NoKey,
+    /// There's nothing to look for.
+    NoWords,
     /// The link isn't one of those that are allowed.
     Link,
     /// The name leads to something that isn't on the public web.
@@ -97,7 +103,16 @@ impl From<Why> for Problem {
 
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self.why {
+        self.why.fmt(f)
+    }
+}
+
+impl fmt::Display for Why {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Why::Off => "It's turned off.",
+            Why::NoKey => "Its key can't be read from the system's password store.",
+            Why::NoWords => "There are no words to look for.",
             Why::Link => "That link isn't allowed.",
             Why::Address => "Its name leads into a private network, so Studio didn't go there.",
             Why::Name => "It can't be found. Are you online?",
