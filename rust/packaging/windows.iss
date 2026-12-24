@@ -37,6 +37,9 @@ Name: "{autodesktop}\@NAME@"; Filename: "{app}\@NAME@.exe"; Tasks: desktop
 [Registry]
 ; `file_types` in `src/windows.rs` writes these.
 @FILE_TYPES@
+; Whose messages these are. `app/src/tell.rs` uses the same name.
+Root: HKA; Subkey: "Software\Classes\AppUserModelId\Vocs3DStudio"; ValueType: string; ValueName: "DisplayName"; ValueData: "@NAME@"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\AppUserModelId\Vocs3DStudio"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\Icon.png"; Flags: uninsdeletekey
 
 [Run]
 Filename: "{app}\@NAME@.exe"; Description: "{cm:LaunchProgram,@NAME@}"; Flags: nowait postinstall skipifsilent

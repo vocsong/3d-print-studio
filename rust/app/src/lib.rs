@@ -12,6 +12,7 @@ mod imports;
 mod inbox;
 mod layers;
 mod library;
+mod news;
 mod print;
 mod printers;
 mod project;
@@ -36,6 +37,7 @@ use eframe::{CreationContext, egui_wgpu::RenderState};
 use history::HistoryPage;
 use inbox::{Target, dropped, is_backup, show_target};
 use layers::LayersPage;
+use news::{Message, News, wants_news};
 use print::{Done, PrintDialog};
 use printers::PrintersPage;
 use project::ProjectPage;
@@ -75,8 +77,18 @@ pub enum Choose {
     },
 }
 
-/// Asks the user for a file. Tests put their own in place of the system's window.
+/// Asks the user for a file.
 pub type ChooseFile = Box<dyn FnMut(Choose) -> Option<PathBuf>>;
+
+/// Shows a message where the user sees it in any program: what it's about, and one line more.
+pub type Tell = Box<dyn FnMut(&str, &str)>;
+
+/// What the app needs from the system. Tests put their own in its place.
+pub struct Outside {
+    pub choose_file: ChooseFile,
+    pub tell: Tell,
+    pub inbox: Inbox,
+}
 
 /// Opens the library in this folder. That happens again after another one took its place, or after
 /// it moved.
@@ -150,8 +162,8 @@ pub struct StudioApp {
     moving: Option<PathBuf>,
     /// Since when it has been waiting to open the library again.
     waiting: Option<Instant>,
-    choose_file: ChooseFile,
-    inbox: Inbox,
+    outside: Outside,
+    news: News,
     library: library::LibraryPage,
     imports: imports::Imports,
     exports: exports::Exports,
@@ -181,11 +193,10 @@ impl StudioApp {
         context: &CreationContext<'_>,
         places: Places,
         open: OpenLibrary,
-        choose_file: ChooseFile,
-        inbox: Inbox,
+        outside: Outside,
     ) -> Self {
         theme::apply(&context.egui_ctx);
-        inbox.wake(&context.egui_ctx);
+        outside.inbox.wake(&context.egui_ctx);
         let mut app = Self {
             engine: Err(String::new()),
             places,
@@ -193,8 +204,8 @@ impl StudioApp {
             arrival: None,
             moving: None,
             waiting: None,
-            choose_file,
-            inbox,
+            outside,
+            news: News::default(),
             library: library::LibraryPage::default(),
             imports: imports::Imports::default(),
             exports: exports::Exports::default(),
@@ -283,7 +294,7 @@ impl StudioApp {
     /// Takes files from outside, once there's a library.
     fn take_opened(&mut self, context: &egui::Context) {
         let Ok(engine) = &self.engine else { return };
-        let Some(files) = self.inbox.take() else {
+        let Some(files) = self.outside.inbox.take() else {
             return;
         };
         show_window(context);
@@ -298,6 +309,21 @@ impl StudioApp {
                 self.imports.open(engine, file);
             }
         }
+    }
+
+    /// Says what's new, if the user is in another program and wants to hear about it.
+    fn tell(&mut self, context: &egui::Context) {
+        let Ok(engine) = &self.engine else { return };
+        let news = self.news.look(engine);
+        let away = context.input(|input| input.viewport().focused == Some(false));
+        if news.is_empty() || !away || !wants_news(engine) {
+            return;
+        }
+        for Message { title, text } in news {
+            (self.outside.tell)(&title, &text);
+        }
+        let look = egui::UserAttentionType::Informational;
+        context.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(look));
     }
 
     /// Where files would go that are dropped now.
@@ -358,6 +384,7 @@ impl StudioApp {
     fn start_over(&mut self) {
         self.page = Page::Library;
         (self.before, self.print, self.leaving) = (None, None, None);
+        self.news = News::default();
         self.library = library::LibraryPage::default();
         self.imports = imports::Imports::default();
         self.exports = exports::Exports::default();
@@ -455,6 +482,7 @@ impl eframe::App for StudioApp {
             closing.go_on(context, work);
         }
         self.take_opened(context);
+        self.tell(context);
         self.note_whether_it_asks();
     }
 
@@ -462,7 +490,7 @@ impl eframe::App for StudioApp {
         let dropped = dropped(ui.ctx());
         if self.engine.is_err() && !dropped.is_empty() {
             // They wait until there's a library.
-            self.inbox.add(dropped.clone());
+            self.outside.inbox.add(dropped.clone());
         }
         if self.waiting.is_some() {
             self.open_again();
@@ -476,7 +504,7 @@ impl eframe::App for StudioApp {
             return;
         }
         if let Some(arrival) = &mut self.arrival {
-            if let Some(next) = arrival.show(ui, &mut self.choose_file) {
+            if let Some(next) = arrival.show(ui, &mut self.outside.choose_file) {
                 self.arrive(next);
                 ui.ctx().request_repaint();
             }
@@ -586,7 +614,8 @@ impl eframe::App for StudioApp {
                     keep
                 });
             });
-            let (imports, choose) = (&mut self.imports, &mut self.choose_file);
+            let (imports, choose) = (&mut self.imports, &mut self.outside.choose_file);
+            let tell = &mut self.outside.tell;
             let exports = &mut self.exports;
             let next = match &mut self.page {
                 // Turning the wheel over the 3D view zooms, so these pages don't scroll.
@@ -607,7 +636,9 @@ impl eframe::App for StudioApp {
                 Page::Settings(settings) => {
                     let page = ScrollArea::vertical().auto_shrink(false);
                     let (backups, places) = (&mut self.backups, &self.places);
-                    page.show(ui, |ui| settings.show(ui, engine, places, backups, choose));
+                    page.show(ui, |ui| {
+                        settings.show(ui, engine, places, backups, choose, tell);
+                    });
                     None
                 }
                 Page::History(history) => {

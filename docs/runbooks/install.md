@@ -37,6 +37,10 @@ Double-click a Studio project or a backup. For a model, right-click it and choos
 
 You can also drop files on the window. In the library, each one becomes a project. On a project, they go on the plate you're looking at.
 
+## Messages
+
+When you're in another program, Studio tells you that a plate is sliced, that a print ended or waits for you, or that a model from Meshy is there. A Mac asks once whether Studio may do that. You can turn it off under **Settings > Messages**.
+
 ## Update
 
 Install the new version over the old one. Your library stays, and Studio updates it when it opens. An older version can't open it after that, so make a backup under **Settings** first.

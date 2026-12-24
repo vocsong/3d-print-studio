@@ -94,6 +94,13 @@ fn try_it(program: &Path) -> Result<(), Problem> {
     Ok(())
 }
 
+/// Lets the program that was installed show a message outside its window.
+fn show_a_message(program: &Path) -> Result<(), Problem> {
+    let said = run(Command::new(program).arg("--check-message"))?;
+    println!("a message: {}", said.trim());
+    Ok(())
+}
+
 /// The kind of system that this builds for, such as `x86_64-pc-windows-msvc`.
 fn system() -> Result<String, Problem> {
     let said = run(Command::new("rustc").arg("-vV"))?;

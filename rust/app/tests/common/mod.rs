@@ -13,7 +13,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use studio_app::{Choose, Engine, Inbox, StudioApp, Wake};
+use studio_app::{Choose, Engine, Inbox, Outside, StudioApp, Wake};
 use studio_core::Store;
 use studio_ops::Places;
 use studio_reference::repository;
@@ -28,6 +28,8 @@ pub struct Window {
     pub harness: Harness<'static, StudioApp>,
     /// For what's opened from outside.
     pub inbox: Inbox,
+    /// The messages that the system would have shown.
+    pub told: Told,
     // Last, so the window is gone before the next one opens.
     _turn: MutexGuard<'static, ()>,
 }
@@ -58,6 +60,8 @@ impl studio_providers::web::Web for NoWeb {
         panic!("this test goes to {}", request.url)
     }
 }
+
+pub type Told = Arc<Mutex<Vec<String>>>;
 
 /// The file the user will pick next. For saving it can be a folder. Then the user goes along with
 /// the suggested name.
@@ -98,6 +102,8 @@ pub fn open_somewhere(
 ) -> (Window, Picked) {
     let (picked, inbox) = (Picked::default(), Inbox::default());
     let (choice, own_inbox) = (picked.clone(), inbox.clone());
+    let told = Told::default();
+    let own_told = told.clone();
     let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let harness = Harness::builder()
         .with_size([1280.0, 800.0])
@@ -120,11 +126,19 @@ pub fn open_somewhere(
                     _ => Some(path),
                 }
             });
-            StudioApp::new(context, places, Box::new(engine), choose, inbox)
+            let outside = Outside {
+                choose_file: choose,
+                tell: Box::new(move |title, text| {
+                    told.lock().unwrap().push(format!("{title}: {text}"));
+                }),
+                inbox,
+            };
+            StudioApp::new(context, places, Box::new(engine), outside)
         });
     let window = Window {
         harness,
         inbox: own_inbox,
+        told: own_told,
         _turn: turn,
     };
     (window, picked)
@@ -374,6 +388,18 @@ pub fn pick(window: &mut Window, label: &str) {
 pub fn can_click(window: &Window, label: &str) -> bool {
     let button = window.get_by_role_and_label(Role::Button, label);
     !button.accesskit_node().is_disabled()
+}
+
+/// The user goes to another program, or comes back.
+pub fn look_away(window: &mut Window, away: bool) {
+    let viewports = &mut window.input_mut().viewports;
+    viewports.entry(egui::ViewportId::ROOT).or_default().focused = Some(!away);
+    window.run_steps(2);
+}
+
+/// The messages since the last time.
+pub fn told(window: &Window) -> Vec<String> {
+    std::mem::take(&mut window.told.lock().unwrap())
 }
 
 /// Draws once, and gives back what the app wants the system to do with the window.
