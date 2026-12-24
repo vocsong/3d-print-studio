@@ -2,7 +2,9 @@
 //! promise that something will print, only point at places to look at.
 
 mod boxes;
+mod distance;
 mod exact;
+mod groups;
 mod job;
 mod overhang;
 mod plate;
@@ -15,7 +17,6 @@ pub use exact::{Exact, MEASURE, exact, is_exact, measure};
 pub use job::{INSPECT, inspect_plate, printing, work};
 pub use overhang::Overhang;
 pub use plate::{PairReport, PartReport, Piece, Report, Settings, inspect};
-pub use relation::{Relation, Touch, relation};
-pub use sections::{CUTS, Sections, Spot, sections};
+pub use sections::{CUTS, Sections, Spot, Start};
 pub use side::{Between, Form, MeshSide, Near, Side, compare, side, snap};
-pub use surface::{MAX_FOUND, Pair, Placed, Trouble, between, within};
+pub use surface::{Kind, MAX_FOUND, Pair, Place, Trouble};

@@ -1,9 +1,13 @@
 //! Sides of shapes whose sizes are known because they were made with them.
 
 use glam::{DMat3, DVec3};
-use std::{f64::consts::PI, sync::Arc};
+use std::{
+    f64::consts::{PI, TAU},
+    sync::Arc,
+};
 use studio_edit::{build, build_exact, mesh_of};
 use studio_inspect::{Between, Form, MeshSide, Near, Side, compare, side, snap};
+use studio_manifold::{Operation, Solid};
 use studio_mesh::{Mesh, Surface, Transform, Unit};
 use studio_reference::repository;
 use studio_scene::{Base, EdgeKind, Edges, Holes, Recipe};
@@ -102,10 +106,10 @@ fn every_side_of_a_plate_is_known() {
                         hollow,
                     } => {
                         close(DVec3::from(axis).dot(up).abs(), 1.0, 1e-9);
-                        close(length.unwrap() / scale, 10.0, 1e-4);
+                        close(length / scale, 10.0, 1e-4);
                         let (wide, kind) = if hollow { (2.6, 0) } else { (4.0, 1) };
                         close(radius / scale, wide, 1e-3);
-                        assert_eq!(whole, Some(hollow), "a rounding goes only a quarter around");
+                        assert_eq!(whole, hollow, "a rounding goes only a quarter around");
                         let inner = own_middle.x > 8.0 && own_middle.x < 32.0;
                         assert_eq!(hollow, inner && (own_middle.y - 14.0).abs() < 3.0);
                         // The middle is where the hole was drilled, or a rounding's own middle.
@@ -199,7 +203,7 @@ fn a_hole_is_found_although_its_corners_were_rounded() {
             let side = side(&surface, triangle, &Transform::IDENTITY);
             if let Some(Form::Round { radius, whole, .. }) = side.map(|side| side.side.form) {
                 close(radius, 2.6, 0.005);
-                assert_eq!(whole, Some(true));
+                assert!(whole);
                 found += 1;
             }
         }
@@ -271,6 +275,338 @@ fn what_bends_another_way_is_neither_flat_nor_round() {
                 assert!(end || wide > 3.0, "{wide} {facing:?}");
             }
         }
+    }
+}
+
+/// Turned on a lathe: goes through these points, each as far from the middle and as high as it
+/// says, with this many sides.
+fn turned(profile: &[[f64; 2]], sides: u32) -> Surface {
+    let (mut corners, mut triangles) = (Vec::new(), Vec::new());
+    for [out, up] in profile {
+        for side in 0..sides {
+            let (sin, cos) = (f64::from(side) * TAU / f64::from(sides)).sin_cos();
+            corners.push([out * cos, out * sin, *up]);
+        }
+    }
+    let at = |ring: usize, side: u32| ring as u32 * sides + side % sides;
+    for ring in 1..profile.len() {
+        for side in 0..sides {
+            let [a, b] = [at(ring - 1, side), at(ring - 1, side + 1)];
+            let [c, d] = [at(ring, side + 1), at(ring, side)];
+            // At the middle, all corners of a ring are at one place.
+            if profile[ring - 1][0] > 0.0 {
+                triangles.push([a, b, c]);
+            }
+            if profile[ring][0] > 0.0 {
+                triangles.push([a, c, d]);
+            }
+        }
+    }
+    // Flat ends, unless it already comes together there.
+    for (ring, up) in [(0, false), (profile.len() - 1, true)] {
+        if profile[ring][0] > 0.0 {
+            let fan = (2..sides).map(|side| [at(ring, 0), at(ring, side - 1), at(ring, side)]);
+            triangles.extend(fan.map(|[a, b, c]| if up { [a, b, c] } else { [a, c, b] }));
+        }
+    }
+    let mesh = Mesh::new(&corners, &triangles).unwrap();
+    assert!(mesh.report().volume.is_some(), "{:?}", mesh.report());
+    Surface::new(Arc::new(mesh))
+}
+
+/// A ball the way OpenSCAD makes it. Its rings start half a step from the ends.
+fn ball(across: f64, sides: u32) -> Surface {
+    let rings = sides.div_ceil(2);
+    let ring = |n: u32| {
+        let (sin, cos) = (PI * (f64::from(n) + 0.5) / f64::from(rings)).sin_cos();
+        [across / 2.0 * sin, -across / 2.0 * cos]
+    };
+    turned(&(0..rings).map(ring).collect::<Vec<_>>(), sides)
+}
+
+fn ring(across: f64, thick: f64, around: u32, sides: u32) -> Surface {
+    let place = |i: u32, j: u32| {
+        let turn = |step: u32, steps: u32| f64::from(step) * TAU / f64::from(steps);
+        let (a, b) = (turn(i, around), turn(j, sides));
+        let out = across / 2.0 + thick / 2.0 * b.cos();
+        [out * a.cos(), out * a.sin(), thick / 2.0 * b.sin()]
+    };
+    let corners = (0..around * sides).map(|n| place(n / sides, n % sides));
+    let at = |i: u32, j: u32| i % around * sides + j % sides;
+    let triangles = (0..around * sides).flat_map(|n| {
+        let (i, j) = (n / sides, n % sides);
+        let [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+        [[a, b, c], [a, c, d]]
+    });
+    let corners: Vec<_> = corners.collect();
+    Surface::new(Arc::new(
+        Mesh::new(&corners, &triangles.collect::<Vec<_>>()).unwrap(),
+    ))
+}
+
+/// What's said about up to this many triangles, spread over all of them.
+fn told(surface: &Surface, most: u32) -> Vec<(u32, Option<Side>)> {
+    let triangles = surface.mesh().triangles().len() as u32;
+    // If only some come up, they shouldn't all be the same corner of a pattern.
+    let step = triangles.div_ceil(most);
+    let step = if step > 1 { step | 1 } else { 1 };
+    let look = |t| side(surface, t, &Transform::IDENTITY).map(|found| found.side);
+    let some = (0..triangles).step_by(step as usize);
+    some.map(|t| (t, look(t))).collect()
+}
+
+fn is_round(side: &Side) -> bool {
+    matches!(side.form, Form::Round { .. })
+}
+
+#[test]
+fn balls_rings_and_cones_are_neither_round_nor_flat() {
+    let level =
+        |side: &Side| matches!(side.form, Form::Flat { facing, .. } if facing[2].abs() > 0.999);
+    for (across, all) in [
+        (2.0, &[12, 30, 90][..]),
+        (5.0, &[10, 20, 60]),
+        (20.0, &[12, 24, 48]),
+        (80.0, &[16, 90]),
+    ] {
+        for &sides in all {
+            let told = told(&ball(across, sides), 16).into_iter();
+            for found in told.filter_map(|(_, found)| found) {
+                assert!(
+                    level(&found),
+                    "a ball of {across} with {sides} sides: {found:?}"
+                );
+            }
+        }
+    }
+    for (across, thick, around, sides) in [
+        (24.0, 4.0, 24, 12),
+        (24.0, 4.0, 30, 30),
+        (24.0, 4.0, 48, 24),
+        (100.0, 30.0, 64, 16),
+        (12.0, 1.0, 20, 40),
+        (60.0, 3.0, 90, 10),
+    ] {
+        for (_, found) in told(&ring(across, thick, around, sides), 16) {
+            assert_eq!(
+                found, None,
+                "a ring of {across} and {thick}: {around} by {sides}"
+            );
+        }
+    }
+    for sides in [10, 12, 16, 24, 48, 64, 128] {
+        for (wide, narrow, high) in [(10.0, 0.0, 12.0), (10.0, 4.0, 12.0), (20.0, 19.0, 3.0)] {
+            for (_, found) in told(&turned(&[[wide, 0.0], [narrow, high]], sides), 16) {
+                let end = found.is_none_or(|found| level(&found));
+                assert!(
+                    end,
+                    "a cone from {wide} to {narrow} with {sides} sides: {found:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_rod_stays_round_whatever_its_ends_look_like() {
+    let dome = |out: f64, from: f64| {
+        let step = move |n: u32| {
+            let (sin, cos) = (f64::from(n) * PI / 24.0).sin_cos();
+            [out * cos, from + out * sin]
+        };
+        (0..=12)
+            .map(step)
+            .map(|[out, up]| [if out < 1e-9 { 0.0 } else { out }, up])
+    };
+    let rounded = |out: f64, from: f64, size: f64| {
+        let step = move |n: u32| {
+            let (sin, cos) = (f64::from(n) * PI / 12.0).sin_cos();
+            [out - size + size * cos, from + size * sin]
+        };
+        (0..=6).map(step)
+    };
+    let start = [[5.0, 0.0]];
+    let profiles: [(&str, Vec<[f64; 2]>, f64); 5] = [
+        ("plain", vec![[5.0, 0.0], [5.0, 20.0]], 20.0),
+        (
+            "with a dome",
+            start.into_iter().chain(dome(5.0, 20.0)).collect(),
+            20.0,
+        ),
+        (
+            "with a tip",
+            vec![[5.0, 0.0], [5.0, 20.0], [0.0, 38.0]],
+            20.0,
+        ),
+        (
+            "with a chamfer",
+            vec![[4.0, 0.0], [5.0, 1.0], [5.0, 20.0], [4.0, 21.0]],
+            19.0,
+        ),
+        (
+            "with a rounded end",
+            start.into_iter().chain(rounded(5.0, 20.0, 2.0)).collect(),
+            20.0,
+        ),
+    ];
+    for (name, profile, long) in &profiles {
+        for sides in [12, 24, 60, 200] {
+            let surface = turned(profile, sides);
+            let mut round = 0;
+            let mut wall = 0;
+            for triangle in 0..surface.mesh().triangles().len() as u32 {
+                let corners = surface.corners(triangle, &Transform::IDENTITY);
+                let on_it = corners
+                    .iter()
+                    .all(|[x, y, _]| (x.hypot(*y) - 5.0).abs() < 1e-4);
+                let upright = facing(corners).z.abs() < 1e-6;
+                wall += u32::from(on_it && upright);
+                if triangle % (sides / 6) != 0 {
+                    continue;
+                }
+                let found = side(&surface, triangle, &Transform::IDENTITY);
+                let found = found.map(|found| found.side);
+                if !(on_it && upright) {
+                    assert!(
+                        !found.is_some_and(|found| is_round(&found)),
+                        "{name}, {sides} sides: {found:?}"
+                    );
+                    continue;
+                }
+                let Some(Side {
+                    form:
+                        Form::Round {
+                            radius,
+                            length,
+                            whole,
+                            hollow,
+                            ..
+                        },
+                    area,
+                }) = found
+                else {
+                    panic!("{name}, {sides} sides: {found:?}");
+                };
+                close(radius, 5.0, 1e-4);
+                close(length, *long, 1e-4);
+                assert!(whole && !hollow);
+                let around = 10.0 * f64::from(sides) * (PI / f64::from(sides)).sin();
+                close(area, around * long, 0.01);
+                round += 1;
+            }
+            assert!(wall == sides * 2 && round > 5, "{name}: {round} of {wall}");
+        }
+    }
+}
+
+fn facing(corners: [[f64; 3]; 3]) -> DVec3 {
+    let [a, b, c] = corners.map(DVec3::from);
+    (b - a).cross(c - a).normalize_or_zero()
+}
+
+/// A rod that stands up, cut by blocks.
+fn milled(across: f64, sides: i32, blocks: &[([f64; 3], [f64; 3])]) -> Surface {
+    let mut rod = Solid::cylinder(20.0, across / 2.0, sides).unwrap();
+    for (low, size) in blocks {
+        let block = Solid::cuboid(*size).unwrap().translate(*low).unwrap();
+        rod = Solid::combine(Operation::Subtract, &[rod, block]).unwrap();
+    }
+    Surface::new(Arc::new(Mesh::from_solid(&rod).unwrap()))
+}
+
+#[test]
+fn a_flat_place_on_a_shaft_is_flat_and_the_rest_is_round() {
+    for sides in [24, 48, 64, 100] {
+        // A D-shaft: 8 mm across, cut off 3 mm from the middle.
+        let surface = milled(8.0, sides, &[([3.0, -9.0, -1.0], [9.0, 18.0, 22.0])]);
+        let half = 7f64.sqrt();
+        let around = 2.0 * PI - 2.0 * half.atan2(3.0);
+        let mut kinds = [0; 2];
+        for (triangle, found) in told(&surface, 1000) {
+            let out = facing(surface.corners(triangle, &Transform::IDENTITY));
+            if out.z.abs() > 0.5 {
+                continue;
+            }
+            let found = found.unwrap_or_else(|| panic!("{sides} sides, triangle {triangle}"));
+            if out.x > 0.9999 {
+                let Form::Flat { facing, .. } = found.form else {
+                    panic!("{sides} sides: {found:?}");
+                };
+                close(facing[0], 1.0, 1e-9);
+                close(found.area, 2.0 * half * 20.0, 2.0);
+                kinds[0] += 1;
+            } else {
+                let Form::Round { radius, whole, .. } = found.form else {
+                    panic!("{sides} sides: {found:?}");
+                };
+                close(radius, 4.0, 5e-3);
+                assert!(!whole, "it's flat on one side");
+                // The strips are a little narrower than the arc.
+                close(found.area, around * 4.0 * 20.0, 1.5);
+                kinds[1] += 1;
+            }
+        }
+        assert!(kinds[0] > 0 && kinds[1] > 20, "{kinds:?}");
+    }
+
+    // A square bar whose corners are turned round: four flat sides, and a bit of a circle at each
+    // corner.
+    let cut = |x: f64, y: f64| ([x, y, -1.0], [20.0, 20.0, 22.0]);
+    let blocks = [
+        cut(6.0, -10.0),
+        cut(-26.0, -10.0),
+        cut(-10.0, 6.0),
+        cut(-10.0, -26.0),
+    ];
+    let surface = milled(13.2, 64, &blocks);
+    let flat = 2.0 * (6.6f64.powi(2) - 36.0).sqrt() * 20.0;
+    let mut kinds = [0; 2];
+    for (triangle, found) in told(&surface, 500) {
+        let out = facing(surface.corners(triangle, &Transform::IDENTITY));
+        if out.z.abs() > 0.5 {
+            continue;
+        }
+        if out.x.abs().max(out.y.abs()) > 0.9999 {
+            let found = found.unwrap();
+            assert!(matches!(found.form, Form::Flat { .. }), "{found:?}");
+            close(found.area, flat, 1.0);
+            kinds[0] += 1;
+        } else if let Some(found) = found {
+            let Form::Round { radius, whole, .. } = found.form else {
+                panic!("{found:?}");
+            };
+            close(radius, 6.6, 5e-3);
+            let corner = 2.0 * (6.0 / 6.6f64).asin() - PI / 2.0;
+            assert!(!whole);
+            close(found.area, corner * 6.6 * 20.0, 5.0);
+            kinds[1] += 1;
+        }
+    }
+    assert!(kinds[0] >= 8, "{kinds:?}");
+    println!("{kinds:?}");
+}
+
+#[test]
+fn a_slot_in_a_ring_keeps_it_from_going_all_around() {
+    for (wide, whole) in [(0.0, true), (0.3, false), (3.0, false)] {
+        let mut blocks = vec![];
+        if wide > 0.0 {
+            blocks.push(([0.0, -wide / 2.0, -1.0], [30.0, wide, 22.0]));
+        }
+        let surface = milled(40.0, 72, &blocks);
+        let round = told(&surface, 100)
+            .into_iter()
+            .filter_map(|(_, found)| found);
+        let round = round.filter(is_round);
+        let mut count = 0;
+        for found in round {
+            let Form::Round { whole: all, .. } = found.form else {
+                unreachable!();
+            };
+            assert_eq!(all, whole, "a slot of {wide} mm");
+            count += 1;
+        }
+        assert!(count > 40, "{count}");
     }
 }
 
@@ -364,8 +700,8 @@ fn two_sides_are_compared() {
             axis: DVec3::from(axis).normalize().to_array(),
             middle,
             radius: 2.0,
-            length: None,
-            whole: None,
+            length: 10.0,
+            whole: true,
             hollow: true,
         },
     };
@@ -417,7 +753,16 @@ fn a_click_on_a_large_model_is_answered_quickly() {
     let flat = sheet(283, 0.5, |_, _| 0.0);
     let round = sheet(283, 0.5, |x, _| (10_000.0 - x * x).sqrt());
     let waves = sheet(283, 0.5, |x, y| (x / 7.0).sin() * (y / 9.0).cos() * 2.0);
-    for (name, surface) in [("flat", flat), ("round", round), ("waves", waves)] {
+    let rod = [0.0, 20.0, 20.0].map(|up| [5.0, up]);
+    for (name, surface) in [
+        ("flat", flat),
+        ("round", round),
+        ("waves", waves),
+        ("a ball", ball(100.0, 400)),
+        ("a ring", ring(100.0, 30.0, 400, 200)),
+        ("a rod", turned(&rod[..2], 2_000)),
+        ("a coarse ball", ball(100.0, 24)),
+    ] {
         let mesh = Arc::new(surface.mesh().clone());
         let triangles = mesh.triangles().len();
         let started = std::time::Instant::now();
@@ -425,7 +770,7 @@ fn a_click_on_a_large_model_is_answered_quickly() {
         let ready = started.elapsed();
         let mut slowest = std::time::Duration::ZERO;
         for step in 0..20 {
-            let triangle = (triangles / 20 * step + 283) as u32;
+            let triangle = ((triangles / 20 * step + 283) % triangles) as u32;
             let started = std::time::Instant::now();
             let found = side(&surface, triangle, &Transform::IDENTITY);
             slowest = slowest.max(started.elapsed());

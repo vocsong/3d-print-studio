@@ -25,9 +25,12 @@ impl Extent {
         around
     }
 
-    /// Also if they only touch.
-    fn meets(&self, other: &Self) -> bool {
-        (0..3).all(|axis| self.low[axis] <= other.high[axis] && other.low[axis] <= self.high[axis])
+    /// Whether they're no further apart than `room` along any axis. Without room they still meet
+    /// if they only touch.
+    fn meets(&self, other: &Self, room: f64) -> bool {
+        (0..3).all(|axis| {
+            self.low[axis] <= other.high[axis] + room && other.low[axis] <= self.high[axis] + room
+        })
     }
 }
 
@@ -70,8 +73,13 @@ impl Boxes {
         }
     }
 
-    /// Calls `visit` with the numbers of every two triangles whose boxes meet.
-    pub fn pairs<B>(&self, visit: &mut impl FnMut(u32, u32) -> ControlFlow<B>) -> ControlFlow<B> {
+    /// Calls `visit` with the numbers of every two triangles whose boxes meet, or are no further
+    /// apart than `room`.
+    pub fn pairs<B>(
+        &self,
+        room: f64,
+        visit: &mut impl FnMut(u32, u32) -> ControlFlow<B>,
+    ) -> ControlFlow<B> {
         if self.nodes.is_empty() {
             return ControlFlow::Continue(());
         }
@@ -81,13 +89,13 @@ impl Boxes {
                 start, end, second, ..
             } = self.nodes[node];
             if let Some(second) = second {
-                self.between(node + 1, self, second, visit)?;
+                self.between(node + 1, self, second, room, visit)?;
                 within.extend([node + 1, second]);
                 continue;
             }
             for one in start..end {
                 for other in one + 1..end {
-                    if self.extents[one].meets(&self.extents[other]) {
+                    if self.extents[one].meets(&self.extents[other], room) {
                         visit(self.numbers[one], self.numbers[other])?;
                     }
                 }
@@ -107,7 +115,7 @@ impl Boxes {
         let mut waiting: Vec<usize> = (0..self.nodes.len().min(1)).collect();
         while let Some(node) = waiting.pop() {
             let found = &self.nodes[node];
-            if !found.extent.meets(&wanted) {
+            if !found.extent.meets(&wanted, 0.0) {
                 continue;
             }
             if let Some(second) = found.second {
@@ -115,7 +123,7 @@ impl Boxes {
                 continue;
             }
             for one in found.start..found.end {
-                if self.extents[one].meets(&wanted) {
+                if self.extents[one].meets(&wanted, 0.0) {
                     visit(self.numbers[one])?;
                 }
             }
@@ -127,12 +135,13 @@ impl Boxes {
     pub fn pairs_with<B>(
         &self,
         other: &Self,
+        room: f64,
         visit: &mut impl FnMut(u32, u32) -> ControlFlow<B>,
     ) -> ControlFlow<B> {
         if self.nodes.is_empty() || other.nodes.is_empty() {
             return ControlFlow::Continue(());
         }
-        self.between(0, other, 0, visit)
+        self.between(0, other, 0, room, visit)
     }
 
     fn between<B>(
@@ -140,19 +149,20 @@ impl Boxes {
         node: usize,
         other: &Self,
         other_node: usize,
+        room: f64,
         visit: &mut impl FnMut(u32, u32) -> ControlFlow<B>,
     ) -> ControlFlow<B> {
         let mut waiting = vec![(node, other_node)];
         while let Some((node, other_node)) = waiting.pop() {
             let (a, b) = (&self.nodes[node], &other.nodes[other_node]);
-            if !a.extent.meets(&b.extent) {
+            if !a.extent.meets(&b.extent, room) {
                 continue;
             }
             match (a.second, b.second) {
                 (None, None) => {
                     for one in a.start..a.end {
                         for two in b.start..b.end {
-                            if self.extents[one].meets(&other.extents[two]) {
+                            if self.extents[one].meets(&other.extents[two], room) {
                                 visit(self.numbers[one], other.numbers[two])?;
                             }
                         }
@@ -222,7 +232,14 @@ mod tests {
             };
             vec![(); count].into_iter().map(one).collect()
         };
-        for (count, spread) in [(0, 5), (1, 5), (5, 3), (300, 12), (900, 40)] {
+        for (count, spread, room) in [
+            (0, 5, 0.0),
+            (1, 5, 1.0),
+            (5, 3, 0.0),
+            (300, 12, 0.0),
+            (300, 40, 1.5),
+            (900, 40, 0.0),
+        ] {
             let (a, b) = (triangles(count, spread), triangles(count / 2 + 1, spread));
             let (tree, other) = (Boxes::new(&a), Boxes::new(&b));
             let meet = |a: &[Point; 3], b: &[Point; 3]| {
@@ -230,8 +247,8 @@ mod tests {
                     let bound = |t: &[Point; 3], pick: fn(f64, f64) -> f64| {
                         t.iter().map(|p| p[axis]).reduce(pick).unwrap()
                     };
-                    bound(a, f64::min) <= bound(b, f64::max)
-                        && bound(b, f64::min) <= bound(a, f64::max)
+                    bound(a, f64::min) <= bound(b, f64::max) + room
+                        && bound(b, f64::min) <= bound(a, f64::max) + room
                 })
             };
             let mut expected = BTreeSet::new();
@@ -243,7 +260,7 @@ mod tests {
                 }
             }
             let mut found = Vec::new();
-            let _ = tree.pairs(&mut |x, y| -> ControlFlow<()> {
+            let _ = tree.pairs(room, &mut |x, y| -> ControlFlow<()> {
                 found.push((x.min(y), x.max(y)));
                 ControlFlow::Continue(())
             });
@@ -260,7 +277,7 @@ mod tests {
                 );
             }
             let mut found = Vec::new();
-            let _ = tree.pairs_with(&other, &mut |x, y| -> ControlFlow<()> {
+            let _ = tree.pairs_with(&other, room, &mut |x, y| -> ControlFlow<()> {
                 found.push((x, y));
                 ControlFlow::Continue(())
             });

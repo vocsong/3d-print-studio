@@ -103,27 +103,26 @@ pub fn work(request: Value, folder: &Path, _: &mut Output) -> Result<Value, Fail
 }
 
 impl Report {
-    /// Whether it only speaks of parts and triangles that exist. `triangles` says how many each
-    /// part has.
+    /// Whether it only speaks of parts, pieces and triangles that exist. `triangles` says how many
+    /// each part has.
     fn fits(&self, triangles: &[usize]) -> bool {
         let known = |part: usize, triangle: &u32| {
             let count = triangles.get(part);
             count.is_some_and(|count| (*triangle as usize) < *count)
         };
         let parts = self.parts.iter().enumerate().all(|(number, part)| {
-            let trouble = &part.trouble;
-            let pairs = [&trouble.crossing, &trouble.doubled, &trouble.touching];
-            let mut pairs = pairs.into_iter().flatten().flatten();
-            let mut faces = part
-                .overhangs
-                .iter()
-                .flat_map(|overhang| &overhang.triangles);
-            pairs.all(|face| known(number, face)) && faces.all(|face| known(number, face))
+            let mut pairs = part.trouble.pairs().flatten();
+            let mut hanging = part.overhangs.iter();
+            let mut starts = part.sections.iter().flat_map(|sections| &sections.starts);
+            pairs.all(|face| known(number, face))
+                && starts.all(|start| start.piece.is_none_or(|piece| piece < part.pieces.len()))
+                && hanging.all(|overhang| {
+                    overhang.piece < part.pieces.len()
+                        && overhang.triangles.iter().all(|face| known(number, face))
+                })
         });
         let pairs = self.pairs.iter().all(|pair| {
-            let trouble = &pair.trouble;
-            let pairs = [&trouble.crossing, &trouble.doubled, &trouble.touching];
-            let mut pairs = pairs.into_iter().flatten();
+            let mut pairs = pair.trouble.pairs();
             pairs.all(|[a, b]| known(pair.parts[0], a) && known(pair.parts[1], b))
         });
         self.parts.len() == triangles.len() && parts && pairs
