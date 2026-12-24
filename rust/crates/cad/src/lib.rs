@@ -13,6 +13,7 @@ pub use step::check_step;
 use cadrum::{DMat3, DQuat, DVec3, Step, SurfaceKind, Tessellation};
 use std::{
     collections::{HashMap, HashSet},
+    f64::consts::{PI, TAU},
     fmt,
 };
 
@@ -92,7 +93,7 @@ pub struct Side {
     pub area: f64,
     /// Where it would balance if it were a sheet.
     pub middle: [f64; 3],
-    /// How many holes are in it.
+    /// How many holes go into it. What stands on it doesn't count.
     pub openings: usize,
 }
 
@@ -109,7 +110,11 @@ pub enum SideForm {
         /// A point on that line.
         on: [f64; 3],
         radius: f64,
-        /// A hole, and not a rod.
+        /// How far it reaches along the axis.
+        length: f64,
+        /// It goes all the way around. A rounded edge doesn't.
+        whole: bool,
+        /// It faces the axis, as in a hole.
         hollow: bool,
     },
     Other,
@@ -346,10 +351,15 @@ impl Solid {
             .collect()
     }
 
-    /// The side that a triangle of this solid's mesh is on. `None` if it isn't on any.
+    /// The side that a triangle of this solid's mesh is on. `None` if it isn't clearly on one.
     pub fn side_of(&self, triangle: [[f64; 3]; 3]) -> Option<Side> {
         /// Meshes are stored with rounded numbers.
         const ROOM: f64 = 2e-3;
+        /// A mesh has flat strips where the solid is round. Where one of those is cut off, corners
+        /// are inside the real surface by up to this share of its radius.
+        const FLAT_STRIPS: f64 = 0.003;
+        /// And the strips face a little differently: up to this many degrees.
+        const SAME_WAY: f64 = 15.0;
         let _turn = turn::take();
         let corners = triangle.map(DVec3::from_array);
         if !corners.into_iter().all(usable_point) {
@@ -358,46 +368,85 @@ impl Solid {
         let [a, b, c] = corners;
         let out = (b - a).cross(c - a).try_normalize()?;
         let middle = (a + b + c) / 3.0;
+        let widest = self.0.iter_face().map(radius_of).fold(0.0, f64::max);
+        let room = ROOM + widest * FLAT_STRIPS;
         // All its corners can be on the rim between two sides. Then it's on the one that faces the
-        // same way.
+        // same way, and among those on the nearest.
         let mut best: Option<(f64, &cadrum::Face, DVec3)> = None;
         for face in self.0.iter_face() {
-            let on_it = |corner: &DVec3| face.project(*corner).0.distance(*corner) <= ROOM;
-            if !corners.iter().all(on_it) {
+            let far = |corner: &DVec3| face.project(*corner).0.distance(*corner);
+            let mut away = 0.0;
+            for corner in &corners {
+                away = f64::max(away, far(corner));
+                if away > room {
+                    break;
+                }
+            }
+            if away > room || best.is_some_and(|(least, ..)| away >= least) {
                 continue;
             }
             let facing = face.project(middle).1;
-            let same = facing.dot(out).abs();
-            if best.is_none_or(|(most, ..)| same > most) {
-                best = Some((same, face, facing));
+            if facing.dot(out).abs() >= SAME_WAY.to_radians().cos() {
+                best = Some((away, face, facing));
             }
         }
         let (_, face, facing) = best?;
+        let faces = self.same_side(face);
         let kind = face.surface();
+        let mut openings = 0;
         let form = match kind.map(|s| (s.kind, s.origin, s.axis_z)) {
-            Some((SurfaceKind::Plane, ..)) => SideForm::Flat {
-                facing: facing.try_normalize()?.to_array(),
-            },
+            Some((SurfaceKind::Plane, ..)) => {
+                let facing = facing.try_normalize()?;
+                openings = self.openings(&faces, facing);
+                SideForm::Flat {
+                    facing: facing.to_array(),
+                }
+            }
             Some((SurfaceKind::Cylinder { radius }, on, axis)) => {
                 let axis = axis.try_normalize()?;
+                let (whole, length) = extent(&faces, on, axis, radius)?;
                 SideForm::Round {
                     axis: axis.to_array(),
                     on: on.to_array(),
                     radius,
+                    length,
+                    whole,
                     hollow: facing.dot((on - middle).reject_from_normalized(axis)) > 0.0,
                 }
             }
             _ => SideForm::Other,
         };
-        let faces = self.same_side(face);
         let area: f64 = faces.iter().map(|face| face.area()).sum();
         let middle = faces.iter().map(|face| face.center() * face.area());
         Some(Side {
             form,
             area,
             middle: (middle.sum::<DVec3>() / area).to_array(),
-            openings: loops(&faces).saturating_sub(1),
+            openings,
         })
+    }
+
+    /// How many holes go into these faces, which are all in one plane. A line around something that
+    /// stands on them isn't one.
+    fn openings(&self, faces: &[&cadrum::Face], facing: DVec3) -> usize {
+        let own: HashSet<u64> = faces.iter().map(|face| face.id()).collect();
+        let mut beside: HashMap<u64, DVec3> = HashMap::new();
+        for face in self.0.iter_face().filter(|face| !own.contains(&face.id())) {
+            for edge in face.iter_edge() {
+                beside.insert(edge.id(), face.center());
+            }
+        }
+        let mut loops = loops(faces);
+        // The longest one goes around the outside.
+        loops.sort_by(|a, b| b.size().total_cmp(&a.size()));
+        let goes_in = |line: &&Loop| {
+            let sides = line.edges.iter().filter_map(|(edge, on)| {
+                let beside = *beside.get(edge)?;
+                Some((beside - *on).dot(facing).signum())
+            });
+            sides.sum::<f64>() < 0.0
+        };
+        loops.iter().skip(1).filter(goes_in).count()
     }
 
     /// CAD programs often cut one side in pieces, such as a hole in two halves. This finds them all.
@@ -462,9 +511,106 @@ fn same_surface(one: &cadrum::Surface, other: &cadrum::Surface) -> bool {
     }
 }
 
-/// How many closed lines go around these faces. One goes around the outside, the others around
-/// holes.
-fn loops(faces: &[&cadrum::Face]) -> usize {
+fn radius_of(face: &cadrum::Face) -> f64 {
+    match face.surface().map(|surface| surface.kind) {
+        Some(SurfaceKind::Cylinder { radius } | SurfaceKind::Sphere { radius }) => radius,
+        Some(SurfaceKind::Cone { radius, .. }) => radius.abs(),
+        Some(SurfaceKind::Torus {
+            major_radius,
+            minor_radius,
+        }) => major_radius + minor_radius,
+        Some(SurfaceKind::Plane) | None => 0.0,
+    }
+}
+
+/// Points along an edge, so close together that nothing is missed in between.
+fn along(edge: &cadrum::Edge) -> Vec<DVec3> {
+    edge.approximation_segments(Tessellation {
+        deflection_linear: 1e3,
+        deflection_angular: 0.02,
+        relative_linear: false,
+    })
+}
+
+/// Whether these faces of one cylinder go all the way around, and how far they reach along it.
+fn extent(faces: &[&cadrum::Face], on: DVec3, axis: DVec3, radius: f64) -> Option<(bool, f64)> {
+    /// A gap that's narrower than this, in millimetres, is only rounding.
+    const GAP: f64 = 1e-3;
+    let (right, up) = axis.any_orthonormal_pair();
+    let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+    // A surface ends where its edges are. So the edges cover the same angles as the surface.
+    let mut covered: Vec<(f64, f64)> = Vec::new();
+    for edge in faces.iter().flat_map(|face| face.iter_edge()) {
+        let points = along(edge);
+        for point in &points {
+            let height = (*point - on).dot(axis);
+            (low, high) = (low.min(height), high.max(height));
+        }
+        let angle = |point: &DVec3| (*point - on).dot(up).atan2((*point - on).dot(right));
+        for two in points.windows(2) {
+            let (from, to) = (angle(&two[0]), angle(&two[1]));
+            let turn = (to - from + PI).rem_euclid(TAU) - PI;
+            let start = if turn < 0.0 { to } else { from }.rem_euclid(TAU);
+            covered.push((start, start + turn.abs()));
+        }
+    }
+    (high > low).then(|| (goes_around(covered, GAP / radius), high - low))
+}
+
+/// Whether arcs leave no gap that's wider than `gap` in a circle. Each goes from its first angle up
+/// to its second, in radians. The first is from 0 to a full turn.
+pub fn goes_around(mut arcs: Vec<(f64, f64)>, gap: f64) -> bool {
+    arcs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let Some((first, _)) = arcs.first().copied() else {
+        return false;
+    };
+    let mut reached = first;
+    for (start, end) in arcs {
+        if start - reached > gap {
+            return false;
+        }
+        reached = reached.max(end);
+    }
+    first + TAU - reached <= gap
+}
+
+/// A closed line around some faces.
+struct Loop {
+    /// Each edge with a point on it.
+    edges: Vec<(u64, DVec3)>,
+    ends: Vec<DVec3>,
+    low: DVec3,
+    high: DVec3,
+}
+
+impl Loop {
+    fn new(edge: &cadrum::Edge) -> Self {
+        let points = along(edge);
+        let ends = vec![edge.start_point(), edge.end_point()];
+        let all = || points.iter().chain(&ends).copied();
+        Self {
+            edges: vec![(edge.id(), all().next().unwrap_or(ends[0]))],
+            low: all().reduce(DVec3::min).unwrap_or(ends[0]),
+            high: all().reduce(DVec3::max).unwrap_or(ends[0]),
+            ends,
+        }
+    }
+
+    fn size(&self) -> f64 {
+        self.low.distance(self.high)
+    }
+
+    fn join(&mut self, other: Self) {
+        self.edges.extend(other.edges);
+        self.ends.extend(other.ends);
+        self.low = self.low.min(other.low);
+        self.high = self.high.max(other.high);
+    }
+}
+
+/// The closed lines around these faces: one around the outside, the others around holes and around
+/// what stands on them.
+fn loops(faces: &[&cadrum::Face]) -> Vec<Loop> {
     /// Edges that meet agree on where, up to this.
     const SAME: f64 = 1e-4;
     // An edge between two of them isn't on the outside of either.
@@ -473,16 +619,18 @@ fn loops(faces: &[&cadrum::Face]) -> usize {
     for edge in edges() {
         *times.entry(edge.id()).or_default() += 1;
     }
-    let mut loops: Vec<Vec<DVec3>> = Vec::new();
+    let mut loops: Vec<Loop> = Vec::new();
     for edge in edges().filter(|edge| times[&edge.id()] == 1) {
-        let mut line = vec![edge.start_point(), edge.end_point()];
-        let meets = |other: &mut Vec<DVec3>| {
-            let near = |end: &DVec3| other.iter().any(|point| point.distance(*end) <= SAME);
-            line.iter().any(near)
+        let mut line = Loop::new(edge);
+        let meets = |other: &mut Loop| {
+            let near = |end: &DVec3| other.ends.iter().any(|point| point.distance(*end) <= SAME);
+            line.ends.iter().any(near)
         };
-        let joined: Vec<_> = loops.extract_if(.., meets).flatten().collect();
-        line.extend(joined);
+        let joined: Vec<_> = loops.extract_if(.., meets).collect();
+        for other in joined {
+            line.join(other);
+        }
         loops.push(line);
     }
-    loops.len()
+    loops
 }

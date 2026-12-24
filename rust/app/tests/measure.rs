@@ -5,6 +5,8 @@ mod common;
 use common::*;
 use eframe::egui::{self, vec2};
 use egui_kittest::kittest::Queryable as _;
+use studio_cad::Solid;
+use studio_mesh::Mesh;
 use studio_reference::repository;
 
 /// Clicks in the view, this far from its middle, and waits for the numbers.
@@ -118,7 +120,7 @@ fn exact_shapes_give_exact_numbers() {
     window.get_by_label("Exact, from the CAD shape.");
     assert_eq!(fact(&window, "Side"), "Round");
     assert_eq!(fact(&window, "Across"), "40.000 mm");
-    assert_eq!(fact(&window, "Length"), "35.00 mm");
+    assert_eq!(fact(&window, "Length"), "35.000 mm");
     assert_eq!(fact(&window, "Area"), "4398.23 mm²");
     assert_eq!(fact(&window, "Whole part"), "40.000 × 40.000 × 35.000 mm");
     click(&mut window, "Start again");
@@ -190,7 +192,7 @@ fn holes_are_measured_from_middle_to_middle() {
     let (first, last) = (holes[0], holes[holes.len() - 1]);
     click_view(&mut window, first.0, first.1);
     assert_eq!(fact(&window, "Across"), "8.000 mm");
-    assert_eq!(fact(&window, "Depth"), "12.00 mm");
+    assert_eq!(fact(&window, "Depth"), "12.000 mm");
     click_view(&mut window, last.0, last.1);
     shot(&mut window, "measure-holes");
     window.get_by_label("Their middles are 28.000 mm apart.");
@@ -217,4 +219,68 @@ fn a_change_clears_what_was_measured() {
     // Another plate has other parts.
     click(&mut window, "Add plate");
     assert!(!says(&window, "Click a place"));
+}
+
+#[test]
+fn a_shallow_groove_isnt_a_hole() {
+    // Less than half a millimetre deep, so it's only a small part of a large circle.
+    let block = Solid::cuboid([40.0, 30.0, 10.0]).unwrap();
+    let tool = Solid::cylinder([20.0, -1.0, 39.54], [0.0, 32.0, 0.0], 30.0).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("groove.step");
+    std::fs::write(&path, block.cut(&tool).unwrap().to_step().unwrap()).unwrap();
+    let (_library, mut window, _) = with_file(&path);
+    click(&mut window, "From above");
+    click(&mut window, "Measure");
+    click_view(&mut window, 0.0, 0.0);
+    shot(&mut window, "measure-groove");
+    window.get_by_label("Exact, from the CAD shape.");
+    assert_eq!(fact(&window, "Side"), "Rounded inwards");
+    assert_eq!(fact(&window, "Radius"), "30.000 mm");
+    assert_eq!(fact(&window, "Length"), "30.000 mm");
+    assert!(!says(&window, "Across"));
+}
+
+#[test]
+fn a_rod_whose_faces_look_inwards_is_still_a_rod() {
+    let cylinder = Solid::cylinder([0.0; 3], [0.0, 0.0, 30.0], 10.0).unwrap();
+    let mesh = cylinder.mesh().unwrap();
+    let turned = mesh
+        .triangles
+        .iter()
+        .map(|t| [t[2], t[1], t[0]].map(|corner| corner as u32));
+    let mesh = Mesh::new(&mesh.vertices, &turned.collect::<Vec<_>>()).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("inwards.stl");
+    std::fs::write(&path, mesh.to_stl()).unwrap();
+    let (_library, mut window, _) = with_file(&path);
+    click(&mut window, "Measure");
+    click_view(&mut window, 0.0, 60.0);
+    assert_eq!(fact(&window, "Side"), "Round");
+    assert_eq!(fact(&window, "Across"), "20.00 mm");
+    click(&mut window, "Start again");
+    click(&mut window, "From above");
+    click_view(&mut window, 0.0, 0.0);
+    assert_eq!(fact(&window, "Side"), "Flat, faces up");
+}
+
+#[test]
+fn no_key_deletes_a_part_while_measuring() {
+    let (folder, mut window, _) = with_model("cube-binary.stl");
+    press(&mut window, "cube-binary");
+    let version = saved(folder.path()).0;
+    click(&mut window, "Measure");
+    for key in [egui::Key::Delete, egui::Key::Backspace] {
+        window.key_press(key);
+        window.run_steps(4);
+    }
+    window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::D]);
+    window.run_steps(4);
+    assert_eq!(saved(folder.path()).0, version);
+    // Afterwards it does what it always does.
+    click(&mut window, "Close");
+    window.key_press(egui::Key::Delete);
+    window.run_steps(4);
+    let (after, scene) = saved(folder.path());
+    assert_eq!((after, scene.objects.len()), (version + 1, 0));
 }

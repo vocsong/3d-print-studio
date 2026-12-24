@@ -67,7 +67,7 @@ pub fn show_object(ui: &mut Ui, scene: &Scene<i64>, id: u32) -> Option<Edit> {
         });
         let (text, good) = shape(&object.report, object.solid.is_some());
         ui.colored_label(if good { theme::TEXT } else { theme::WARNING }, text);
-        for problem in off_the_bed(&object.bounds) {
+        for (problem, _) in off_the_bed(&object.bounds) {
             ui.colored_label(theme::WARNING, problem);
         }
         if !object.printable {
@@ -88,21 +88,30 @@ pub fn show_object(ui: &mut Ui, scene: &Scene<i64>, id: u32) -> Option<Edit> {
     edit
 }
 
-/// Why something at this place can't be printed as it is.
-pub fn off_the_bed(bounds: &Bounds) -> impl Iterator<Item = &'static str> {
+/// Why something at this place can't be printed as it is, and what helps.
+pub fn off_the_bed(bounds: &Bounds) -> impl Iterator<Item = (&'static str, &'static str)> {
     const ROOM: f64 = 0.01;
     let Bounds { min, max } = *bounds;
     let beside = |axis: usize| min[axis] < -ROOM || max[axis] > BED + ROOM;
     [
-        (min[2] < -ROOM, "Part of it is below the bed."),
-        (beside(0) || beside(1), "It isn't completely over the bed."),
+        (
+            min[2] < -ROOM,
+            "Part of it is below the bed.",
+            "Drop to bed puts it on top.",
+        ),
+        (
+            beside(0) || beside(1),
+            "It isn't completely over the bed.",
+            "Move it. Arrange puts everything on the bed.",
+        ),
         (
             max[2] > BED + ROOM,
             "It's higher than the printer can print.",
+            "Lay it down, make it smaller, or cut it in pieces.",
         ),
     ]
     .into_iter()
-    .filter_map(|(wrong, text)| wrong.then_some(text))
+    .filter_map(|(wrong, text, advice)| wrong.then_some((text, advice)))
 }
 
 pub fn show_import(ui: &mut Ui, import: &Import<i64>) {

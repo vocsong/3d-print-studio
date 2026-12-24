@@ -3,7 +3,8 @@
 
 use serde_json::Value;
 use std::{convert::Infallible, fs};
-use studio_inspect::{Report, Settings, Trouble, inspect};
+use studio_inspect::{PairReport, Report, Settings, Trouble, inspect};
+use studio_manifold::{Operation, Solid};
 use studio_mesh::{Mesh, Model, Transform, Unit};
 use studio_reference::{cases, checks};
 
@@ -36,8 +37,12 @@ fn parts(name: &str) -> Option<Vec<(Mesh, Transform)>> {
 }
 
 fn look(parts: &[(Mesh, Transform)]) -> Report {
+    look_with(parts, &Settings::default())
+}
+
+fn look_with(parts: &[(Mesh, Transform)], settings: &Settings) -> Report {
     let parts: Vec<_> = parts.iter().map(|(mesh, place)| (mesh, *place)).collect();
-    let Ok(report) = inspect(&parts, &Settings::default(), &|| Ok::<_, Infallible>(()));
+    let Ok(report) = inspect(&parts, settings, &|| Ok::<_, Infallible>(()));
     report
 }
 
@@ -170,17 +175,39 @@ fn it_finds_what_python_finds() {
         .iter()
         .all(|field| !found(&review[*field]))
         {
-            assert_eq!(report.pairs, [], "{name}");
+            // Python only compares surfaces, so it doesn't notice a part inside another one.
+            for PairReport {
+                parts: [a, b],
+                overlap,
+                trouble,
+            } in &report.pairs
+            {
+                assert!(trouble.is_empty(), "{name}: {trouble:?}");
+                let whole = |part: &usize| report.parts[*part].pieces[0].bounds;
+                let shared = overlap.unwrap();
+                assert!([a, b].map(whole).contains(&shared), "{name}: {shared:?}");
+                finds[11] += 1;
+            }
         }
 
         let open = &review["horizontalCentroidPath"];
         if open["state"] != "unavailable" {
             let overhangs = &report.parts[0].overhangs;
+            // Python only looks below the middle of each triangle. The foot is under those, but
+            // not under the last millimetre.
+            let past_the_foot = name == "horizontal-face-foot.stl";
             assert_eq!(
                 !overhangs.is_empty(),
-                found(open),
+                found(open) || past_the_foot,
                 "{name}: {open} {overhangs:?}"
             );
+            if past_the_foot {
+                let [hangs] = &overhangs[..] else {
+                    panic!("{overhangs:?}");
+                };
+                assert_eq!(hangs.height, 4.0);
+                assert!(!hangs.whole && (hangs.area - 3.0).abs() < 0.3, "{hangs:?}");
+            }
             if found(open) {
                 let face = open["witness"]["faceIndex"].as_u64().unwrap() as u32;
                 assert!(
@@ -194,13 +221,15 @@ fn it_finds_what_python_finds() {
     }
     assert!(count > 25, "{count}");
     // Each kind of find came up at least once.
-    assert!(finds[..11].iter().all(|finds| *finds > 0), "{finds:?}");
+    assert!(finds.iter().all(|finds| *finds > 0), "{finds:?}");
 }
 
 /// A ring with as many triangles as the spec's test model.
 fn ring(across: f64) -> Mesh {
-    const AROUND: usize = 402;
-    const ACROSS: usize = 201;
+    divided::<402, 201>(across)
+}
+
+fn divided<const AROUND: usize, const ACROSS: usize>(across: f64) -> Mesh {
     let place = |i: usize, j: usize| {
         let turn = |step: usize, steps: usize| std::f64::consts::TAU * step as f64 / steps as f64;
         let (a, b) = (turn(i, AROUND), turn(j, ACROSS));
@@ -226,7 +255,12 @@ fn ring(across: f64) -> Mesh {
 fn a_large_model_is_looked_at_quickly() {
     let time = |name: &str, parts: &[(Mesh, Transform)]| {
         let started = std::time::Instant::now();
-        let report = look(parts);
+        // As many cuts as the app asks for.
+        let settings = Settings {
+            cuts: 24,
+            ..Settings::default()
+        };
+        let report = look_with(parts, &settings);
         let took = started.elapsed();
         let triangles: usize = parts.iter().map(|(mesh, _)| mesh.triangles().len()).sum();
         println!("{name}, {triangles} triangles: {took:.0?}");
@@ -243,9 +277,19 @@ fn a_large_model_is_looked_at_quickly() {
     };
     let sound = time("a ring", &[(ring(60.0), at(0.0))]);
     assert!(sound.parts[0].trouble.is_empty());
-    // So narrow in the middle that it goes through itself.
-    let tight = time("a ring through itself", &[(ring(15.0), at(0.0))]);
-    assert!(!tight.parts[0].trouble.crossing.is_empty());
+    // So narrow in the middle that it meets itself there.
+    let tight = time("a ring that meets itself", &[(ring(15.0), at(0.0))]);
+    assert!(!tight.parts[0].trouble.is_empty());
+    let one = divided::<300, 150>(60.0);
+    let other = one.placed(&at(30.0)).unwrap();
+    let corners = [one.vertices(), other.vertices()].concat();
+    let corners: Vec<_> = corners.iter().map(|corner| corner.map(f64::from)).collect();
+    let moved = other.triangles().iter();
+    let moved = moved.map(|t| t.map(|corner| corner + one.vertices().len() as u32));
+    let triangles: Vec<_> = one.triangles().iter().copied().chain(moved).collect();
+    let both = [(Mesh::new(&corners, &triangles).unwrap(), at(0.0))];
+    let both = time("two rings through each other in one mesh", &both);
+    assert!(!both.parts[0].trouble.crossing.is_empty());
     let linked = [(ring(60.0), at(0.0)), (ring(60.0), at(30.0))];
     let linked = time("two rings through each other", &linked);
     assert!(!linked.pairs.is_empty());
@@ -253,4 +297,38 @@ fn a_large_model_is_looked_at_quickly() {
         .map(|n| (ring(60.0), at(f64::from(n) * 200.0)))
         .collect();
     assert!(time("three rings side by side", &many).pairs.is_empty());
+    // Each of these is slow in its own way: many outlines in every cut, long thin triangles, and
+    // the same shape many times in one place.
+    let round = |across: f64, height: f64, sides: i32| {
+        Mesh::from_solid(&Solid::cylinder(height, across / 2.0, sides).unwrap()).unwrap()
+    };
+    let slab = Mesh::from_solid(&Solid::cuboid([200.0, 200.0, 6.0]).unwrap()).unwrap();
+    let hole = |n: usize| {
+        let place = [5.0 + 3.2 * (n % 60) as f64, 5.0 + 3.2 * (n / 60) as f64];
+        let rows = [
+            [1.0, 0.0, 0.0, place[0]],
+            [0.0, 1.0, 0.0, place[1]],
+            [0.0, 0.0, 1.0, -1.0],
+        ];
+        let tool = round(2.0, 8.0, 16).placed(&Transform::new(rows).unwrap());
+        tool.unwrap().to_solid().unwrap()
+    };
+    let holes: Vec<_> = (0..3600).map(hole).collect();
+    let holes = Solid::combine(Operation::Join, &holes).unwrap();
+    let sieve = [slab.to_solid().unwrap(), holes];
+    let sieve = Solid::combine(Operation::Subtract, &sieve).unwrap();
+    let sieve = [(Mesh::from_solid(&sieve).unwrap(), at(0.0))];
+    assert_eq!(time("a plate with 3600 holes", &sieve).pairs, []);
+    let raised = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 9.0],
+    ];
+    let raised = Transform::new(raised).unwrap();
+    let disc = [(round(150.0, 4.0, 8000), raised)];
+    assert_eq!(time("a disc", &disc).parts[0].overhangs.len(), 1);
+    let pile: Vec<_> = (0..12)
+        .map(|_| (round(150.0, 4.0, 2000), at(0.0)))
+        .collect();
+    assert_eq!(time("a pile of discs", &pile).pairs.len(), 66);
 }
