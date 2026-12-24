@@ -25,7 +25,7 @@ pub use places::{Place, Places, Room, find_room};
 pub use project::{PROJECT_ENDING, open_project, save_project};
 pub use report::{Seen, report};
 pub use schedule::{Plan, back_up, backup_plan, is_backup_due, last_backup, plan_backups};
-pub use watch::{Watcher, watch_folder, watched_folder};
+pub use watch::{Taken, Watcher, watch_folder, watched_folder};
 
 use studio_core::Error;
 

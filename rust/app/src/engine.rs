@@ -545,10 +545,14 @@ impl Engine {
         let (watcher, shared, jobs) = (watcher.clone(), self.shared.clone(), self.jobs.clone());
         self.work(false, move |store, check| {
             let mut watcher = watcher.lock().unwrap_or_else(PoisonError::into_inner);
-            if watcher.take_new(store, check)? > 0 {
+            let taken = watcher.take_new(store, check)?;
+            if taken.files > 0 {
                 shared.changed();
                 // This fails only while closing. Then it runs next time.
                 let _ = jobs.map(|jobs| jobs.send(()));
+            }
+            for refused in taken.refused {
+                shared.problem(refused);
             }
             Ok(())
         })
