@@ -3,11 +3,17 @@
 use crate::{
     Choose, ChooseFile,
     engine::{Engine, Working},
+    exports::reveal,
     text::today,
     theme,
 };
 use eframe::egui::{RichText, ScrollArea, Ui};
-use std::{io::Write as _, mem, path::Path};
+use std::{
+    env,
+    io::Write as _,
+    mem,
+    path::{Path, PathBuf},
+};
 use studio_core::{Error, place_file};
 
 #[derive(Default)]
@@ -25,6 +31,33 @@ pub struct ReportForm {
 fn save(path: &Path, text: &str) -> Result<(), Error> {
     let write = |file: &mut std::fs::File| Ok(file.write_all(text.as_bytes())?);
     place_file(path, write, &|| Ok(()))
+}
+
+/// What says whose software is in Studio. It comes with it, but not with one that somebody built.
+fn notices() -> Option<PathBuf> {
+    let program = env::current_exe().ok()?;
+    let folder = program.parent()?;
+    let places = ["Notices.txt", "../Resources/Notices.txt"];
+    let mut places = places.into_iter().map(|place| folder.join(place));
+    places.find(|path| path.is_file())
+}
+
+/// Which Studio this is, and what it's made with.
+pub fn show_about(ui: &mut Ui, problem: &mut Option<String>) {
+    ui.label(concat!("Vocs 3D Studio ", env!("CARGO_PKG_VERSION")));
+    ui.weak(
+        "Exact shapes are the work of Open CASCADE Technology 8.0.2, under the LGPL 2.1 with an \
+         exception. Manifold 3.4.1 joins and cuts meshes. Many others wrote the rest of what Studio \
+         is made with.",
+    );
+    if let Some(notices) = notices()
+        && ui.button("Show their licences").clicked()
+    {
+        *problem = reveal(&notices).err().map(|error| error.to_string());
+    }
+    if let Some(problem) = problem {
+        ui.colored_label(theme::ERROR, problem);
+    }
 }
 
 impl ReportForm {

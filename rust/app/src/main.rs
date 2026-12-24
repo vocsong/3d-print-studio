@@ -97,8 +97,10 @@ fn work(kind: &str, request: Value, folder: &Path, made: &mut Output) -> Result<
 }
 
 fn show_window(check: bool) -> eframe::Result {
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../icon/window.png"));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_icon(icon.expect("the icon is a picture"))
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([900.0, 600.0]),
         // The app looks for them itself, so the tests do too.

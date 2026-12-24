@@ -81,11 +81,14 @@ Source: `cargo metadata --locked` for [`rust/Cargo.lock`](../rust/Cargo.lock), i
 | `webpki-roots@1`, the authorities whose certificates count on the web | CDLA-Permissive-2.0, whose text must be included when sharing a build |
 | `rusqlite@0.44`, which compiles SQLite into the app | MIT; SQLite is public domain |
 | `cadrum@0.9.3`, copied into [`rust/vendor/cadrum`](../rust/vendor/cadrum/STUDIO.md) with changes | MIT; its `LICENSE` is kept |
-| OCCT 8.0.2, downloaded by `cadrum` at build time and linked statically | LGPL-2.1 with the OCCT exception. Before sharing a build, include the licence and exception texts and give recipients a way to relink with their own OCCT. |
+| OCCT 8.0.2, downloaded by `cadrum` at build time and linked statically | LGPL-2.1 with the OCCT exception. Both texts are in `Notices.txt`, with a link to its source and to Studio's, so anyone can link Studio with their own OCCT. |
 | Manifold 3.4.1, copied into [`rust/vendor/manifold`](../rust/vendor/manifold/STUDIO.md) and compiled into the app | Apache-2.0; its `LICENSE` is kept. Some files carry MIT, zlib, Sun or public-domain notices, which must be included when sharing a build. |
 | `cxx@1`, which connects both of the above to Rust | `MIT OR Apache-2.0` |
+| `winresource@0.1` (build), which gives the program for Windows its icon | MIT |
 
-All 315 packages from crates.io offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so keep those notices when packaging. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. `ring` and a few other packages are only used by `cadrum`'s build script to download OCCT.
+All 317 packages from crates.io offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so their notices have to go along. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. `ring` and a few other packages are only used by `cadrum`'s build script to download OCCT.
+
+`cargo run -p studio-packaging` writes `Notices.txt`, which comes with every setup program and disk image. It has the licence texts of OCCT, Manifold, `cadrum` and every package whose code gets into the program for that system. If a package has no text and no licence that's the same for everybody, it fails.
 
 ## Engines, protocol references and services
 

@@ -1,0 +1,37 @@
+; The setup program for Windows. `src/windows.rs` fills in what's between two @.
+
+[Setup]
+AppId={{@ID@}
+AppName=@NAME@
+AppVersion=@VERSION@
+AppVerName=@NAME@ @VERSION@
+VersionInfoVersion=@VERSION@
+WizardStyle=modern
+; Without rights over the whole computer. Whoever has them can still choose to install it for everybody.
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+DefaultDirName={autopf}\@NAME@
+DisableDirPage=no
+DisableProgramGroupPage=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+SetupIconFile=@ICON@
+UninstallDisplayIcon={app}\@NAME@.exe
+Compression=lzma2/max
+SolidCompression=yes
+OutputDir=@OUT@
+OutputBaseFilename=Vocs-3D-Studio-@VERSION@-setup
+
+[Tasks]
+Name: "desktop"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[Files]
+Source: "@STAGE@\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+
+[Icons]
+Name: "{autoprograms}\@NAME@"; Filename: "{app}\@NAME@.exe"
+Name: "{autodesktop}\@NAME@"; Filename: "{app}\@NAME@.exe"; Tasks: desktop
+
+[Run]
+Filename: "{app}\@NAME@.exe"; Description: "{cm:LaunchProgram,@NAME@}"; Flags: nowait postinstall skipifsilent
