@@ -18,6 +18,18 @@ pub fn ago_seconds(then: f64) -> String {
     since(then as i64, now, &day(then as i64))
 }
 
+/// Today's date, such as `2026-12-23`.
+pub fn today() -> String {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    day(now.map_or(0, |time| time.as_secs() as i64))
+}
+
+/// Such as `1 file` or `1,234 files`.
+pub fn plural(number: usize, what: &str) -> String {
+    let ending = if number == 1 { "" } else { "s" };
+    format!("{} {what}{ending}", count(number))
+}
+
 /// The date, such as `2026-12-23`.
 fn day(seconds: i64) -> String {
     // Counts years from March, so a leap day comes last.

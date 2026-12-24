@@ -8,8 +8,10 @@ mod error;
 mod jobs;
 mod json;
 mod library;
+mod place;
 mod projects;
 mod records;
+mod replace;
 mod secrets;
 mod settings;
 
@@ -18,8 +20,10 @@ pub use error::Error;
 pub use jobs::{Job, JobState, MAX_ATTEMPTS, RunningJob, WorkFolder};
 pub use json::read_strictly;
 pub use library::{Details, Filter, Labels, MAX_COLLECTION, MAX_TAG, MAX_TAGS, MAX_TITLE, Shelf};
+pub use place::{folder_of, place_file};
 pub use projects::{Project, Revision, Steps, Version};
 pub use records::Record;
+pub use replace::{Copied, NewLibrary, OldLibrary};
 pub use secrets::{MemorySecrets, Secret, SecretError, Secrets, SystemSecrets};
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
@@ -104,6 +108,7 @@ impl Store {
             Err(TryLockError::WouldBlock) => return Err(Error::InUse),
             Err(TryLockError::Error(error)) => return Err(error.into()),
         }
+        replace::exchange(&root)?;
         for name in ["assets", "incoming", "work"] {
             create_private_dir(&root.join(name))?;
         }

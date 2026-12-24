@@ -128,7 +128,7 @@ fn find_asset(db: &Connection, id: AssetId) -> Result<Asset, Error> {
         .ok_or(Error::NotFound("file"))
 }
 
-fn blob(root: &Path, sha256: &str) -> PathBuf {
+pub(crate) fn blob(root: &Path, sha256: &str) -> PathBuf {
     let (folder, name) = sha256.split_at(2);
     root.join("assets").join(folder).join(name)
 }
@@ -145,7 +145,7 @@ fn read_blob(root: &Path, asset: &Asset) -> Result<Vec<u8>, Error> {
 }
 
 /// Opens a stored file only if it's there and has the right size.
-fn open_blob(path: &Path, size: u64) -> Result<File, Error> {
+pub(crate) fn open_blob(path: &Path, size: u64) -> Result<File, Error> {
     let file = match File::open(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Error::Damaged),
         result => result?,
@@ -186,7 +186,10 @@ impl Changes<'_> {
     }
 }
 
-fn copy_hashing(source: &mut dyn Read, target: &mut dyn Write) -> Result<(String, u64), Error> {
+pub(crate) fn copy_hashing(
+    source: &mut dyn Read,
+    target: &mut dyn Write,
+) -> Result<(String, u64), Error> {
     let (mut hash, mut size) = (Sha256::new(), 0);
     let mut buffer = vec![0; 1024 * 1024];
     loop {
@@ -235,7 +238,7 @@ fn publish(
 /// Waits until the drive has recorded the new name.
 #[cfg(windows)]
 #[allow(unsafe_code)]
-fn rename(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt as _;
     use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
 
@@ -249,16 +252,16 @@ fn rename(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
-use std::fs::rename;
+pub(crate) use std::fs::rename;
 
 /// Windows does this as part of the rename.
 #[cfg(windows)]
-fn sync_names(_: &Path) -> io::Result<()> {
+pub(crate) fn sync_names(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
 #[cfg(not(windows))]
-fn sync_names(path: &Path) -> io::Result<()> {
+pub(crate) fn sync_names(path: &Path) -> io::Result<()> {
     // The subfolder may be new, so record its own name too.
     for folder in path.ancestors().skip(1).take(2) {
         File::open(folder)?.sync_all()?;

@@ -162,6 +162,8 @@ Meshy can make models from words or a picture. That costs credits, so its rules 
 
 This uses version 2 of Meshy's API with the prices of 24 December 2026. The Python version uses version 1, which stops on 15 March 2027, and a model that stops on 28 January. What it calls refining is now giving colours to a finished model, and needs a few words. A generated model has no size that means anything, so it can't be sliced until somebody has said how high it should be. Textures come inside the model's file and aren't kept a second time.
 
+A backup is one compressed file with the database, every stored file, and a list with the size and SHA-256 of each. It's a plain `tar.gz` with another ending. Studio can be used while it's written, and it holds the library as it was at the beginning. Keys and printer codes aren't in it, because the library only knows their names. To restore one, Studio unpacks it next to the library and checks everything. Then it takes the library's place when Studio starts over, in steps that can each be done again after a crash. The old library is kept until the user deletes it, and can be used again the same way. In Python that takes a command and a new folder. In a restored library nothing goes on by itself: jobs are cancelled, printers are held until somebody has looked at them, orders at Meshy that hadn't been sent are dropped, and Meshy is off.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs

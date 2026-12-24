@@ -3,7 +3,7 @@
 //! one before it does. If it isn't clear afterwards what became of it, somebody has to look.
 
 use crate::{
-    connections::{Connections, Limits, MeshyConnection, Service},
+    connections::{self, Connections, Limits, MeshyConnection, Service},
     meshy::{self, FileKind, Listed, MOST_WORDS, Picture, Stage, Wanted},
     web::{Problem, Web, Why},
 };
@@ -121,6 +121,31 @@ impl Made {
 pub(crate) fn needs_key(store: &Store) -> Result<bool, Error> {
     let all: Vec<Record<Made>> = store.records(MADE, None)?;
     Ok(all.iter().any(|one| one.body.state.goes_on()))
+}
+
+/// For a library that comes from a backup. What was going on then may have ended long ago, so
+/// nothing is sent, and Meshy is off until the user turns it on again.
+pub fn stop_all(changes: &Changes<'_>) -> Result<(), Error> {
+    let all: Vec<Record<Made>> = changes.records(MADE, None)?;
+    for mut one in all {
+        let made = &mut one.body;
+        match made.state {
+            State::Waiting => made.fail_unsent("It wasn't sent before this backup was made."),
+            State::Sending => {
+                made.state = State::Unclear;
+                let note = "It was being sent when this backup was made, so it isn't clear whether \
+                            Meshy got it. Studio won't send it again.";
+                made.note = Some(note.to_owned());
+            }
+            State::Making | State::Fetching => made.fail(
+                "It was being made when this backup was made. Look on Meshy's website what became \
+                 of it.",
+            ),
+            State::Ready | State::Failed | State::Unclear => continue,
+        }
+        changes.set_record(MADE, one.id, &one.body)?;
+    }
+    connections::disconnect(changes, Service::Meshy)
 }
 
 /// Called when there's something new to show. From any thread.

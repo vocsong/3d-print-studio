@@ -8,7 +8,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex, PoisonError};
-use studio_core::{Error, Secret, Secrets, Store, new_name};
+use studio_core::{Changes, Error, Secret, Secrets, Store, new_name};
 
 /// The most letters in a key.
 pub const MOST: usize = 1024;
@@ -169,6 +169,16 @@ const BAD_KEY: &str = "A key has up to 1,024 letters, digits and signs, and no s
 
 fn setting(service: Service) -> String {
     format!("connection.{}", service.id())
+}
+
+/// Turns a service off and forgets its key, in a library that isn't in use yet.
+pub(crate) fn disconnect(changes: &Changes<'_>, service: Service) -> Result<(), Error> {
+    let saved: Option<Saved> = changes.setting(&setting(service))?;
+    let Some(mut saved) = saved else {
+        return Ok(());
+    };
+    (saved.on, saved.key, saved.version) = (false, None, new_name());
+    changes.save_setting(&setting(service), &saved)
 }
 
 fn is_key(text: &str) -> bool {

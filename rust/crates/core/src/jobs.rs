@@ -154,6 +154,18 @@ pub(crate) fn recover(changes: &Changes<'_>, kind: Option<&str>) -> Result<(), E
     Ok(())
 }
 
+/// Ends everything that's waiting or was running, for a library that didn't get here in one piece.
+/// Only call this when nothing is active.
+pub(crate) fn cancel_all(changes: &Changes<'_>, reason: &str) -> Result<(), Error> {
+    changes.tx.execute(
+        "UPDATE jobs SET state = 'cancelled', cancel_requested = 1, error = ?1,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE state IN ('queued', 'running')",
+        [reason],
+    )?;
+    Ok(())
+}
+
 /// The kinds of jobs that are running now.
 pub(crate) type Active = Mutex<BTreeSet<String>>;
 

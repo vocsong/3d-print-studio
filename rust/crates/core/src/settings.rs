@@ -1,25 +1,28 @@
 //! What the user chose for the whole app, such as prices. Secrets don't belong here.
 
 use crate::{Changes, Error, Store};
-use rusqlite::OptionalExtension as _;
+use rusqlite::{Connection, OptionalExtension as _};
 use serde::{Serialize, de::DeserializeOwned};
 
 impl Store {
     /// `None` if it was never saved, or if it's from a version that saved something else.
     pub fn setting<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>, Error> {
-        let db = self.db()?;
-        let value: Option<String> = db
-            .query_row(
-                "SELECT value FROM settings WHERE name = ?1",
-                [name],
-                |row| row.get(0),
-            )
-            .optional()?;
-        Ok(value.and_then(|value| serde_json::from_str(&value).ok()))
+        read(&*self.db()?, name)
     }
 }
 
+fn read<T: DeserializeOwned>(db: &Connection, name: &str) -> Result<Option<T>, Error> {
+    let query = "SELECT value FROM settings WHERE name = ?1";
+    let value: Option<String> = db.query_row(query, [name], |row| row.get(0)).optional()?;
+    Ok(value.and_then(|value| serde_json::from_str(&value).ok()))
+}
+
 impl Changes<'_> {
+    /// See [`Store::setting`].
+    pub fn setting<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>, Error> {
+        read(&self.tx, name)
+    }
+
     pub fn save_setting(&self, name: &str, value: &impl Serialize) -> Result<(), Error> {
         self.tx.execute(
             "INSERT INTO settings (name, value) VALUES (?1, ?2)
