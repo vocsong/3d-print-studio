@@ -85,7 +85,6 @@ impl Link for Rigged {
 }
 
 struct Shop {
-    folder: tempfile::TempDir,
     store: Option<Arc<Store>>,
     printers: Option<Printers>,
     time: Arc<AtomicU64>,
@@ -96,6 +95,8 @@ struct Shop {
     before_order: BeforeOrder,
     printer: RecordId,
     slice: JobId,
+    /// Last, because it can only be deleted once nothing in it is open.
+    folder: tempfile::TempDir,
 }
 
 impl Shop {

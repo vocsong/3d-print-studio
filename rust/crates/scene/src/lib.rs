@@ -103,12 +103,15 @@ pub struct Object<F> {
     pub source: Option<Source>,
 }
 
+/// How many bytes say where a picture sits on one triangle: two 32-bit numbers for each corner.
+pub const PLACE_BYTES: usize = 24;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Texture<F> {
     /// A PNG file.
     pub image: F,
-    /// Where each corner of each triangle sits on the image: six 32-bit numbers a triangle.
+    /// Where each corner of each triangle sits on the image. See [`PLACE_BYTES`].
     pub corners: F,
     pub sampler: Sampler,
 }

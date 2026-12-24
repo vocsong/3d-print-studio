@@ -13,7 +13,7 @@ use std::{
     sync::{Arc, Condvar, Mutex},
 };
 use studio_app::{Engine, Reach};
-use studio_core::MemorySecrets;
+use studio_core::{Error, MemorySecrets, Store};
 use studio_printer::link::Trouble;
 use studio_providers::web::{Problem, Request, Web, Why};
 use studio_reference::repository;
@@ -219,7 +219,14 @@ fn an_answer_that_cannot_be_used_changes_nothing() {
     let started = std::time::Instant::now();
     drop(window);
     assert!(started.elapsed().as_secs() < 5);
+    // Until then the library is still in use, and right after that it isn't.
+    let open = || Store::open(folder.path());
+    assert!(matches!(open(), Err(Error::InUse)));
     model.says(Err(Why::Late));
+    while matches!(open(), Err(Error::InUse)) {
+        assert!(started.elapsed().as_secs() < 30);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
 }
 
 /// After a backup was restored, Studio opens the library again. A question that's still on its way

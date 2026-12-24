@@ -115,6 +115,15 @@ fn show_window(check: bool) -> eframe::Result {
     )
 }
 
+/// What the system's window calls files with this ending.
+fn kind_of_file(ending: &str) -> String {
+    match ending {
+        studio_ops::PROJECT_ENDING => "Studio project".to_owned(),
+        studio_ops::BACKUP_ENDING => "Studio backup".to_owned(),
+        _ => format!("{} file", ending.to_uppercase()),
+    }
+}
+
 /// Where this system keeps what apps save for one user.
 fn app_data() -> Option<PathBuf> {
     let folder = if cfg!(windows) {
@@ -142,7 +151,18 @@ fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> Studi
         match kind {
             Choose::Model => window
                 .set_title("Import a model")
-                .add_filter("3D models", &["stl", "step", "stp", "3mf", "glb", "gltf"])
+                .add_filter(
+                    "3D models and Studio projects",
+                    &[
+                        "stl",
+                        "step",
+                        "stp",
+                        "3mf",
+                        "glb",
+                        "gltf",
+                        studio_ops::PROJECT_ENDING,
+                    ],
+                )
                 .pick_file(),
             Choose::Picture => window
                 .set_title("Choose a picture")
@@ -158,8 +178,8 @@ fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> Studi
                 .add_filter("Studio backups", &[studio_ops::BACKUP_ENDING])
                 .pick_file(),
             Choose::Save { name, ending } => window
-                .set_title("Export")
-                .add_filter(format!("{} file", ending.to_uppercase()), &[ending])
+                .set_title("Save")
+                .add_filter(kind_of_file(ending), &[ending])
                 .set_file_name(name)
                 .save_file(),
         }

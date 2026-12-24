@@ -14,9 +14,10 @@ use studio_worker::{Limits, Worker};
 use tempfile::TempDir;
 
 struct Studio {
-    folder: TempDir,
     store: Store,
     project: ProjectId,
+    /// Last, because it can only be deleted once nothing in it is open.
+    folder: TempDir,
 }
 
 impl Studio {

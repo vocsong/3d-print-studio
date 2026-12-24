@@ -37,6 +37,19 @@ impl StagedAsset {
     pub fn size(&self) -> u64 {
         self.size
     }
+
+    pub fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
+    /// The same content, as another file.
+    pub fn named(&self, filename: &str, kind: &str) -> Self {
+        Self {
+            filename: display_name(filename),
+            kind: kind.to_owned(),
+            ..self.clone()
+        }
+    }
 }
 
 impl Store {
@@ -102,6 +115,11 @@ impl Store {
         Ok(assets)
     }
 
+    /// Reads a file that doesn't belong to anything yet.
+    pub fn read_staged(&self, staged: &StagedAsset) -> Result<Vec<u8>, Error> {
+        read_bytes(&self.root, &staged.sha256, staged.size)
+    }
+
     /// Reads a stored file, checking it still matches its fingerprint.
     pub fn read_asset(&self, id: AssetId) -> Result<Vec<u8>, Error> {
         read_blob(&self.root, &self.asset(id)?)
@@ -134,11 +152,15 @@ pub(crate) fn blob(root: &Path, sha256: &str) -> PathBuf {
 }
 
 fn read_blob(root: &Path, asset: &Asset) -> Result<Vec<u8>, Error> {
-    let file = open_blob(&blob(root, &asset.sha256), asset.size)?;
+    read_bytes(root, &asset.sha256, asset.size)
+}
+
+fn read_bytes(root: &Path, sha256: &str, size: u64) -> Result<Vec<u8>, Error> {
+    let file = open_blob(&blob(root, sha256), size)?;
     let mut bytes = Vec::new();
     // One byte more than expected, so a file that grew meanwhile is noticed but never loaded whole.
-    file.take(asset.size + 1).read_to_end(&mut bytes)?;
-    if hex(&Sha256::digest(&bytes)) != asset.sha256 {
+    file.take(size + 1).read_to_end(&mut bytes)?;
+    if hex(&Sha256::digest(&bytes)) != sha256 {
         return Err(Error::Damaged);
     }
     Ok(bytes)

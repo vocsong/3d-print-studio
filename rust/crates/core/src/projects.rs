@@ -1,8 +1,13 @@
 //! Projects are a chain of revisions. Every change, including undo, adds one.
 
-use crate::{Changes, Error, ProjectId, Store, library::clean_title, read_json};
+use crate::{
+    Changes, Error, ProjectId, Store,
+    library::{Details, clean_title},
+    read_json,
+};
 use rusqlite::{Connection, OptionalExtension as _, Row};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
@@ -59,6 +64,42 @@ pub struct Version {
     pub operation: Value,
     /// Such as `2026-12-23T08:15:30.123Z`.
     pub created_at: String,
+}
+
+/// A version with everything in it, to take it to another library.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Past {
+    pub scene: Value,
+    pub operation: Value,
+    /// When, as in [`Version::created_at`]. If it isn't a time, the version counts as new.
+    pub created_at: String,
+}
+
+/// Whether this is a time as the database writes it.
+fn is_time(text: &str) -> bool {
+    const FORM: &[u8] = b"0000-00-00T00:00:00.000Z";
+    let fits = |(have, want): (u8, &u8)| match want {
+        b'0' => have.is_ascii_digit(),
+        other => have == *other,
+    };
+    text.len() == FORM.len() && text.bytes().zip(FORM).all(fits)
+}
+
+/// Whether undo and redo lead to versions that are there already. `number` is this version's own.
+fn leads_back(operation: &Value, number: i64, undos: &BTreeSet<i64>) -> bool {
+    let earlier = |name: &str| {
+        let to = operation[name].as_i64();
+        to.is_some_and(|to| (1..number).contains(&to))
+    };
+    match operation["operation"].as_str() {
+        Some(UNDO) => earlier("revision") && earlier("undid"),
+        Some(REDO) => {
+            let next = &operation["next"];
+            let known = next.as_i64().is_some_and(|next| undos.contains(&next));
+            earlier("revision") && (next.is_null() || known)
+        }
+        _ => true,
+    }
 }
 
 /// Which revisions undo and redo would go to.
@@ -188,6 +229,23 @@ impl Store {
         Ok(versions.collect::<Result<_, _>>()?)
     }
 
+    /// Everything that a project has been, oldest first.
+    pub fn past(&self, id: ProjectId) -> Result<Vec<Past>, Error> {
+        let db = self.db()?;
+        let mut query = db.prepare(
+            "SELECT scene, operation, created_at FROM revisions WHERE project_id = ?1
+             ORDER BY number",
+        )?;
+        let past = query.query_map([id.0], |row| {
+            Ok(Past {
+                scene: read_json(0, &row.get::<_, String>(0)?)?,
+                operation: read_json(1, &row.get::<_, String>(1)?)?,
+                created_at: row.get(2)?,
+            })
+        })?;
+        Ok(past.collect::<Result<_, _>>()?)
+    }
+
     pub fn steps(&self, id: ProjectId) -> Result<Steps, Error> {
         let db = self.db()?;
         let current = find_project(&db, id)?.current_revision;
@@ -215,7 +273,41 @@ impl Changes<'_> {
             [clean_title(title)?],
         )?;
         let id = ProjectId(self.tx.last_insert_rowid());
-        self.insert_revision(id, 1, None, scene, operation)?;
+        self.insert_revision(id, 1, None, scene, operation, None)?;
+        Ok(id)
+    }
+
+    /// Adds a project that has a history already. Its versions keep their times, and their numbers,
+    /// so undo and redo still know where they lead.
+    pub fn bring_project(&self, details: &Details, versions: &[Past]) -> Result<ProjectId, Error> {
+        if versions.is_empty() {
+            return Err(Error::Invalid("There's nothing in that project."));
+        }
+        self.tx.execute(
+            "INSERT INTO projects (title, current_revision) VALUES (?1, ?2)",
+            (clean_title(&details.title)?, versions.len() as i64),
+        )?;
+        let id = ProjectId(self.tx.last_insert_rowid());
+        let mut undos = BTreeSet::new();
+        for (number, version) in (1..).zip(versions) {
+            let parent = (number > 1).then_some(number - 1);
+            let Past {
+                scene,
+                operation,
+                created_at,
+            } = version;
+            if !leads_back(operation, number, &undos) {
+                return Err(Error::Invalid(
+                    "That project's versions don't fit together.",
+                ));
+            }
+            if operation["operation"] == UNDO {
+                undos.insert(number);
+            }
+            let time = Some(&created_at[..]).filter(|time| is_time(time));
+            self.insert_revision(id, number, parent, scene, operation, time)?;
+        }
+        self.set_details(id, 1, details)?;
         Ok(id)
     }
 
@@ -232,7 +324,7 @@ impl Changes<'_> {
             return Err(Error::Stale { expected, current });
         }
         let number = current + 1;
-        self.insert_revision(id, number, Some(current), scene, operation)?;
+        self.insert_revision(id, number, Some(current), scene, operation, None)?;
         self.tx.execute(
             "UPDATE projects SET current_revision = ?2,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1",
@@ -279,16 +371,18 @@ impl Changes<'_> {
         parent: Option<i64>,
         scene: &Value,
         operation: &Value,
+        time: Option<&str>,
     ) -> Result<(), Error> {
         self.tx.execute(
-            "INSERT INTO revisions (project_id, number, parent, scene, operation)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO revisions (project_id, number, parent, scene, operation, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ifnull(?6, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))",
             (
                 id.0,
                 number,
                 parent,
                 scene.to_string(),
                 operation.to_string(),
+                time,
             ),
         )?;
         Ok(())

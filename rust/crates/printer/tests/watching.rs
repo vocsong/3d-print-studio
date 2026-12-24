@@ -85,12 +85,13 @@ impl Link for Watched {
 }
 
 struct Room {
-    folder: tempfile::TempDir,
     keys: Arc<Keys>,
     /// Where each connection went.
     went: Arc<Mutex<Vec<Address>>>,
     firmware: Arc<Mutex<String>>,
     printers: Option<Printers>,
+    /// Last, because it can only be deleted once nothing in it is open.
+    folder: tempfile::TempDir,
 }
 
 impl Room {

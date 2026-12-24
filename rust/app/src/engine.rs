@@ -26,6 +26,7 @@ use studio_export::{Export, Exported, export, export_file};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
+use studio_ops::{open_project, save_project};
 use studio_printer::{Printers, link::Picture, p2s::Certificate};
 use studio_providers::{
     Connections, Search, Site,
@@ -459,6 +460,19 @@ impl Engine {
             store.save(|changes| changes.add_asset(&staged))?;
             Ok(())
         })
+    }
+
+    /// Saves a project with all its versions, to open it on another computer.
+    pub fn save_project(&self, id: ProjectId, path: PathBuf) -> Working<Exported> {
+        self.work(false, move |store, check| {
+            save_project(store, id, &path, check)?;
+            Ok(Exported { notes: Vec::new() })
+        })
+    }
+
+    /// Adds a project from such a file to the library. Dropping the answer stops it.
+    pub fn open_project(&self, path: PathBuf) -> Working<ProjectId> {
+        self.work(true, move |store, check| open_project(store, &path, check))
     }
 
     /// Saves a file from the library for other programs.

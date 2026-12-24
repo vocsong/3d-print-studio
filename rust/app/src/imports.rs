@@ -2,7 +2,7 @@
 
 use crate::{
     Choose, ChooseFile, Go,
-    engine::{Engine, RECENT_JOBS},
+    engine::{Engine, RECENT_JOBS, Working},
     theme::{self, main_button},
 };
 use eframe::egui::{Id, Modal, Ui};
@@ -10,6 +10,7 @@ use std::{collections::HashSet, path::PathBuf};
 use studio_core::{Error, Job, JobId, JobState, ProjectId};
 use studio_import::{Format, IMPORT, ImportRequest, Place, import_request};
 use studio_mesh::Unit;
+use studio_ops::PROJECT_ENDING;
 use studio_scene::Origin;
 
 const UNITS: [(Unit, &str); 6] = [
@@ -27,6 +28,7 @@ pub struct Imports {
     asking: Option<Asking>,
     /// Read again when something changes.
     jobs: Vec<(Job, ImportRequest)>,
+    projects: Vec<Coming>,
     changes: u64,
     problem: Option<String>,
 }
@@ -37,6 +39,18 @@ struct Asking {
     unit: Unit,
     into: Option<Place>,
     origin: Option<Origin>,
+}
+
+/// A whole project from another computer. That isn't a job, because Studio doesn't keep the file.
+struct Coming {
+    name: String,
+    state: State,
+}
+
+enum State {
+    Reading(Working<ProjectId>),
+    Here(ProjectId),
+    Failed(String),
 }
 
 impl Imports {
@@ -52,7 +66,13 @@ impl Imports {
             return;
         };
         let name = file.file_name().unwrap_or_default().to_string_lossy();
-        if Format::of(&name) == Some(Format::Stl) {
+        let ending = file.extension().unwrap_or_default();
+        if ending.eq_ignore_ascii_case(PROJECT_ENDING) {
+            self.projects.push(Coming {
+                name: name.into_owned(),
+                state: State::Reading(engine.open_project(file)),
+            });
+        } else if Format::of(&name) == Some(Format::Stl) {
             self.asking = Some(Asking {
                 file,
                 unit: Unit::Millimetre,
@@ -85,6 +105,13 @@ impl Imports {
             ui.colored_label(theme::ERROR, problem);
         }
         let mut go = None;
+        self.projects.retain_mut(|project| {
+            let card = theme::card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                project.show(ui, &mut go)
+            });
+            card.inner
+        });
         for (job, request) in &self.jobs {
             // What was added to the open project can be seen right there.
             let seen = here.is_some_and(|here| request.into_project() == Some(here));
@@ -130,6 +157,43 @@ impl Imports {
         });
         if !shown.inner && !shown.should_close() {
             self.asking = Some(asking);
+        }
+    }
+}
+
+impl Coming {
+    /// Returns false once the user has seen it.
+    fn show(&mut self, ui: &mut Ui, go: &mut Option<Go>) -> bool {
+        if let State::Reading(work) = &self.state
+            && let Some(answer) = work.answer()
+        {
+            self.state = answer.map_or_else(State::Failed, State::Here);
+        }
+        let name = &self.name;
+        match &self.state {
+            State::Reading(_) => {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spinner();
+                    ui.label(format!("Reading {name}…"));
+                });
+                !ui.button("Cancel").clicked()
+            }
+            State::Here(id) => {
+                ui.label(format!("{name} is in your library."));
+                let buttons = ui.horizontal_wrapped(|ui| {
+                    let open = ui.button("Open it").clicked();
+                    if open {
+                        *go = Some(Go::Project(*id));
+                    }
+                    open | ui.button("Dismiss").clicked()
+                });
+                !buttons.inner
+            }
+            State::Failed(reason) => {
+                let text = format!("{name} wasn't opened. {reason}");
+                ui.colored_label(theme::ERROR, text);
+                !ui.button("Dismiss").clicked()
+            }
         }
     }
 }

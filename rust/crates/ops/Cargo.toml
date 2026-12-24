@@ -8,9 +8,11 @@ publish.workspace = true
 [dependencies]
 flate2 = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
 studio-core = { path = "../core" }
+studio-edit = { path = "../edit" }
+studio-mesh = { path = "../mesh" }
 studio-printer = { path = "../printer" }
 studio-providers = { path = "../providers" }
 studio-scene = { path = "../scene" }
