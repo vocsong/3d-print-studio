@@ -111,6 +111,10 @@ enum Go {
     /// The same, and it moves to this folder in between.
     Move(PathBuf),
     Library,
+    /// The library, where it asks for the name of a new project.
+    NewProject,
+    /// The library, to type what to look for.
+    FindInLibrary,
     Discover,
     Settings,
     History,
@@ -167,12 +171,33 @@ fn describe(graphics: Option<&RenderState>) -> String {
 /// What the search and the keys can do, whatever page is open.
 enum Do {
     Go(Go),
-    NewProject,
     Import,
-    FindInLibrary,
     Search,
     /// On the page of the open project.
     Project(project::Do),
+}
+
+/// What can be done on every page.
+fn everywhere() -> Vec<Command<Do>> {
+    let mut all = Vec::new();
+    for (name, keys, to) in [
+        ("Library", commands::LIBRARY, Go::Library),
+        ("Find a model", commands::DISCOVER, Go::Discover),
+        ("History", commands::HISTORY, Go::History),
+        ("Prints in the history", commands::NONE, Go::Prints),
+        ("Printers", commands::PRINTERS, Go::Printers(None)),
+        ("Filament", commands::FILAMENT, Go::Filament),
+        ("Settings", commands::SETTINGS, Go::Settings),
+    ] {
+        all.push(Command::new(name, keys, Do::Go(to)));
+    }
+    // A project has these keys too, and is asked first.
+    all.push(Command::new("Import model", commands::IMPORT, Do::Import));
+    let new = Do::Go(Go::NewProject);
+    all.push(Command::new("New project", commands::NEW, new));
+    let find = Do::Go(Go::FindInLibrary);
+    all.push(Command::new("Search the library", commands::FIND, find));
+    all
 }
 
 /// The search, and what it can find besides what's always there.
@@ -435,6 +460,7 @@ impl StudioApp {
         self.slices = slices::Slices::default();
         self.backups = Backups::default();
         self.watching = Watching::default();
+        self.busy = (0, false);
         (self.printers, self.printers_made) = (Vec::new(), None);
         self.problems.clear();
         // The old one has to be closed first. The folder can only be open once.
@@ -461,22 +487,7 @@ impl StudioApp {
             let here = project.commands().into_iter();
             all.extend(here.map(|command| command.map(Do::Project)));
         }
-        for (name, keys, to) in [
-            ("Library", commands::LIBRARY, Go::Library),
-            ("Find a model", commands::DISCOVER, Go::Discover),
-            ("History", commands::HISTORY, Go::History),
-            ("Prints in the history", commands::NONE, Go::Prints),
-            ("Printers", commands::PRINTERS, Go::Printers(None)),
-            ("Filament", commands::FILAMENT, Go::Filament),
-            ("Settings", commands::SETTINGS, Go::Settings),
-        ] {
-            all.push(Command::new(name, keys, Do::Go(to)));
-        }
-        // A project has these keys too, and is asked first.
-        all.push(Command::new("Import model", commands::IMPORT, Do::Import));
-        all.push(Command::new("New project", commands::NEW, Do::NewProject));
-        let find = Do::FindInLibrary;
-        all.push(Command::new("Search the library", commands::FIND, find));
+        all.extend(everywhere());
         all
     }
 
@@ -504,14 +515,6 @@ impl StudioApp {
                     projects: projects.map(|p| (p.id, p.title)).collect(),
                 });
             }
-            Do::NewProject => {
-                self.library.ask_for_new();
-                return Some(Go::Library);
-            }
-            Do::FindInLibrary => {
-                self.library.focus_search();
-                return Some(Go::Library);
-            }
         }
         None
     }
@@ -521,9 +524,11 @@ impl StudioApp {
         let Some(mut searching) = self.searching.take() else {
             let asking = context.memory(|memory| memory.top_modal_layer().is_some());
             // The project's own keys only count on its page, and it looks at them itself.
-            let mut all = self.commands();
-            all.retain(|command| !matches!(command.act, Do::Project(_)));
-            all.push(Command::new("Search", commands::SEARCH, Do::Search));
+            let all = || {
+                let mut all = everywhere();
+                all.push(Command::new("Search", commands::SEARCH, Do::Search));
+                all
+            };
             let what = (!asking).then(|| commands::pressed(context, all)).flatten();
             return what.and_then(|what| self.perform(what));
         };
@@ -560,8 +565,14 @@ impl StudioApp {
                 self.start_over();
                 return;
             }
-            Go::Library => {
+            Go::Library | Go::NewProject | Go::FindInLibrary => {
                 self.library.close_bin();
+                // Not before this: the user may have stayed where they were.
+                match to {
+                    Go::NewProject => self.library.ask_for_new(),
+                    Go::FindInLibrary => self.library.focus_search(),
+                    _ => {}
+                }
                 Page::Library
             }
             Go::Discover => Page::Discover(Box::default()),

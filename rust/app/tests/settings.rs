@@ -16,7 +16,7 @@ fn a_report_can_be_made_and_saved() {
     click(&mut window, "New project");
     type_into(&mut window, "Project name", "Grandma's lamp");
     click(&mut window, "Create");
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     click_there(&mut window, "Make a report");
     wait_until_it_says(&mut window, "What happened lately");
     // The page moves there by itself.
@@ -50,7 +50,7 @@ fn files_that_nothing_uses_can_be_deleted() {
     drop(store);
     let (mut window, _) = open(folder.path());
     window.run_steps(3);
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     wait_until_it_says(&mut window, "Nothing uses 1 file of 2.9 MB.");
     click_there(&mut window, "Delete them…");
     assert!(says(&window, "Delete 1 file for good?"));
@@ -76,7 +76,7 @@ fn the_slicer_can_be_somewhere_else() {
     };
     let (mut window, picked) = start(folder.path());
     window.run_steps(3);
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     // It may be on this computer or not.
     let looked = |window: &Window| !says(window, "Looking for Bambu Studio");
     wait_until(&mut window, looked);
@@ -91,7 +91,7 @@ fn the_slicer_can_be_somewhere_else() {
     drop(window);
     let (mut window, _) = start(folder.path());
     window.run_steps(3);
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     wait_until_it_says(&mut window, name);
     click_there(&mut window, "Use the usual place");
     wait_until(&mut window, |window| looked(window) && !says(window, name));
@@ -101,7 +101,7 @@ fn the_slicer_can_be_somewhere_else() {
     // Whoever starts Studio can say where it is. That comes first.
     let (mut window, _) = open(folder.path());
     window.run_steps(3);
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     wait_until(&mut window, looked);
     assert!(says(&window, "STUDIO_SLICER_FOLDER says where it is"));
     assert!(window.query_by_label("Choose its folder…").is_none());

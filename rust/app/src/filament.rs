@@ -105,7 +105,8 @@ pub fn choose_spool(
 
 /// A spool that's being added or changed.
 pub struct SpoolForm {
-    id: Option<RecordId>,
+    /// `None` for a new one.
+    before: Option<Record<Spool>>,
     spool: Spool,
     problem: Option<String>,
 }
@@ -116,7 +117,7 @@ impl SpoolForm {
         let tray = place.map(|(_, tray)| tray);
         let material = tray.and_then(|tray| tray.material.clone());
         Self {
-            id: None,
+            before: None,
             spool: Spool {
                 name: String::new(),
                 material: material.unwrap_or_else(|| MATERIALS[0].to_owned()),
@@ -136,7 +137,7 @@ impl SpoolForm {
 
     fn change(spool: &Record<Spool>) -> Self {
         Self {
-            id: Some(spool.id),
+            before: Some(spool.clone()),
             spool: spool.body.clone(),
             problem: None,
         }
@@ -154,7 +155,7 @@ impl SpoolForm {
 
     fn show_inside(&mut self, ui: &mut Ui, engine: &Engine) -> bool {
         let spool = &mut self.spool;
-        ui.strong(match self.id {
+        ui.strong(match self.before {
             Some(_) => "Change this spool",
             None => "Add a spool",
         });
@@ -173,7 +174,7 @@ impl SpoolForm {
             let colour = ui.color_edit_button_srgb(&mut spool.colour);
             colour.widget_info(|| WidgetInfo::labeled(Role::ColorWell, true, "Colour"));
         });
-        let new = self.id.is_none() && spool.left == spool.grams;
+        let new = self.before.is_none() && spool.left == spool.grams;
         let grams = 1.0..=MOST_GRAMS;
         number(
             ui,
@@ -207,7 +208,7 @@ impl SpoolForm {
             "Weigh the spool and take off what an empty one weighs, often about 250 g, to know \
              what's on it. Without a price, the usual one for its material counts.",
         );
-        if self.id.is_some() {
+        if self.before.is_some() {
             ui.checkbox(&mut spool.empty, "It's used up");
         }
         if let Some(problem) = &self.problem {
@@ -216,12 +217,13 @@ impl SpoolForm {
         let mut done = false;
         ui.horizontal(|ui| {
             if main_button(ui, "Save").clicked() {
-                let saved = engine.step(|changes| save_spool(changes, self.id, &self.spool));
+                let before = self.before.as_ref();
+                let saved = engine.step(|changes| save_spool(changes, before, &self.spool));
                 done = saved.is_ok();
                 self.problem = saved.err().map(|error| error.to_string());
             }
             done |= ui.button("Close").clicked();
-            if let Some(id) = self.id {
+            if let Some(id) = self.before.as_ref().map(|before| before.id) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let delete = ui.button("Delete it");
                     let about = "For one that was added by mistake. Prints keep their costs.";

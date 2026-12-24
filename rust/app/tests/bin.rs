@@ -162,7 +162,7 @@ fn files_that_were_sliced_long_ago_can_be_deleted() {
     let settings = || {
         let (mut window, _) = open(folder.path());
         window.run_steps(3);
-        click(&mut window, "Settings");
+        open_settings(&mut window);
         wait_until_it_says(&mut window, "Your library");
         // It's counted in the background.
         for _ in 0..20 {

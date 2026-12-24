@@ -254,7 +254,10 @@ impl<T: DeserializeOwned> Reader<T> {
         }
         let list: List<T> = serde_json::from_slice(&text).map_err(|_| other())?;
         let mut names = HashSet::new();
-        if list.files.len() > MOST_FILES || !list.files.iter().all(|f| names.insert(&f.name)) {
+        let mut files = list.files.iter();
+        // Larger ones can't be in it, and their sum could be more than fits in a number.
+        let fine = files.all(|file| file.size <= MOST_SIZE && names.insert(&file.name));
+        if list.files.len() > MOST_FILES || !fine {
             return Err(other());
         }
         Ok(Self {
@@ -435,6 +438,29 @@ mod tests {
         assert!(matches!(change(&|f| f.size = 6), Err(Error::Damaged)));
         let other = |f: &mut Entry| f.sha256 = hex(&Sha256::digest(b"other"));
         assert!(matches!(change(&other), Err(Error::Damaged)));
+    }
+
+    #[test]
+    fn sizes_that_nothing_has_are_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("pack");
+        let open = |size: u64| {
+            let mut list = list(&FILES);
+            list.files.iter_mut().for_each(|file| file.size = size);
+            let text = serde_json::to_vec(&list).unwrap();
+            let mut out = GzEncoder::new(File::create(&path).unwrap(), Compression::fast());
+            out.write_all(&head(LIST, text.len() as u64).unwrap())
+                .unwrap();
+            out.write_all(&text).unwrap();
+            out.write_all(&[0; BLOCK][..padding(text.len() as u64)])
+                .unwrap();
+            out.finish().unwrap();
+            Reader::<u32>::open(&path, "test", 2)
+        };
+        assert!(open(MOST_SIZE).is_ok());
+        for size in [MOST_SIZE + 1, u64::MAX / 2, u64::MAX] {
+            assert!(open(size).is_err(), "{size}");
+        }
     }
 
     #[test]

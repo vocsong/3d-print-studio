@@ -34,6 +34,7 @@ pub enum Change {
     Moved([f64; 3]),
     /// The ids of the plates it's on.
     Plate([String; 2]),
+    /// Both can have the same number, if that's another filament now.
     Filament([Option<u32>; 2]),
     /// The colours or the filaments of single triangles, or where supports and seams go.
     Paint,
@@ -57,8 +58,10 @@ fn linear<F>(object: &Object<F>) -> [[f64; 3]; 3] {
     object.transform.rows().map(|[x, y, z, _]| [x, y, z])
 }
 
-fn changes<F: PartialEq>(old: &Object<F>, new: &Object<F>) -> Vec<Change> {
+/// `others` are the filaments that aren't what they were before, although their numbers are the same.
+fn changes<F: PartialEq>(old: &Object<F>, new: &Object<F>, others: &[u32]) -> Vec<Change> {
     let mut all = Vec::new();
+    let is_other = |id: &u32| others.contains(id);
     if old.name != new.name {
         all.push(Change::Name(old.name.clone()));
     }
@@ -83,7 +86,7 @@ fn changes<F: PartialEq>(old: &Object<F>, new: &Object<F>) -> Vec<Change> {
             to[axis] - from[axis]
         })));
     }
-    if old.filament != new.filament {
+    if old.filament != new.filament || new.filament.as_ref().is_some_and(is_other) {
         all.push(Change::Filament([old.filament, new.filament]));
     }
     // Triangles have other numbers in another shape, so their paint can't be compared.
@@ -98,6 +101,7 @@ fn changes<F: PartialEq>(old: &Object<F>, new: &Object<F>) -> Vec<Change> {
     };
     let painted = if old.mesh == new.mesh {
         old.face_filaments != new.face_filaments
+            || new.face_filaments.values().any(is_other)
             || old.support_paint != new.support_paint
             || old.seam_paint != new.seam_paint
             || old.vendor_paint != new.vendor_paint
@@ -129,12 +133,15 @@ fn plate_of<F>(scene: &Scene<F>, id: u32) -> Option<&str> {
 /// Objects keep their numbers from one version to the next. In the order of the later version, and
 /// what's gone comes last.
 pub fn compare<F: PartialEq>(before: &Scene<F>, after: &Scene<F>) -> Vec<Difference> {
+    let filaments = after.filaments.iter();
+    let others = filaments.filter(|filament| !before.filaments.contains(filament));
+    let others: Vec<u32> = others.map(|filament| filament.id).collect();
     let mut all = Vec::new();
     for new in &after.objects {
         let what = match find(before, new.id) {
             None => What::New,
             Some(old) => {
-                let mut changes = changes(old, new);
+                let mut changes = changes(old, new, &others);
                 let plates = [plate_of(before, new.id), plate_of(after, new.id)];
                 if let [Some(from), Some(to)] = plates
                     && from != to
@@ -269,6 +276,29 @@ mod tests {
             [Change::Paint]
         );
         assert_eq!(changed(|part| part.printable = false), [Change::Use]);
+    }
+
+    /// The part itself is the same, but it wouldn't look the same.
+    #[test]
+    fn a_filament_that_changed_is_found_in_its_parts() {
+        let mut painted = part(2);
+        painted.filament = None;
+        painted.face_filaments.insert(3, 1);
+        let mut without = part(3);
+        without.filament = None;
+        let before = scene(vec![part(1), painted, without]);
+        let mut after = before.clone();
+        after.filaments[0].colour = [255, 0, 0, 255];
+        let found = compare(&before, &after).into_iter();
+        let found: Vec<_> = found.map(|one| (one.object, one.what)).collect();
+        let filament = Change::Filament([Some(1), Some(1)]);
+        assert_eq!(
+            found,
+            [
+                (1, What::Changed(vec![filament])),
+                (2, What::Changed(vec![Change::Paint])),
+            ]
+        );
     }
 
     #[test]

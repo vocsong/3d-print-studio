@@ -295,10 +295,11 @@ fn describe(loaded: &Loaded, one: &Difference) -> String {
     };
     let filament = |scene: &Scene<i64>, id: &Option<u32>| {
         let Some(id) = id else {
-            return "none".to_owned();
+            return ("none".to_owned(), None);
         };
         let found = scene.filaments.iter().find(|filament| filament.id == *id);
-        found.map_or("another one".to_owned(), crate::project::filament_label)
+        let label = found.map_or("another one".to_owned(), crate::project::filament_label);
+        (label, found.map(|filament| filament.colour))
     };
     let plate = |scene: &Scene<i64>, id: &str| {
         let at = scene.plates.iter().position(|plate| plate.id == id);
@@ -328,13 +329,59 @@ fn describe(loaded: &Loaded, one: &Difference) -> String {
                 plate(before, old)
             )
         }
-        Change::Filament([old, new]) => format!(
-            "Its filament is {} instead of {}.",
-            filament(after, new),
-            filament(before, old)
-        ),
+        Change::Filament([old, new]) => match (filament(before, old), filament(after, new)) {
+            (old, new) if old == new => "It has another filament of the same kind.".to_owned(),
+            ((old, _), (new, _)) if old == new => "Its filament has another colour.".to_owned(),
+            ((old, _), (new, _)) => format!("Its filament is {new} instead of {old}."),
+        },
         Change::Paint => "It's painted differently.".to_owned(),
         Change::Use => "It prints differently.".to_owned(),
     });
     said.collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use studio_scene::Filament;
+
+    #[test]
+    fn a_filament_is_told_apart_from_the_one_before() {
+        let filament = |id, name: Option<&str>, blue| Filament {
+            id,
+            material: "PLA".to_owned(),
+            name: name.map(str::to_owned),
+            colour: [0, 0, blue, 255],
+        };
+        let said = |old: Filament, new: Filament| {
+            let [mut before, mut after] = [(); 2].map(|()| Scene::<i64>::blank());
+            let change = Change::Filament([Some(old.id), Some(new.id)]);
+            (before.filaments, after.filaments) = (vec![old], vec![new]);
+            let loaded = Loaded {
+                title: String::new(),
+                scenes: [before, after],
+                now: 2,
+                differences: Vec::new(),
+            };
+            let one = Difference {
+                object: 1,
+                name: String::new(),
+                what: What::Changed(vec![change]),
+            };
+            describe(&loaded, &one)
+        };
+        let sky = || filament(1, Some("Sky"), 200);
+        assert_eq!(
+            said(filament(1, None, 0), sky()),
+            "Its filament is Sky (PLA) instead of PLA."
+        );
+        assert_eq!(
+            said(filament(1, Some("Sky"), 90), sky()),
+            "Its filament has another colour."
+        );
+        assert_eq!(
+            said(filament(2, Some("Sky"), 200), sky()),
+            "It has another filament of the same kind."
+        );
+    }
 }

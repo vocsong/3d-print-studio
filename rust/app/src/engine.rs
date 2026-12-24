@@ -568,10 +568,15 @@ impl Engine {
         self.work(false, move |store, _| count_old_work(store, &before))
     }
 
-    /// Deletes projects that are in the bin, and says how much room that made.
+    /// Deletes projects that are in the bin, and says how much room that made. The user was sure
+    /// about that, so it goes on even if nobody waits for the answer.
     pub fn delete_projects(&self, ids: Vec<ProjectId>) -> Working<Amount> {
         self.work(true, move |store, check| {
-            delete_projects(store, &ids, check)
+            let check = || match check() {
+                Err(Error::Cancelled) => Ok(()),
+                other => other,
+            };
+            delete_projects(store, &ids, &check)
         })
     }
 
@@ -824,6 +829,27 @@ mod tests {
     use std::{cell::Cell, time::Duration};
     use studio_reference::repository;
     use studio_scene::FileKind;
+
+    #[test]
+    fn projects_are_deleted_even_if_nobody_waits_for_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let scene = serde_json::to_value(Scene::<i64>::blank()).unwrap();
+        let add = |changes: &Changes<'_>| changes.create_project("Lamp", &scene, &Value::Null);
+        let [gone, other] = [0; 2].map(|_| store.save(add).unwrap());
+        store.save(|changes| changes.put_in_bin(gone)).unwrap();
+        let worker = Worker::this_program().unwrap();
+        let engine = Engine::start(store, worker, None, Arc::new(|| {}));
+        let engine = engine.unwrap();
+        // The user is on another page right away.
+        drop(engine.delete_projects(vec![gone]));
+        let started = std::time::Instant::now();
+        while engine.store.project(gone).is_ok() {
+            assert!(started.elapsed() < Duration::from_secs(20));
+            thread::sleep(Duration::from_millis(5));
+        }
+        engine.store.project(other).unwrap();
+    }
 
     #[test]
     fn reading_stops_when_nobody_wants_the_shapes_any_more() {

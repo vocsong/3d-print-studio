@@ -190,10 +190,21 @@ fn find<'a>(window: &'a Window, role: Option<Role>, label: &'a str) -> Node<'a> 
 /// Scrolls until this can be seen, as people do before they click something. The page moves there by
 /// itself.
 pub fn see(window: &mut Window, role: Option<Role>, label: &str) {
-    let screen = window.ctx.content_rect();
+    let mut screen = window.ctx.content_rect();
+    // Pages end a little above that, and what's further down is hidden.
+    screen.max.y -= 18.0;
     if !screen.contains_rect(find(window, role, label).rect()) {
         find(window, role, label).scroll_to_me();
         window.run_steps(12);
+    }
+    // A question in the middle of the window moves one frame after it got longer. A click before
+    // that would miss.
+    for _ in 0..10 {
+        let before = find(window, role, label).rect();
+        window.run_steps(1);
+        if find(window, role, label).rect() == before {
+            break;
+        }
     }
 }
 
@@ -279,6 +290,13 @@ pub fn press(window: &mut Window, label: &str) {
     see(window, Some(Role::Button), label);
     window.get_by_role_and_label(Role::Button, label).click();
     window.run_steps(4);
+}
+
+/// Opens the settings, once everything there is where it stays. Something that moves just when it's
+/// clicked is missed.
+pub fn open_settings(window: &mut Window) {
+    click(window, "Settings");
+    wait_until(window, |window| !says(window, "Looking for Bambu Studio"));
 }
 
 /// For when several things have the same name.
@@ -399,6 +417,7 @@ pub fn click_there(window: &mut Window, label: &str) {
 
 /// Picks one of several choices.
 pub fn pick(window: &mut Window, label: &str) {
+    see(window, Some(Role::RadioButton), label);
     window
         .get_by_role_and_label(Role::RadioButton, label)
         .click();

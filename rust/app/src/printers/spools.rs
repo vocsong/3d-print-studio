@@ -115,7 +115,7 @@ fn put(
             } else {
                 continue;
             }
-            save_spool(changes, Some(spool.id), &body)?;
+            save_spool(changes, Some(spool), &body)?;
         }
         Ok(())
     })

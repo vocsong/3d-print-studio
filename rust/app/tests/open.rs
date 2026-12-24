@@ -231,7 +231,7 @@ fn models_that_appear_in_a_folder_are_imported() {
         std::fs::copy(model(name), downloads.path().join(name)).unwrap();
     };
     save("cube.glb");
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     let choice = "Import models that appear in a folder";
     *picked.lock().unwrap() = Some(folder.path().join("assets"));
     click_there(&mut window, choice);
@@ -253,7 +253,7 @@ fn models_that_appear_in_a_folder_are_imported() {
     }
     // This one was there before.
     assert!(window.query_by_label("Open cube").is_none());
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     click_there(&mut window, choice);
     assert!(!says(&window, name));
 }

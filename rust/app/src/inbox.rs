@@ -11,7 +11,6 @@ use studio_ops::{BACKUP_ENDING, PROJECT_ENDING};
 
 /// What was opened with Studio. That can happen at any time, from any thread, and before there's a
 /// library to put it in.
-
 #[derive(Clone, Default)]
 pub struct Inbox(Arc<Inside>);
 

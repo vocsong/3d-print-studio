@@ -98,6 +98,8 @@ struct Loaded {
     scene: Scene<i64>,
     steps: Steps,
     versions: Vec<Version>,
+    /// See [`commands::has_more`]. That looks at every painted triangle, so not for each frame.
+    more: bool,
 }
 
 /// What the view shows, so it only changes when this does.
@@ -716,7 +718,7 @@ impl ProjectPage {
             }
             let about = "Shares everything out again, with one filament on each plate, because that's \
                          what can be sliced.";
-            if self.has_more(scene) && ui.button("Arrange all").on_hover_text(about).clicked() {
+            if loaded.more && ui.button("Arrange all").on_hover_text(about).clicked() {
                 todo = Some(Do::Act(Act::Do(self.arrange(true))));
             }
             if ui.button("Check").clicked() {
@@ -1080,6 +1082,7 @@ fn load(engine: &Engine, id: ProjectId) -> Result<Loaded, Error> {
     Ok(Loaded {
         steps: engine.store.steps(id)?,
         versions: engine.store.versions(id, VERSIONS)?,
+        more: commands::has_more(&scene),
         project,
         scene,
     })

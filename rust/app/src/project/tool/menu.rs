@@ -33,7 +33,7 @@ pub struct Item<'a, T> {
 }
 
 impl<'a, T> Item<'a, T> {
-    fn new(name: impl Into<String>, make: impl Fn() -> T + 'a) -> Self {
+    pub fn new(name: impl Into<String>, make: impl Fn() -> T + 'a) -> Self {
         Self {
             name: name.into(),
             about: "",

@@ -81,7 +81,7 @@ fn the_library_can_move_to_another_drive() {
     click(&mut window, "Use this folder");
     let model = |name: &str| repository().join("rust/reference/inputs").join(name);
     import(&mut window, &picked, &model("cube.glb"));
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     assert!(!says(&window, "from before it moved"));
     // It can't go into itself.
     *picked.lock().unwrap() = Some(usual.join("assets"));
@@ -105,7 +105,7 @@ fn the_library_can_move_to_another_drive() {
     assert!(window.query_by_label("Open cube").is_some());
     assert!(is_library(elsewhere.path()) && is_library(&usual));
 
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     assert!(says(&window, name(elsewhere.path())));
     assert!(says(&window, "One from before it moved is still in"));
     shot(&mut window, "library-moved");
