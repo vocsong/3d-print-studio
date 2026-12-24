@@ -134,6 +134,27 @@ fn a_program_that_goes_too_far_is_stopped() {
     assert!((4..16).contains(&bites), "{bites} bites of 16 MiB");
 }
 
+/// On a second drive, people may usually change what's in a folder, but not who may use it.
+#[test]
+fn it_also_works_on_another_drive() {
+    let folder = tempfile::tempdir().unwrap();
+    let set = Command::new("icacls.exe")
+        .arg(folder.path())
+        .args(["/inheritance:r", "/grant", "*S-1-5-11:(OI)(CI)M", "/Q"])
+        .output()
+        .unwrap();
+    assert!(set.status.success(), "{set:?}");
+    let stage = stage(folder.path());
+    let ended = run(
+        &stage.join("program.exe"),
+        &["look", "9", "9", "nothing", "nothing"],
+        &stage,
+        &name("drive"),
+        &LIMITS,
+    );
+    assert!(ended.unwrap().output.contains("works true"));
+}
+
 /// If Studio crashes, or its helper is stopped, the slicer must not go on by itself.
 #[test]
 fn it_ends_together_with_the_one_that_started_it() {
