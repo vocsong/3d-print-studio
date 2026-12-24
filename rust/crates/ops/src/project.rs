@@ -23,7 +23,7 @@ use studio_mesh::{Bounds, Mesh, Transform, Unit};
 use studio_scene::{FileKind, PLACE_BYTES, Scene};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// What the names of these files end with.
 pub const PROJECT_ENDING: &str = "studio-project";
@@ -78,7 +78,7 @@ fn stored(sha256: &str) -> String {
 }
 
 /// The files that a scene names, and what each is for.
-fn files_of(scene: &Scene<i64>) -> BTreeSet<(i64, FileKind)> {
+pub(crate) fn files_of(scene: &Scene<i64>) -> BTreeSet<(i64, FileKind)> {
     let mut found = BTreeSet::new();
     let Ok(_) = scene.clone().map_files(|kind, file| {
         found.insert((file, kind));

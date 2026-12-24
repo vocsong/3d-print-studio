@@ -21,6 +21,8 @@ pub struct Project {
     pub details_version: i64,
     /// Such as `2026-12-23T08:15:30.123Z`.
     pub updated_at: String,
+    /// When it was put in the bin, if it's there. Then it isn't in the library.
+    pub binned_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -32,7 +34,7 @@ pub struct Revision {
 }
 
 pub(crate) const COLUMNS: &str =
-    "id, title, current_revision, collection, tags, details_version, updated_at";
+    "id, title, current_revision, collection, tags, details_version, updated_at, binned_at";
 
 pub(crate) fn read_project(row: &Row<'_>) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -43,7 +45,22 @@ pub(crate) fn read_project(row: &Row<'_>) -> rusqlite::Result<Project> {
         tags: read_json(4, &row.get::<_, String>(4)?)?,
         details_version: row.get(5)?,
         updated_at: row.get(6)?,
+        binned_at: row.get(7)?,
     })
+}
+
+fn find_past(db: &Connection, id: ProjectId) -> Result<Vec<Past>, Error> {
+    let mut query = db.prepare(
+        "SELECT scene, operation, created_at FROM revisions WHERE project_id = ?1 ORDER BY number",
+    )?;
+    let past = query.query_map([id.0], |row| {
+        Ok(Past {
+            scene: read_json(0, &row.get::<_, String>(0)?)?,
+            operation: read_json(1, &row.get::<_, String>(1)?)?,
+            created_at: row.get(2)?,
+        })
+    })?;
+    Ok(past.collect::<Result<_, _>>()?)
 }
 
 pub(crate) fn find_project(db: &Connection, id: ProjectId) -> Result<Project, Error> {
@@ -196,7 +213,7 @@ impl Store {
         find_project(&*self.db()?, id)
     }
 
-    /// Most recently changed first.
+    /// All of them, also those in the bin. Most recently changed first.
     pub fn projects(&self) -> Result<Vec<Project>, Error> {
         let db = self.db()?;
         let mut query = db.prepare(&format!(
@@ -229,21 +246,20 @@ impl Store {
         Ok(versions.collect::<Result<_, _>>()?)
     }
 
+    /// What's in the bin. What was put there last comes first.
+    pub fn bin(&self) -> Result<Vec<Project>, Error> {
+        let db = self.db()?;
+        let mut query = db.prepare(&format!(
+            "SELECT {COLUMNS} FROM projects WHERE binned_at IS NOT NULL
+             ORDER BY binned_at DESC, id DESC"
+        ))?;
+        let projects = query.query_map([], read_project)?;
+        Ok(projects.collect::<Result<_, _>>()?)
+    }
+
     /// Everything that a project has been, oldest first.
     pub fn past(&self, id: ProjectId) -> Result<Vec<Past>, Error> {
-        let db = self.db()?;
-        let mut query = db.prepare(
-            "SELECT scene, operation, created_at FROM revisions WHERE project_id = ?1
-             ORDER BY number",
-        )?;
-        let past = query.query_map([id.0], |row| {
-            Ok(Past {
-                scene: read_json(0, &row.get::<_, String>(0)?)?,
-                operation: read_json(1, &row.get::<_, String>(1)?)?,
-                created_at: row.get(2)?,
-            })
-        })?;
-        Ok(past.collect::<Result<_, _>>()?)
+        find_past(&*self.db()?, id)
     }
 
     pub fn steps(&self, id: ProjectId) -> Result<Steps, Error> {
@@ -260,6 +276,44 @@ impl Changes<'_> {
 
     pub fn revision(&self, id: ProjectId, number: i64) -> Result<Revision, Error> {
         find_revision(&self.tx, id, number)
+    }
+
+    /// See [`Store::past`].
+    pub fn past(&self, id: ProjectId) -> Result<Vec<Past>, Error> {
+        find_past(&self.tx, id)
+    }
+
+    /// Takes a project out of the library. Everything about it stays the way it is.
+    pub fn put_in_bin(&self, id: ProjectId) -> Result<(), Error> {
+        find_project(&self.tx, id)?;
+        self.tx.execute(
+            "UPDATE projects SET binned_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE id = ?1 AND binned_at IS NULL",
+            [id.0],
+        )?;
+        Ok(())
+    }
+
+    pub fn take_out_of_bin(&self, id: ProjectId) -> Result<(), Error> {
+        find_project(&self.tx, id)?;
+        let query = "UPDATE projects SET binned_at = NULL WHERE id = ?1";
+        self.tx.execute(query, [id.0])?;
+        Ok(())
+    }
+
+    /// Deletes a project that's in the bin, with all its versions. Its files stay, and so do its
+    /// jobs, because only others know which those are.
+    pub fn delete_project(&self, id: ProjectId) -> Result<(), Error> {
+        if find_project(&self.tx, id)?.binned_at.is_none() {
+            return Err(Error::Invalid("Only a project in the bin can be deleted."));
+        }
+        for query in [
+            "DELETE FROM revisions WHERE project_id = ?1",
+            "DELETE FROM projects WHERE id = ?1",
+        ] {
+            self.tx.execute(query, [id.0])?;
+        }
+        Ok(())
     }
 
     pub fn create_project(

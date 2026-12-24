@@ -19,14 +19,14 @@ use std::{
     thread::{self, JoinHandle},
 };
 use studio_core::{
-    AssetId, Changes, Error, JobId, JobState, ProjectId, RecordId, RunningJob, Store, Unused,
+    Amount, AssetId, Changes, Error, JobId, JobState, ProjectId, RecordId, RunningJob, Store,
 };
 use studio_edit::{Edit, Preview, Saved, record, suggest::TASK};
 use studio_export::{Export, Exported, export, export_file};
 use studio_import::{IMPORT, Place, import, import_request, queue_import, save_import};
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
-use studio_ops::{Log, Seen, open_project, report, save_project};
+use studio_ops::{Log, Seen, count_old_work, delete_projects, open_project, report, save_project};
 use studio_printer::{Printers, link::Picture, p2s::Certificate};
 use studio_providers::{
     Connections, Search, Site,
@@ -506,8 +506,28 @@ impl Engine {
     }
 
     /// Counts the stored files that nothing uses.
-    pub fn count_unused(&self) -> Working<Unused> {
+    pub fn count_unused(&self) -> Working<Amount> {
         self.work(false, |store, _| store.unused())
+    }
+
+    /// Counts what [`studio_ops::delete_old_work`] would delete.
+    pub fn count_old_work(&self, before: String) -> Working<Amount> {
+        self.work(false, move |store, _| count_old_work(store, &before))
+    }
+
+    /// Deletes projects that are in the bin, and says how much room that made.
+    pub fn delete_projects(&self, ids: Vec<ProjectId>) -> Working<Amount> {
+        self.work(true, move |store, check| {
+            delete_projects(store, &ids, check)
+        })
+    }
+
+    /// Deletes a print file that was kept.
+    pub fn delete_print_file(&self, file: AssetId) -> Working<()> {
+        self.work(true, move |store, _| {
+            store.save(|changes| changes.delete_asset(file))?;
+            store.delete_unused().map(drop)
+        })
     }
 
     /// Uses this one without looking. The tests have one that isn't there.

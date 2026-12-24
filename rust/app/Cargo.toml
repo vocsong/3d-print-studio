@@ -39,6 +39,7 @@ winresource = "0.1"
 
 [dev-dependencies]
 egui_kittest = { version = "=0.38.1", features = ["eframe", "wgpu"] }
+rusqlite = "0.44"
 studio-cad = { path = "../crates/cad" }
 studio-reference = { path = "../reference" }
 studio-slicer = { path = "../crates/slicer", features = ["made-up"] }

@@ -2,7 +2,8 @@
 
 use crate::link::{Action, Doing, Place, Receipt, Tray};
 use serde::{Deserialize, Serialize};
-use studio_core::{Changes, Error, Record};
+use std::collections::BTreeSet;
+use studio_core::{Changes, Error, JobId, Record};
 
 pub const PRINTER: &str = "printer";
 
@@ -18,6 +19,21 @@ pub fn hold_all(changes: &Changes<'_>) -> Result<(), Error> {
     }
     Ok(())
 }
+
+/// The slices that a printer waits for, or that somebody may have to print again because it isn't
+/// clear whether they started.
+pub fn still_needed(changes: &Changes<'_>) -> Result<BTreeSet<JobId>, Error> {
+    let mut needed = BTreeSet::new();
+    let printers: Vec<Record<PrinterRecord>> = changes.records(PRINTER, None)?;
+    for printer in printers.iter().filter(|printer| !printer.body.removed) {
+        let prints: Vec<Record<PrintRecord>> = changes.records(PRINT, Some(printer.id))?;
+        let open = |stage: Stage| stage == Stage::Waiting || stage.is_under_way();
+        let prints = prints.iter().filter(|print| open(print.body.stage));
+        needed.extend(prints.map(|print| JobId(print.body.slice)));
+    }
+    Ok(needed)
+}
+
 /// These belong to a printer.
 pub const PRINT: &str = "print";
 pub const ORDER: &str = "printer-order";

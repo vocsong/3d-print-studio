@@ -210,6 +210,16 @@ impl Changes<'_> {
         )?;
         Ok(AssetId(self.tx.last_insert_rowid()))
     }
+
+    /// Forgets a file that nothing names any more. Its content goes with the next
+    /// [`Store::delete_unused`], unless another file has the same.
+    pub fn delete_asset(&self, id: AssetId) -> Result<(), Error> {
+        let query = "DELETE FROM assets WHERE id = ?1";
+        match self.tx.execute(query, [id.0])? {
+            1 => Ok(()),
+            _ => Err(Error::NotFound("file")),
+        }
+    }
 }
 
 pub(crate) fn copy_hashing(

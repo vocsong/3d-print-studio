@@ -1,5 +1,5 @@
-//! Ends the program in the middle of a backup or a restore, at every point where it could stop,
-//! and looks at what's there afterwards.
+//! Ends the program in the middle of a backup, a restore or a deletion, at every point where it could
+//! stop, and looks at what's there afterwards.
 
 mod common;
 
@@ -11,7 +11,9 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 use studio_core::{Error, ProjectId, Store};
-use studio_ops::{look_at_backup, open_project, restore_backup, save_project, write_backup};
+use studio_ops::{
+    delete_projects, look_at_backup, open_project, restore_backup, save_project, write_backup,
+};
 
 const WHAT: &str = "STUDIO_CRASH_TEST_WHAT";
 const FOLDER: &str = "STUDIO_CRASH_TEST_FOLDER";
@@ -47,6 +49,7 @@ fn child_process() {
             drop(restore_backup(&store, &folder.join("good"), &progress, &check).unwrap());
         }
         "save" => save_project(&store, ProjectId(1), &folder.join("new"), &check).unwrap(),
+        "delete" => drop(delete_projects(&store, &[ProjectId(1)], &check).unwrap()),
         _ => drop(open_project(&store, &folder.join("good"), &check).unwrap()),
     }
     drop(store);
@@ -139,4 +142,11 @@ fn a_project_moves_completely_or_not_at_all() {
         assert_eq!(titles(folder.path()).len(), 1 + usize::from(done), "{step}");
     });
     assert!(steps > 2, "{steps}");
+
+    let bin = |store: &Store| store.save(|c| c.put_in_bin(ProjectId(1)));
+    bin(&Store::open(&path).unwrap()).unwrap();
+    let steps = at_every_step("delete", folder.path(), |done, step| {
+        assert_eq!(titles(folder.path()).len(), 2 - usize::from(done), "{step}");
+    });
+    assert!(steps > 0, "{steps}");
 }

@@ -908,7 +908,11 @@ impl Shared {
 
     /// Everything about a print that comes from its slice.
     fn read_slice(&self, slice: JobId) -> Result<PrintRecord, Obstacle> {
-        let job = self.store.job(slice)?;
+        let job = self.store.job(slice).map_err(|error| match error {
+            // The user deleted it, alone or with its project.
+            Error::NotFound(_) => Obstacle::File,
+            other => other.into(),
+        })?;
         let request = studio_slicer::slice_request(&job)?;
         let slice = slice_result(&job)?;
         let file = self.store.asset(AssetId(slice.file))?;
