@@ -39,7 +39,8 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             time: Duration::from_secs(200),
-            memory_bytes: 3 * 1024 * 1024 * 1024,
+            // Writing a 3MF file with four million triangles takes more than half of this.
+            memory_bytes: 6 * 1024 * 1024 * 1024,
         }
     }
 }

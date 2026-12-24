@@ -161,7 +161,8 @@ fn binary_stl(count: u32) -> Vec<u8> {
     bytes[..5].copy_from_slice(b"solid");
     bytes.extend(count.to_le_bytes());
     for i in 0..count {
-        let row = i as f32;
+        // So close that none of them is too far away.
+        let row = i as f32 * 0.25;
         let corners = [[0.0, row, 0.0], [1.0, row, 0.0], [0.0, row, 1.0]];
         bytes.extend([0; 12]);
         bytes.extend(

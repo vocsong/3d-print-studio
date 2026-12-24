@@ -11,7 +11,7 @@ use std::{
 use studio_core::Error;
 
 /// Everything one task may write.
-pub const MAX_OUTPUT_BYTES: u64 = 128 * 1024 * 1024;
+pub const MAX_OUTPUT_BYTES: u64 = 1024 * 1024 * 1024;
 /// How a file's name ends, and what the library calls it.
 const KINDS: [(&str, &str); 8] = [
     ("stl", "mesh"),
@@ -63,7 +63,7 @@ impl Output {
         self.left = self
             .left
             .checked_sub(bytes.len() as u64)
-            .ok_or_else(|| Failure::refused("The result takes more than 128 MiB."))?;
+            .ok_or_else(|| Failure::refused("The result takes more than 1 GiB."))?;
         fs::write(self.folder.join(&name), bytes)?;
         self.written.insert(name.clone());
         Ok(name)

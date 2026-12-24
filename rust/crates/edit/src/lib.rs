@@ -584,12 +584,12 @@ pub fn check_limits<F>(scene: &Scene<F>) -> Result<()> {
     let triangles: usize = objects.iter().map(|object| object.report.triangles).sum();
     need(
         triangles <= MAX_MODEL_TRIANGLES,
-        "A project can have up to 500,000 triangles.",
+        "A project can have up to 4,000,000 triangles.",
     )?;
     let painted: usize = objects.iter().map(Object::painted).sum();
     need(
         painted <= MAX_PAINTED,
-        "A project can have up to 30,000 painted triangles.",
+        "A project can have up to 30,000 painted triangles. Simplify parts before painting them.",
     )?;
     scene
         .check()

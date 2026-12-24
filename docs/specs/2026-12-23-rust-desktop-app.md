@@ -76,6 +76,7 @@ None of these blocks the switch. Each one is its own PR. All of them were built 
 9. Cost and filament totals across print history.
 10. Pictures of what's in each project, in the library. Added on 2026-12-24.
 11. Delete projects by way of a bin, and files that only take up room. Added on 2026-12-24: the Python version can't delete anything.
+12. Models with up to 2,000,000 triangles. Added on 2026-12-24: the Python version stops at 250,000, and much of what people download has more.
 
 New printability warnings are left out on purpose: repo rules require a separate approved spec for those.
 
@@ -145,7 +146,9 @@ Ready first: S1. Then S2, S3 and S4 in any order.
 
 S5 lands as four PRs to keep each one reviewable: STL and mesh facts, then glTF, then 3MF, then repair and booleans. The data Studio adds to its own 3MF files is read back once S7 can write them. Holes, bases, text and reliefs use the same solid operations and come with the other edits in S7.
 
-S6 lands as two PRs: first importing and the saved form of a scene, then the library screen. Imports run in a second copy of the app that only reads the file. If a damaged file crashes the CAD library, uses more than 3 GB of memory or takes over 200 seconds, only that copy stops. The limits are the Python version's.
+S6 lands as two PRs: first importing and the saved form of a scene, then the library screen. Imports run in a second copy of the app that only reads the file. If a damaged file crashes the CAD library, uses more than 6 GB of memory or takes over 200 seconds, only that copy stops.
+
+A part can have 2,000,000 triangles and a project 4,000,000, where Python stops at 250,000 and 500,000. Files can be larger too: 512 MiB for an STL or GLB, and 256 MiB for a 3MF. The second copy may use twice as much memory for that. The other limits are the Python version's. A plate that's too detailed to be sliced can be simplified first. On 2026-12-24 a model of 1,982,320 triangles was imported in 4 seconds on the owner's PC. Each change of its shape took 9 seconds at most, a check of its plate 7, and turning it in 3D 3 ms per frame (95th percentile), or 11 ms on the same computer's Intel graphics. Bambu Studio sliced a plate of 998,000 triangles in 69 seconds.
 
 S7 lands as several PRs: the 3D view, moving and undoing, changing shapes, filaments and painting, then exporting. On 2026-12-23 the 3D view turned a 161,604-triangle model at 1600 × 1200 in 0.6 ms per frame (95th percentile) on the owner's NVIDIA card, and in 2.7 ms on the same computer's Intel graphics. That meets A11.
 

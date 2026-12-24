@@ -20,7 +20,7 @@ use studio_scene::{
 use studio_worker::{Failure, Output};
 
 /// The largest model file. STEP files have a lower limit of their own.
-pub const MAX_MODEL_BYTES: u64 = 64 * 1024 * 1024;
+pub const MAX_MODEL_BYTES: u64 = 512 * 1024 * 1024;
 /// The name of the model file in the worker's folder.
 pub(crate) const INPUT: &str = "input";
 
@@ -234,7 +234,7 @@ fn step(bytes: &[u8], output: &mut Output) -> Result<Scene<String>, Failure> {
         let mesh = Mesh::new(&surface.vertices, &triangles).map_err(Failure::refused)?;
         triangles_left = triangles_left
             .checked_sub(mesh.triangles().len())
-            .ok_or_else(|| Failure::refused("The model needs more than 500,000 triangles."))?;
+            .ok_or_else(|| Failure::refused("The model needs more than 4,000,000 triangles."))?;
         let file = output.put(&mesh.to_stl(), "stl")?;
         let mut object = plain_object(position, format!("Solid {}", position + 1), &mesh, file);
         if object.report.volume.is_none() {
