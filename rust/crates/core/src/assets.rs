@@ -252,7 +252,9 @@ pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
-pub(crate) use std::fs::rename;
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)
+}
 
 /// Windows does this as part of the rename.
 #[cfg(windows)]
