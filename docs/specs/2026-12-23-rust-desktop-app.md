@@ -86,6 +86,8 @@ When a slice, a print or a model at Meshy ends while the user is in another prog
 
 **Search**, or Ctrl+K (⌘K on a Mac), finds everything that can be done on the open page, every page, and every project by its name. What's done often has a key of its own, and **Settings** lists them. Buttons, keys and the search all lead to the same code, so nothing is offered in one place that wouldn't work in another. While a question is open or somebody is typing, a letter is only a letter.
 
+Studio can make backups by itself, every day or every week, in a folder that the user picks. The first one comes at once, and later ones while Studio is open. If nothing changed since the last one, it makes none, because each is a whole copy. It keeps as many as the user wants and only ever deletes ones that this library made in that folder; any other file there is the user's. If the folder isn't there, because its drive isn't connected, Studio says so and tries again later. It also says if the backups are on the same drive as the library.
+
 ## Test seams
 
 | Seam | Catches | Misses |
