@@ -73,6 +73,15 @@ pub(crate) fn find_project(db: &Connection, id: ProjectId) -> Result<Project, Er
     .ok_or(Error::NotFound("project"))
 }
 
+/// What a project looks like.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectPicture {
+    /// The version that it shows.
+    pub revision: i64,
+    /// A small PNG, or `None` if there's nothing to see.
+    pub file: Option<Vec<u8>>,
+}
+
 /// A revision without its scene, for a list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Version {
@@ -262,6 +271,18 @@ impl Store {
         find_past(&*self.db()?, id)
     }
 
+    /// What a project looked like when somebody made a picture of it last.
+    pub fn picture(&self, id: ProjectId) -> Result<Option<ProjectPicture>, Error> {
+        let query = "SELECT revision, picture FROM pictures WHERE project_id = ?1";
+        let read = |row: &Row<'_>| {
+            Ok(ProjectPicture {
+                revision: row.get(0)?,
+                file: row.get(1)?,
+            })
+        };
+        Ok(self.db()?.query_row(query, [id.0], read).optional()?)
+    }
+
     pub fn steps(&self, id: ProjectId) -> Result<Steps, Error> {
         let db = self.db()?;
         let current = find_project(&db, id)?.current_revision;
@@ -281,6 +302,18 @@ impl Changes<'_> {
     /// See [`Store::past`].
     pub fn past(&self, id: ProjectId) -> Result<Vec<Past>, Error> {
         find_past(&self.tx, id)
+    }
+
+    /// Keeps a picture of a project, in place of an older one.
+    pub fn save_picture(&self, id: ProjectId, picture: &ProjectPicture) -> Result<(), Error> {
+        find_project(&self.tx, id)?;
+        self.tx.execute(
+            "INSERT INTO pictures (project_id, revision, picture) VALUES (?1, ?2, ?3)
+             ON CONFLICT (project_id) DO UPDATE
+             SET revision = excluded.revision, picture = excluded.picture",
+            (id.0, picture.revision, &picture.file),
+        )?;
+        Ok(())
     }
 
     /// Takes a project out of the library. Everything about it stays the way it is.
@@ -308,6 +341,7 @@ impl Changes<'_> {
             return Err(Error::Invalid("Only a project in the bin can be deleted."));
         }
         for query in [
+            "DELETE FROM pictures WHERE project_id = ?1",
             "DELETE FROM revisions WHERE project_id = ?1",
             "DELETE FROM projects WHERE id = ?1",
         ] {

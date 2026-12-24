@@ -6,6 +6,7 @@ mod marks;
 mod moves;
 mod pick;
 mod skins;
+mod still;
 
 use camera::{Camera, Ray};
 use draw::{Painter, pixels};
@@ -20,6 +21,7 @@ pub use moves::{Look, Moves};
 pub use pick::{Dab, Hit};
 pub use skins::Skin;
 use std::{collections::BTreeMap, sync::Arc};
+pub use still::{Still, draw_still};
 use studio_mesh::{Bounds, Colour, Mesh, Transform};
 use studio_scene::{Force, Object, Scene};
 
@@ -509,7 +511,7 @@ mod tests {
         }
     }
 
-    fn item(id: u32, file: &str, rows: [[f64; 4]; 3], base: [u8; 3]) -> Item {
+    pub fn item(id: u32, file: &str, rows: [[f64; 4]; 3], base: [u8; 3]) -> Item {
         let bytes = std::fs::read(repository().join("rust/reference/inputs").join(file));
         let mesh = Mesh::from_stl(&bytes.unwrap(), Unit::Millimetre).unwrap();
         let transform = Transform::new(rows).unwrap();

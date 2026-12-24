@@ -1070,6 +1070,17 @@ fn items<F>(
     objects.filter_map(item).collect()
 }
 
+/// The same for shapes that were read, the way it's going to look.
+pub fn items_of(scene: &Scene<i64>, plate: &str, shapes: &Shapes) -> Vec<Item> {
+    let mesh = |file: &i64| shapes.meshes.get(file).cloned();
+    let skin = |object: &Object<i64>| {
+        let texture = object.texture.as_ref()?;
+        let places = shapes.places(texture.corners);
+        shapes.skin(texture, texture.image, places, object.report.triangles)
+    };
+    items(scene, plate, Layer::Filaments, mesh, skin)
+}
+
 fn find_plate<'a, F>(scene: &'a Scene<F>, id: &str) -> &'a Plate {
     let mut plates = scene.plates.iter();
     plates
