@@ -127,7 +127,13 @@ pub fn with_keys(ui: &mut Ui, button: Button<'_>, name: &str, keys: Keys) -> Res
 }
 
 /// What the key that was just pressed does.
-pub fn pressed<T>(context: &Context, commands: Vec<Command<T>>) -> Option<T> {
+pub fn pressed<T>(context: &Context, commands: impl FnOnce() -> Vec<Command<T>>) -> Option<T> {
+    let is_key = |event: &Event| matches!(event, Event::Key { pressed: true, .. });
+    if !context.input(|input| input.events.iter().any(is_key)) {
+        // Most of the time. Then nobody has to find out what could be done.
+        return None;
+    }
+    let commands = commands();
     let mut all = Vec::new();
     for (position, command) in commands.iter().enumerate() {
         all.extend(command.keys.iter().map(|keys| (*keys, position)));

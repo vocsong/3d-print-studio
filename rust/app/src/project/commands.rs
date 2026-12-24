@@ -20,6 +20,7 @@ pub enum Do {
     Start(Start),
     Files(Files),
     Show(Dialog),
+    ChangeFilaments,
     Check,
     Measure,
     Slice,
@@ -72,7 +73,7 @@ impl ProjectPage {
             add("Slice", commands::SLICE, Do::Slice);
             let arrange = Do::Act(Act::Do(self.arrange(false)));
             add("Arrange", commands::ARRANGE, arrange);
-            if self.has_more(scene) {
+            if loaded.more {
                 let arrange = Do::Act(Act::Do(self.arrange(true)));
                 add("Arrange all plates, one filament on each", NONE, arrange);
             }
@@ -104,8 +105,8 @@ impl ProjectPage {
                 add("Change dimensions", NONE, Do::Start(start));
             }
         }
-        for (name, start) in filaments::starts(scene, picked) {
-            add(name, NONE, Do::Start(start));
+        for item in filaments::starts(scene, picked) {
+            add(&item.name, NONE, Do::Start((item.make)()));
         }
         let ask = tool::Ask::new(picked.to_vec());
         add("Ask for a change", NONE, Do::Start(Start::tool(ask)));
@@ -130,8 +131,7 @@ impl ProjectPage {
             }
         }
         add("Versions", NONE, Do::Show(Dialog::Versions));
-        let rows = filaments::Rows::new(scene);
-        add("Change filaments", NONE, Do::Show(Dialog::Filaments(rows)));
+        add("Change filaments", NONE, Do::ChangeFilaments);
         add("Add plate", NONE, Do::Act(Act::Do(Edit::AddPlate)));
         let name = plate.name.clone().unwrap_or_default();
         add("Rename plate", NONE, Do::Show(Dialog::RenamePlate { name }));
@@ -171,18 +171,6 @@ impl ProjectPage {
         }
     }
 
-    /// Whether arranging everything would be more than arranging this plate.
-    pub(super) fn has_more(&self, scene: &Scene<i64>) -> bool {
-        let plates = scene.plates.iter();
-        let used = plates.filter(|plate| !plate.objects.is_empty()).count();
-        let mut filaments = BTreeSet::new();
-        for object in scene.objects.iter().filter(|object| object.printable) {
-            filaments.insert(object.filament);
-            filaments.extend(object.face_filaments.values().map(|id| Some(*id)));
-        }
-        used > 1 || filaments.len() > 1
-    }
-
     /// Does what doesn't change the project, and gives back what does, and what needs a file.
     pub(super) fn begin(
         &mut self,
@@ -196,6 +184,9 @@ impl ProjectPage {
             Do::Files(files) => return (None, Some(files)),
             Do::Start(start) => self.start = Some(start),
             Do::Show(dialog) => self.dialog = Some(dialog),
+            Do::ChangeFilaments => {
+                self.dialog = Some(Dialog::Filaments(filaments::Rows::new(scene)));
+            }
             Do::Check => {
                 let settings = Settings::default();
                 let checks = Checks::start(engine, scene, revision, &self.plate, settings);
@@ -233,6 +224,18 @@ impl ProjectPage {
                 self.measure = None;
             }
         }
-        pressed(ui.ctx(), self.commands())
+        pressed(ui.ctx(), || self.commands())
     }
+}
+
+/// Whether arranging everything would be more than arranging one plate.
+pub(super) fn has_more(scene: &Scene<i64>) -> bool {
+    let plates = scene.plates.iter();
+    let used = plates.filter(|plate| !plate.objects.is_empty()).count();
+    let mut filaments = BTreeSet::new();
+    for object in scene.objects.iter().filter(|object| object.printable) {
+        filaments.insert(object.filament);
+        filaments.extend(object.face_filaments.values().map(|id| Some(*id)));
+    }
+    used > 1 || filaments.len() > 1
 }

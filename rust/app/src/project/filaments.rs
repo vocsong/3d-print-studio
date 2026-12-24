@@ -1,6 +1,6 @@
 //! The filaments of a project: which parts use them, and what they are.
 
-use super::tool::{Brush, FromPicture, Match, Start, next_filament};
+use super::tool::{Brush, FromPicture, Item, Match, Start, next_filament};
 use crate::theme::{self, main_button};
 use eframe::egui::{
     Color32, CornerRadius, Response, Role, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui,
@@ -29,21 +29,25 @@ const MATCH: &str = "Match colours";
 const FROM_PICTURE: &str = "From picture";
 
 /// The tools for colours that work on these parts.
-pub fn starts(scene: &Scene<i64>, selected: &[u32]) -> Vec<(&'static str, Start)> {
+pub fn starts<'a>(scene: &'a Scene<i64>, selected: &'a [u32]) -> Vec<Item<'a, Start>> {
     let objects = scene.objects.iter();
     let chosen: Vec<_> = objects.filter(|o| selected.contains(&o.id)).collect();
     let mut all = Vec::new();
     if let [object] = chosen[..] {
-        let filament = next_filament(object, &scene.filaments);
-        all.push((PAINT, Start::tool(Brush::new(object, filament))));
+        let paint = move || {
+            let filament = next_filament(object, &scene.filaments);
+            Start::tool(Brush::new(object, filament))
+        };
+        all.push(Item::new(PAINT, paint));
     }
     if !chosen.is_empty() && !scene.filaments.is_empty() {
-        let tool = Match::new(scene, selected.to_vec());
-        all.push((MATCH, Start::tool(tool)));
+        let fit = || Start::tool(Match::new(scene, selected.to_vec()));
+        all.push(Item::new(MATCH, fit));
         if let [object] = chosen[..]
             && object.texture.is_some()
         {
-            all.push((FROM_PICTURE, Start::tool(FromPicture::new(scene, object))));
+            let take = move || Start::tool(FromPicture::new(scene, object));
+            all.push(Item::new(FROM_PICTURE, take));
         }
     }
     all
@@ -164,18 +168,18 @@ pub fn show_card(ui: &mut Ui, scene: &Scene<i64>, selected: &[u32]) -> Option<Wi
         });
         // All three don't fit in one row, and they mustn't make the card wider than the others.
         ui.horizontal_wrapped(|ui| {
-            let mut possible = starts(scene, selected);
+            let possible = starts(scene, selected);
             for name in [PAINT, MATCH, FROM_PICTURE] {
-                let at = possible.iter().position(|(other, _)| *other == name);
+                let item = possible.iter().find(|item| item.name == name);
                 // The last one only matters to parts that came with a picture.
-                if at.is_none() && name == FROM_PICTURE {
+                if item.is_none() && name == FROM_PICTURE {
                     continue;
                 }
                 let button = eframe::egui::Button::new(name);
-                if ui.add_enabled(at.is_some(), button).clicked()
-                    && let Some(at) = at
+                if ui.add_enabled(item.is_some(), button).clicked()
+                    && let Some(item) = item
                 {
-                    wish = Some(Wish::Open(possible.swap_remove(at).1));
+                    wish = Some(Wish::Open((item.make)()));
                 }
             }
         });

@@ -79,7 +79,7 @@ fn open_there(folder: &Path) -> (Window, Picked, Arc<Model>) {
 }
 
 fn turn_on(window: &mut Window, model: &Model) {
-    click(window, "Settings");
+    open_settings(window);
     assert!(window.query_by_label("Save and turn on").is_some());
     type_into(window, "Model", "smal-1");
     type_into(window, "Key for the language model", KEY);
@@ -157,7 +157,7 @@ fn a_suggestion_is_shown_before_it_does_anything() {
     assert!(revision == 2 && scene.objects[0].report.triangles > 12);
 
     // What was sent is listed, and can be forgotten.
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     click_there(&mut window, "What was sent (1)");
     window.run_steps(20);
     assert!(says(

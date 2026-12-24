@@ -181,7 +181,7 @@ fn what_a_printer_does_is_said_while_the_user_is_away() {
 
     // Whoever doesn't want that turns it off.
     let choice = "Tell me when I'm in another program and something is done or needs me";
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     click_there(&mut window, "Show me one");
     assert_eq!(
         told(&window),
@@ -196,7 +196,7 @@ fn what_a_printer_does_is_said_while_the_user_is_away() {
     assert_eq!(told(&window), nothing);
     set(Doing::Printing);
     wait_until_it_is(&mut window, "Printing");
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     click_there(&mut window, choice);
     click(&mut window, "Printers");
 

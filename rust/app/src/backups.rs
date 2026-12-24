@@ -27,8 +27,10 @@ use studio_ops::{
 #[derive(Default)]
 pub struct Backups {
     now: Option<Now>,
-    /// What came of the last one.
+    /// What came of the last one that the user asked for.
     ended: Option<Result<String, String>>,
+    /// Why the last backup that Studio made by itself didn't work.
+    failed: Option<String>,
     asking: Option<Asking>,
     /// Another library is ready to be used.
     ready: Option<bool>,
@@ -90,6 +92,19 @@ pub fn until(old: &OldLibrary) -> String {
     format!("{day} {}", time.replace('.', ":"))
 }
 
+/// Says what came of something. Returns true once the user has seen it.
+fn show_ended(ui: &mut Ui, ended: Result<&str, &str>) -> bool {
+    let card = theme::card().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        match ended {
+            Ok(text) => ui.label(text),
+            Err(problem) => ui.colored_label(theme::ERROR, problem),
+        };
+        ui.button("Dismiss").clicked()
+    });
+    card.inner
+}
+
 impl Steps {
     fn set(&self, done: u64, all: u64) {
         self.done.store(done, Ordering::Relaxed);
@@ -142,11 +157,14 @@ impl Backups {
         if self.is_busy() || !is_backup_due(&engine.store, text::now()).unwrap_or(false) {
             return;
         }
+        // The user may not have read yet what came of the last thing they asked for.
+        let ended = self.ended.take();
         self.start(engine, "Making a backup…", |store, steps, check| {
             let progress = |done, all| steps.set(done, all);
             back_up(store, text::now(), &progress, check)?;
             Ok(String::new())
         });
+        (self.ended, self.failed) = (ended, None);
         if let Some(now) = &mut self.now {
             now.by_itself = true;
         }
@@ -264,12 +282,13 @@ impl Backups {
                 (Moving::Copying(to), Ok(_)) => Moving::Ready(to),
                 _ => Moving::No,
             };
-            let by_itself = self.now.take().is_some_and(|now| now.by_itself);
-            if by_itself && answer.is_err() {
+            self.ready = None;
+            if !self.now.take().is_some_and(|now| now.by_itself) {
+                self.ended = Some(answer);
+            } else if let Err(problem) = answer {
+                self.failed = Some(problem);
                 self.look = Some(Instant::now() + LATER);
             }
-            self.ready = None;
-            self.ended = Some(answer).filter(|answer| !by_itself || answer.is_err());
         }
     }
 
@@ -279,7 +298,7 @@ impl Backups {
     }
 
     pub fn failures(&self) -> usize {
-        usize::from(matches!(self.ended, Some(Err(_))))
+        usize::from(matches!(self.ended, Some(Err(_)))) + usize::from(self.failed.is_some())
     }
 
     /// Goes in the sidebar, like imports.
@@ -309,19 +328,15 @@ impl Backups {
                 self.look = Some(Instant::now() + LATER);
             }
         }
-        if let Some(ended) = &self.ended {
-            let mut seen = false;
-            theme::card().show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                match ended {
-                    Ok(text) => ui.label(text),
-                    Err(problem) => ui.colored_label(theme::ERROR, problem),
-                };
-                seen = ui.button("Dismiss").clicked();
-            });
-            if seen {
-                self.ended = None;
-            }
+        if let Some(ended) = &self.ended
+            && show_ended(ui, ended.as_deref().map_err(String::as_str))
+        {
+            self.ended = None;
+        }
+        if let Some(problem) = &self.failed
+            && show_ended(ui, Err(problem))
+        {
+            self.failed = None;
         }
         if let Moving::Ready(to) = &self.moving {
             let mut stay = false;

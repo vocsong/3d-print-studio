@@ -487,9 +487,15 @@ fn unsaved_paint_is_not_lost_by_closing_the_window() {
     window.get_by_label("Back to library");
     start_painting(&mut window);
     paint(&mut window);
+    // Whoever stays doesn't want a new project after all.
+    window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::N]);
+    window.run_steps(4);
+    window.get_by_label_contains(gone);
+    click(&mut window, "Keep working");
     click(&mut window, "Back to library");
     click(&mut window, "Throw it away");
     window.get_by_label("Import model");
+    assert!(window.query_by_label("Project name").is_none());
     assert_eq!(saved(folder.path()).0, 1);
 }
 

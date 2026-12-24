@@ -301,7 +301,9 @@ fn a_spool_never_has_less_than_nothing() {
     // An empty one isn't anywhere.
     let mut empty = all[1].body.clone();
     empty.empty = true;
-    store.save(|c| save_spool(c, Some(new), &empty)).unwrap();
+    store
+        .save(|c| save_spool(c, Some(&all[1]), &empty))
+        .unwrap();
     end(
         &store,
         printer,
@@ -349,12 +351,35 @@ fn a_print_from_elsewhere_counts_once_somebody_says_what_it_was() {
     assert!(used(&store).unwrap().is_empty());
 }
 
+/// The form can be open for hours.
+#[test]
+fn what_a_print_takes_while_a_spool_is_changed_still_counts() {
+    let (_folder, store) = library();
+    let slice = sliced(&store);
+    let grams = summary(&store, slice).grams;
+    let black = add(&store, &spool("Black", 30.0, None));
+    let before = spools(&store).unwrap().remove(0);
+    let print = |c: &Changes<'_>| printed_elsewhere(c, None, slice, Some(black), 7000.0);
+    store.save(print).unwrap();
+
+    let mut new = before.body.clone();
+    new.name = "Blue".to_owned();
+    store.save(|c| save_spool(c, Some(&before), &new)).unwrap();
+    near(left(&store, black), 500.0 - grams);
+    assert_eq!(spools(&store).unwrap()[0].body.name, "Blue");
+    // Somebody weighed it.
+    new.left = 450.0;
+    store.save(|c| save_spool(c, Some(&before), &new)).unwrap();
+    near(left(&store, black), 450.0);
+}
+
 #[test]
 fn a_spool_has_to_make_sense() {
     let (_folder, store) = library();
     let good = spool(" Black ", 30.0, None);
-    let id = add(&store, &good);
-    let saved = &spools(&store).unwrap()[0].body;
+    add(&store, &good);
+    let before = spools(&store).unwrap().remove(0);
+    let saved = &before.body;
     assert_eq!((&saved.name[..], &saved.material[..]), ("Black", "PLA"));
     let bad: [&dyn Fn(&mut Spool); 7] = [
         &|s| s.name = "  ".to_owned(),
@@ -368,7 +393,7 @@ fn a_spool_has_to_make_sense() {
     for (number, change) in bad.iter().enumerate() {
         let mut spool = good.clone();
         change(&mut spool);
-        let saved = store.save(|c| save_spool(c, Some(id), &spool));
+        let saved = store.save(|c| save_spool(c, Some(&before), &spool));
         assert!(saved.is_err(), "{number}");
     }
     assert_eq!(&spools(&store).unwrap()[0].body, saved);

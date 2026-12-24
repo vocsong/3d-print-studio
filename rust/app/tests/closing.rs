@@ -108,7 +108,7 @@ fn it_can_close_right_away() {
     let (mut window, picked, store) = start(folder.path());
     queue(&store);
     // Files that are being written count too.
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     *picked.lock().unwrap() = Some(place.path().to_owned());
     window.get_by_label("Make a backup…").click();
     window.run_steps(1);

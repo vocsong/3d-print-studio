@@ -244,7 +244,7 @@ fn a_link_that_somebody_found_can_be_kept() {
 fn a_service_can_be_turned_off_again() {
     let folder = tempfile::tempdir().unwrap();
     let (mut window, _, engines) = open_there(folder.path());
-    click(&mut window, "Settings");
+    open_settings(&mut window);
     type_into(&mut window, "Key for Brave Search", "two words");
     press_first(&mut window, "Save the key and turn on");
     assert!(says(&window, "A key has up to 1,024 letters"));

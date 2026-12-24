@@ -152,14 +152,21 @@ pub fn spools(store: &Store) -> Result<Vec<Record<Spool>>, Error> {
     store.records(SPOOL, None)
 }
 
-/// Adds a spool, or changes one.
+/// Adds a spool, or changes one. `before` is that one as the user saw it.
 pub fn save_spool(
     changes: &Changes<'_>,
-    id: Option<RecordId>,
+    before: Option<&Record<Spool>>,
     spool: &Spool,
 ) -> Result<RecordId, Error> {
     spool.check()?;
     let mut spool = spool.clone();
+    let id = before.map(|before| before.id);
+    if let Some(before) = before
+        && spool.left == before.body.left
+    {
+        // A print may have taken some of it since then. If the user says what's left, that counts.
+        spool.left = changes.record::<Spool>(SPOOL, before.id)?.body.left;
+    }
     spool.name = spool.name.trim().to_owned();
     spool.material = spool.material.trim().to_uppercase();
     if spool.empty {
