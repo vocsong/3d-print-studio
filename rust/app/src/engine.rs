@@ -74,6 +74,9 @@ struct Shared {
     changes: AtomicU64,
     problems: Mutex<Vec<String>>,
     closing: AtomicBool,
+    /// How often work in the background asked whether anybody still wants it.
+    #[cfg(test)]
+    asked: AtomicU64,
 }
 
 /// The slicer on this computer, or why there's none.
@@ -190,6 +193,8 @@ impl Engine {
             changes: AtomicU64::new(1),
             problems: Mutex::default(),
             closing: AtomicBool::new(false),
+            #[cfg(test)]
+            asked: AtomicU64::new(0),
         });
         let (files, new_files) = channel::<NewFile>();
         let (jobs, new_jobs) = channel::<()>();
@@ -469,6 +474,8 @@ impl Engine {
         let (store, shared) = (self.store.clone(), self.shared.clone());
         let thread = thread::spawn(move || {
             let check = || {
+                #[cfg(test)]
+                shared.asked.fetch_add(1, Ordering::Relaxed);
                 if shared.closing.load(Ordering::Acquire) {
                     Err(Error::Closing)
                 } else if still_wanted.strong_count() == 0 {
@@ -578,8 +585,12 @@ mod tests {
                 thread::yield_now();
             }
         };
+        // And that's the question that's asked before each file.
+        let before = engine.shared.asked.load(Ordering::Relaxed);
         let meshes = wait(&engine.load_shapes(files.clone())).unwrap().meshes;
         assert_eq!(meshes.len(), FILES);
+        let asked = engine.shared.asked.load(Ordering::Relaxed) - before;
+        assert!(asked >= FILES as u64, "{asked}");
         assert_eq!(meshes[&files.first().unwrap().0].triangles().len(), 12);
         let missing = Wanted::from([(9999, FileKind::Mesh)]);
         let error = wait(&engine.load_shapes(missing)).err().unwrap();
