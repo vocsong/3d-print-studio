@@ -62,7 +62,7 @@ pub type Picked = Arc<Mutex<Option<PathBuf>>>;
 
 pub fn open(folder: &Path) -> (Window, Picked) {
     // Most tests don't slice, and this computer may have the slicer or not.
-    open_with(folder, |store, worker, wake| {
+    open_often(folder, |store, worker, wake| {
         let nowhere = std::env::temp_dir().join("no slicer here");
         Engine::start(store, worker, Some(nowhere), wake)
     })
@@ -73,6 +73,18 @@ pub fn open_with(
     folder: &Path,
     start: impl FnOnce(Store, Worker, Wake) -> Result<Engine, studio_core::Error> + 'static,
 ) -> (Window, Picked) {
+    let mut start = Some(start);
+    open_often(folder, move |store, worker, wake| {
+        let start = start.take().expect("this test opens its library once");
+        start(store, worker, wake)
+    })
+}
+
+/// The same, for a library that's closed and opened again in between.
+pub fn open_often(
+    folder: &Path,
+    mut start: impl FnMut(Store, Worker, Wake) -> Result<Engine, studio_core::Error> + 'static,
+) -> (Window, Picked) {
     let picked = Picked::default();
     let (choice, folder) = (picked.clone(), folder.to_owned());
     let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -81,13 +93,15 @@ pub fn open_with(
         .wgpu()
         .build_eframe(move |context| {
             let egui = context.egui_ctx.clone();
-            let engine = Store::open(&folder).and_then(|store| {
+            let engine = move || {
                 let worker = Worker {
                     program: env!("CARGO_BIN_EXE_vocs-3d-studio").into(),
                     limits: Limits::default(),
                 };
-                start(store, worker, Arc::new(move || egui.request_repaint()))
-            });
+                let egui = egui.clone();
+                let wake = Arc::new(move || egui.request_repaint());
+                Store::open(&folder).and_then(|store| start(store, worker, wake))
+            };
             let choose = Box::new(move |kind| {
                 let path = choice.lock().unwrap().take()?;
                 match kind {
@@ -95,7 +109,7 @@ pub fn open_with(
                     _ => Some(path),
                 }
             });
-            StudioApp::new(context, engine, choose)
+            StudioApp::new(context, Box::new(engine), choose)
         });
     let window = Window {
         harness,

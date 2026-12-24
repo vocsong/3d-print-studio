@@ -1,14 +1,18 @@
 //! What the user chose for the whole app.
 
 mod chat;
+mod library;
 mod meshy;
 
 use crate::{
+    ChooseFile,
+    backups::Backups,
     engine::Engine,
     theme::{self, main_button, named_button, secret_field},
 };
 use chat::ChatForm;
 use eframe::egui::Ui;
+use library::LibraryFacts;
 use meshy::MeshyForm;
 use studio_core::Secret;
 use studio_providers::{Connection, MOST_KEY, Service};
@@ -18,6 +22,9 @@ pub struct SettingsPage {
     services: Vec<ServiceForm>,
     chat: Option<ChatForm>,
     meshy: Option<MeshyForm>,
+    library: Option<LibraryFacts>,
+    /// Something about the library that didn't work.
+    trouble: Option<String>,
     /// Which state of the library this is from.
     changes: Option<u64>,
     problem: Option<String>,
@@ -51,10 +58,24 @@ fn about(service: Service) -> (&'static str, &'static str) {
 }
 
 impl SettingsPage {
-    pub(crate) fn show(&mut self, ui: &mut Ui, engine: &Engine) {
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        engine: &Engine,
+        backups: &mut Backups,
+        choose_file: &mut ChooseFile,
+    ) {
         self.load(engine);
         ui.heading("Settings");
         ui.add_space(6.0);
+        ui.strong("Your library");
+        if let Some(library) = &self.library {
+            theme::panel().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                library.show(ui, engine, backups, choose_file, &mut self.trouble);
+            });
+        }
+        ui.add_space(10.0);
         ui.strong("Searching the web");
         ui.weak(
             "These are off until you turn them on. What you look for then goes to them, together \
@@ -99,6 +120,10 @@ impl SettingsPage {
             return;
         }
         self.changes = Some(changes);
+        match LibraryFacts::read(engine) {
+            Ok(library) => self.library = Some(library),
+            Err(error) => self.problem = Some(error.to_string()),
+        }
         match ChatForm::read(engine, self.chat.take()) {
             Ok(chat) => self.chat = Some(chat),
             Err(problem) => self.problem = Some(problem),

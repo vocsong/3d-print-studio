@@ -127,15 +127,16 @@ fn app_data() -> Option<PathBuf> {
 }
 
 fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> StudioApp {
-    let engine = || {
-        let folder = folder.ok_or(Error::NotFound("folder for app data"))?;
-        let store = Store::open(&folder)?;
-        let context = context.egui_ctx.clone();
+    let egui = context.egui_ctx.clone();
+    let engine = Box::new(move || {
+        let folder = folder.as_ref();
+        let store = Store::open(folder.ok_or(Error::NotFound("folder for app data"))?)?;
+        let context = egui.clone();
         let wake = Arc::new(move || context.request_repaint());
         let slicer = env::var_os(SLICER_FOLDER).filter(|folder| !folder.is_empty());
         let slicer = slicer.map(PathBuf::from);
         Engine::start(store, Worker::this_program()?, slicer, wake)
-    };
+    });
     let choose_file: ChooseFile = Box::new(|kind| {
         let window = rfd::FileDialog::new();
         match kind {
@@ -152,6 +153,10 @@ fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> Studi
                 .set_title("Keep a print file")
                 .add_filter("Sliced files", &["gcode", "3mf"])
                 .pick_file(),
+            Choose::Backup => window
+                .set_title("Restore a backup")
+                .add_filter("Studio backups", &[studio_ops::BACKUP_ENDING])
+                .pick_file(),
             Choose::Save { name, ending } => window
                 .set_title("Export")
                 .add_filter(format!("{} file", ending.to_uppercase()), &[ending])
@@ -159,5 +164,5 @@ fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> Studi
                 .save_file(),
         }
     });
-    StudioApp::new(context, engine(), choose_file)
+    StudioApp::new(context, engine, choose_file)
 }

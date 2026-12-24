@@ -186,7 +186,7 @@ fn file_name(name: &str) -> String {
 }
 
 /// Opens the system's file window with this file picked.
-fn reveal(path: &Path) -> io::Result<()> {
+pub fn reveal(path: &Path) -> io::Result<()> {
     #[cfg(windows)]
     let mut command = {
         use std::os::windows::process::CommandExt as _;

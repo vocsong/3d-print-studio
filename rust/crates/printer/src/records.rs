@@ -2,8 +2,22 @@
 
 use crate::link::{Action, Doing, Place, Receipt, Tray};
 use serde::{Deserialize, Serialize};
+use studio_core::{Changes, Error, Record};
 
 pub const PRINTER: &str = "printer";
+
+/// For a library that comes from a backup. Its printers may have moved on since that was made, so
+/// nothing goes to them until somebody has looked.
+pub fn hold_all(changes: &Changes<'_>) -> Result<(), Error> {
+    let all: Vec<Record<PrinterRecord>> = changes.records(PRINTER, None)?;
+    for mut one in all {
+        if !one.body.held {
+            one.body.held = true;
+            changes.set_record(PRINTER, one.id, &one.body)?;
+        }
+    }
+    Ok(())
+}
 /// These belong to a printer.
 pub const PRINT: &str = "print";
 pub const ORDER: &str = "printer-order";

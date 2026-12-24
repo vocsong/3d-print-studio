@@ -3648,6 +3648,7 @@ dependencies = [
  "studio-import",
  "studio-inspect",
  "studio-mesh",
+ "studio-ops",
  "studio-printer",
  "studio-providers",
  "studio-reference",
@@ -3775,6 +3776,21 @@ dependencies = [
  "sha2",
  "studio-manifold",
  "studio-reference",
+]
+
+[[package]]
+name = "studio-ops"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
+ "sha2",
+ "studio-core",
+ "studio-printer",
+ "studio-providers",
+ "studio-scene",
+ "tempfile",
 ]
 
 [[package]]

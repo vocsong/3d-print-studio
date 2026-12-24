@@ -1,6 +1,7 @@
 //! The desktop window. Product rules belong in crates that don't depend on this one,
 //! so they can be reused without a window.
 
+mod backups;
 mod discover;
 mod engine;
 mod exports;
@@ -22,6 +23,7 @@ mod view;
 pub use engine::{Engine, Slicer, Wake};
 pub use reach::{LookAt, Reach};
 
+use backups::Backups;
 use discover::DiscoverPage;
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
@@ -31,11 +33,17 @@ use print::{Done, PrintDialog};
 use printers::PrintersPage;
 use project::ProjectPage;
 use settings::SettingsPage;
-use std::{mem, path::PathBuf};
+use std::{
+    mem,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 use studio_core::{Error, JobId, ProjectId, RecordId};
 use studio_printer::View;
 
 pub const TITLE: &str = "Vocs 3D Studio";
+/// Longer than any question to a service takes.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// A kind of file to ask the user for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +52,8 @@ pub enum Choose {
     Picture,
     /// Something that's already sliced.
     PrintFile,
+    /// A copy of a whole library.
+    Backup,
     /// Where to save something. `name` is only a suggestion.
     Save {
         name: String,
@@ -54,8 +64,13 @@ pub enum Choose {
 /// Asks the user for a file. Tests put their own in place of the system's window.
 pub type ChooseFile = Box<dyn FnMut(Choose) -> Option<PathBuf>>;
 
+/// Opens the library. That happens again after another one took its place.
+pub type OpenLibrary = Box<dyn FnMut() -> Result<Engine, Error>>;
+
 /// What a screen wants the window to do next.
 enum Go {
+    /// Closes the library and opens it again. Another one may be in its place then.
+    StartOver,
     Library,
     Discover,
     Settings,
@@ -94,11 +109,15 @@ enum Leaving {
 pub struct StudioApp {
     /// Or why the library couldn't be opened.
     engine: Result<Engine, String>,
+    open: OpenLibrary,
+    /// Since when it has been waiting to open the library again.
+    waiting: Option<Instant>,
     choose_file: ChooseFile,
     library: library::LibraryPage,
     imports: imports::Imports,
     exports: exports::Exports,
     slices: slices::Slices,
+    backups: Backups,
     page: Page,
     /// The page that the layers were opened from. It stays the way it was.
     before: Option<Page>,
@@ -116,17 +135,20 @@ pub struct StudioApp {
 impl StudioApp {
     pub fn new(
         context: &CreationContext<'_>,
-        engine: Result<Engine, Error>,
+        mut open: OpenLibrary,
         choose_file: ChooseFile,
     ) -> Self {
         theme::apply(&context.egui_ctx);
         Self {
-            engine: engine.map_err(|error| error.to_string()),
+            engine: open().map_err(|error| error.to_string()),
+            open,
+            waiting: None,
             choose_file,
             library: library::LibraryPage::default(),
             imports: imports::Imports::default(),
             exports: exports::Exports::default(),
             slices: slices::Slices::default(),
+            backups: Backups::default(),
             page: Page::Library,
             before: None,
             print: None,
@@ -146,9 +168,41 @@ impl StudioApp {
         }
     }
 
+    /// Everything here is about the library that was open until now, so nothing of it stays.
+    fn start_over(&mut self) {
+        self.page = Page::Library;
+        (self.before, self.print, self.leaving) = (None, None, None);
+        self.library = library::LibraryPage::default();
+        self.imports = imports::Imports::default();
+        self.exports = exports::Exports::default();
+        self.slices = slices::Slices::default();
+        self.backups = Backups::default();
+        (self.printers, self.printers_made) = (Vec::new(), None);
+        self.problems.clear();
+        // The old one has to be closed first. The folder can only be open once.
+        self.engine = Err(String::new());
+        self.waiting = Some(Instant::now());
+        self.open_again();
+    }
+
+    /// A question to a service can't be taken back, and until it's over the old library stays open.
+    fn open_again(&mut self) {
+        let patient = self.waiting.is_some_and(|since| since.elapsed() < PATIENCE);
+        let opened = (self.open)();
+        if patient && matches!(opened, Err(Error::InUse)) {
+            return;
+        }
+        self.engine = opened.map_err(|error| error.to_string());
+        self.waiting = None;
+    }
+
     fn go(&mut self, to: Go) {
         let new = |id| Box::new(ProjectPage::new(id, self.graphics.clone()));
         let page = match to {
+            Go::StartOver => {
+                self.start_over();
+                return;
+            }
             Go::Library => Page::Library,
             Go::Discover => Page::Discover(Box::default()),
             Go::Settings => Page::Settings(Box::default()),
@@ -200,6 +254,17 @@ impl eframe::App for StudioApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if self.waiting.is_some() {
+            self.open_again();
+        }
+        if self.waiting.is_some() {
+            CentralPanel::default().show(ui, |ui| {
+                ui.heading("Studio is opening your library…");
+                ui.weak("Something that was sent before has to come back first. That can take a minute.");
+            });
+            ui.ctx().request_repaint_after(Duration::from_millis(250));
+            return;
+        }
         let engine = match &self.engine {
             Ok(engine) => engine,
             Err(problem) => {
@@ -257,12 +322,13 @@ impl eframe::App for StudioApp {
                 let here = project.map(|project| project.id);
                 let slicing = project.and_then(|project| project.slicing());
                 let (imports, exports) = (&mut self.imports, &mut self.exports);
-                let slices = &mut self.slices;
+                let (slices, backups) = (&mut self.slices, &mut self.backups);
                 let news = ScrollArea::vertical().max_height(ui.available_height() - 70.0);
                 let next = news.show(ui, |ui| {
+                    let over = backups.show(ui, engine);
                     exports.show(ui);
                     let slice = slices.show(ui, engine, slicing);
-                    imports.show(ui, engine, here).or(slice)
+                    imports.show(ui, engine, here).or(slice).or(over)
                 });
                 go = next.inner.or(go.take());
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -306,7 +372,8 @@ impl eframe::App for StudioApp {
                 }
                 Page::Settings(settings) => {
                     let page = ScrollArea::vertical().auto_shrink(false);
-                    page.show(ui, |ui| settings.show(ui, engine));
+                    let backups = &mut self.backups;
+                    page.show(ui, |ui| settings.show(ui, engine, backups, choose));
                     None
                 }
                 Page::History(history) => {

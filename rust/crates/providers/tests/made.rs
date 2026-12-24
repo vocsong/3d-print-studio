@@ -6,7 +6,7 @@ use std::{
     io::Write,
     sync::{
         Arc, Condvar, Mutex,
-        atomic::{AtomicI64, Ordering},
+        atomic::{AtomicBool, AtomicI64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -37,6 +37,8 @@ struct Meshy {
     /// Orders get no answer until this is false.
     slow: Mutex<bool>,
     go_on: Condvar,
+    /// Files come a byte at a time, and never end.
+    drips: AtomicBool,
 }
 
 impl Meshy {
@@ -104,6 +106,13 @@ impl Web for Meshy {
         self.heard.lock().unwrap().push(heard);
         if let Some(file) = request.url.strip_prefix("https://assets.meshy.ai/") {
             assert!(request.key.is_none() && request.hosts == ["assets.meshy.ai"]);
+            for _ in 0..4000 {
+                if !self.drips.load(Ordering::SeqCst) {
+                    break;
+                }
+                into.write_all(b"g").map_err(|_| Why::Broken)?;
+                std::thread::sleep(Duration::from_millis(5));
+            }
             let name = file.split('?').next().unwrap();
             let files = self.files.lock().unwrap();
             let usual = if name.ends_with(".glb") { glb() } else { png() };
@@ -549,6 +558,40 @@ fn closing_in_the_middle_never_orders_twice() {
         assert_eq!(place.meshy.orders() - before, usize::from(sent));
     }
     assert!(place.get(id).note.unwrap().contains("waited for too long"));
+}
+
+/// A download can take minutes. When Studio closes, the library has to be free soon after.
+#[test]
+fn closing_ends_a_download_until_next_time() {
+    let mut place = place();
+    let id = place.order();
+    let task = place.until_it_is(id, State::Making).task.unwrap();
+    place.meshy.drips.store(true, Ordering::SeqCst);
+    place.meshy.is_done(&task, 20);
+    let before = place.until_it_is(id, State::Fetching);
+    let asked = |place: &Place| {
+        let heard = place.meshy.heard.lock().unwrap();
+        let files = heard.iter().filter(|(url, _)| url.contains("assets."));
+        files.count()
+    };
+    let started = Instant::now();
+    let soon = |ready: &dyn Fn() -> bool| {
+        while !ready() {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    soon(&|| asked(&place) == 1);
+    place.close();
+    // Its thread has the connections too, for as long as it goes on.
+    soon(&|| Arc::strong_count(&place.connections) == 1);
+    assert_eq!(place.get(id), before);
+
+    place.meshy.drips.store(false, Ordering::SeqCst);
+    place.open();
+    let made = place.until_it_is(id, State::Ready);
+    assert!(made.model.is_some() && made.picture.is_some());
+    assert_eq!(made.note, None);
 }
 
 #[test]
