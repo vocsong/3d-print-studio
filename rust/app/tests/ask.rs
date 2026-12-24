@@ -63,11 +63,11 @@ impl Web for Model {
 fn open_there(folder: &Path) -> (Window, Picked, Arc<Model>) {
     let model = Arc::new(Model::default());
     let web = model.clone();
-    let (mut window, picked) = open_with(folder, move |store, worker, wake| {
+    let (mut window, picked) = open_often(folder, move |store, worker, wake| {
         let nowhere = std::env::temp_dir().join("no slicer here");
         let reach = Reach {
             connect: Box::new(|_, _| panic!("there's no printer")),
-            web,
+            web: web.clone(),
             secrets: Arc::new(MemorySecrets::default()),
             look_at: Arc::new(|_| Err(Trouble::Unreachable)),
             clock: Arc::new(|| 0.0),
@@ -220,4 +220,30 @@ fn an_answer_that_cannot_be_used_changes_nothing() {
     drop(window);
     assert!(started.elapsed().as_secs() < 5);
     model.says(Err(Why::Late));
+}
+
+/// After a backup was restored, Studio opens the library again. A question that's still on its way
+/// keeps the old one open.
+#[test]
+fn starting_over_waits_for_an_answer() {
+    let folder = tempfile::tempdir().unwrap();
+    let place = tempfile::tempdir().unwrap();
+    let (mut window, picked, model) = open_there(folder.path());
+    turn_on(&mut window, &model);
+    *picked.lock().unwrap() = Some(place.path().to_owned());
+    click_there(&mut window, "Make a backup…");
+    wait_until_it_says(&mut window, ".studio-backup is complete.");
+    let backup = std::fs::read_dir(place.path()).unwrap().next();
+    *picked.lock().unwrap() = Some(backup.unwrap().unwrap().path());
+    click_there(&mut window, "Restore a backup…");
+    click(&mut window, "Restore it");
+    wait_until_it_says(&mut window, "Another library is ready.");
+    click_there(&mut window, "Try it");
+    click(&mut window, "Start over now");
+    assert!(says(&window, "Studio is opening your library…"));
+    window.run_steps(5);
+    assert!(says(&window, "Studio is opening your library…"));
+    model.says(Err(Why::Late));
+    wait_until_it_says(&mut window, "Your library is empty.");
+    assert!(!says(&window, "couldn't open"));
 }
