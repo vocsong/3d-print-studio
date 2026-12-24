@@ -3502,6 +3502,7 @@ name = "studio-cad"
 version = "0.1.0"
 dependencies = [
  "cadrum",
+ "glam",
 ]
 
 [[package]]
