@@ -22,6 +22,7 @@ fn import(store: &Store, stop_at: &str, ready: Option<&Path>) -> Result<Option<J
         }
     };
     store.run_next_job(
+        "import",
         |running| {
             fs::write(running.folder.join("half-written.stl"), b"solid cu")?;
             let staged = store.stage(&mut b"solid cube".as_slice(), "cube.stl", "original")?;

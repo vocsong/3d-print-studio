@@ -46,6 +46,18 @@ pub fn export(
     Ok(Exported { notes: reply.notes })
 }
 
+/// Saves a file from the library as it is.
+pub fn export_file(
+    store: &Store,
+    file: AssetId,
+    path: &Path,
+    check: impl Fn() -> Result<(), Error>,
+) -> Result<Exported, Error> {
+    let bytes = store.read_asset(file)?;
+    put(&mut &bytes[..], path, &check)?;
+    Ok(Exported { notes: Vec::new() })
+}
+
 /// In words for the user.
 fn unsaved(error: io::Error) -> Error {
     match error.kind() {

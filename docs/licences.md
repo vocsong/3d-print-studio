@@ -72,7 +72,7 @@ Source: `cargo metadata --locked` for [`rust/Cargo.lock`](../rust/Cargo.lock), i
 | `eframe@0.38.1`, `egui_system_font_provider@0.38.1`, `egui_kittest@0.38.1` (dev) | `MIT OR Apache-2.0` |
 | `rfd@0.18`, the system's "open file" window | MIT |
 | `glam@0.34`, the maths for the 3D view | `MIT OR Apache-2.0` |
-| `keyring@4`, `memory-stats@1`, `serde_json@1`, `sha2@0.11`, `tempfile@3` | `MIT OR Apache-2.0` |
+| `keyring@4`, `md-5@0.11`, `memory-stats@1`, `serde_json@1`, `sha2@0.11`, `tempfile@3` | `MIT OR Apache-2.0` |
 | `base64@0.22`, `crc32fast@1`, `flate2@1`, `image@0.25` (JPEG and PNG only), `roxmltree@0.21`, `serde@1` | `MIT OR Apache-2.0` |
 | `clipper2-rust@2.0`, the outlines of level cuts | BSL-1.0 |
 | `robust@1.2`, exact geometry; `num-bigint@0.5` (dev) | `MIT OR Apache-2.0` |
@@ -82,7 +82,7 @@ Source: `cargo metadata --locked` for [`rust/Cargo.lock`](../rust/Cargo.lock), i
 | Manifold 3.4.1, copied into [`rust/vendor/manifold`](../rust/vendor/manifold/STUDIO.md) and compiled into the app | Apache-2.0; its `LICENSE` is kept. Some files carry MIT, zlib, Sun or public-domain notices, which must be included when sharing a build. |
 | `cxx@1`, which connects both of the above to Rust | `MIT OR Apache-2.0` |
 
-All 290 packages from crates.io offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so keep those notices when packaging. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. The TLS packages (`aws-lc-sys`, `rustls`, `webpki-roots` and others) are only used by `cadrum`'s build script to download OCCT.
+All 291 packages from crates.io offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so keep those notices when packaging. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. The TLS packages (`aws-lc-sys`, `rustls`, `webpki-roots` and others) are only used by `cadrum`'s build script to download OCCT.
 
 ## Engines, protocol references and services
 

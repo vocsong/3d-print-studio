@@ -57,10 +57,16 @@ pub struct Look {
 }
 
 impl Checks {
-    pub fn start(engine: &Engine, scene: &Scene<i64>, revision: i64, plate: &str) -> Self {
+    pub fn start(
+        engine: &Engine,
+        scene: &Scene<i64>,
+        revision: i64,
+        plate: &str,
+        settings: Settings,
+    ) -> Self {
         let settings = Settings {
             cuts: CUTS,
-            ..Settings::default()
+            ..settings
         };
         let found = find_plate(scene, plate).clone();
         Self {
@@ -154,7 +160,7 @@ impl Checks {
             });
         });
         if again {
-            *self = Self::start(engine, scene, revision, &self.plate);
+            *self = Self::start(engine, scene, revision, &self.plate, self.settings);
         }
         if close { None } else { Some(look) }
     }

@@ -1,0 +1,61 @@
+[package]
+name = "studio-slicer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+autotests = false
+
+# The app does this job itself when started with `--worker`. This one is for the tests.
+[[bin]]
+name = "slicer-worker-for-tests"
+path = "tests/worker.rs"
+test = false
+
+# Tries to get out of the sandbox.
+[[bin]]
+name = "sandbox-probe-for-tests"
+path = "tests/probe.rs"
+test = false
+
+[[test]]
+name = "sandbox"
+
+[[test]]
+name = "slicer"
+
+[features]
+# A slicer that isn't there, for tests of the screens.
+made-up = []
+
+[dependencies]
+md-5 = "0.11"
+roxmltree = "0.21.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
+studio-core = { path = "../core" }
+studio-edit = { path = "../edit" }
+studio-export = { path = "../export" }
+studio-mesh = { path = "../mesh" }
+studio-scene = { path = "../scene" }
+studio-worker = { path = "../worker" }
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+studio-reference = { path = "../../reference" }
+
+[lints]
+workspace = true

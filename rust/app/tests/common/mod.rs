@@ -13,7 +13,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use studio_app::{Choose, Engine, StudioApp};
+use studio_app::{Choose, Engine, StudioApp, Wake};
 use studio_core::Store;
 use studio_reference::repository;
 use studio_worker::{Limits, Worker};
@@ -47,6 +47,18 @@ impl DerefMut for Window {
 pub type Picked = Arc<Mutex<Option<PathBuf>>>;
 
 pub fn open(folder: &Path) -> (Window, Picked) {
+    // Most tests don't slice, and this computer may have the slicer or not.
+    open_with(folder, |store, worker, wake| {
+        let nowhere = std::env::temp_dir().join("no slicer here");
+        Engine::start(store, worker, Some(nowhere), wake)
+    })
+}
+
+/// The same, with an engine made by the test.
+pub fn open_with(
+    folder: &Path,
+    start: impl FnOnce(Store, Worker, Wake) -> Result<Engine, studio_core::Error> + 'static,
+) -> (Window, Picked) {
     let picked = Picked::default();
     let (choice, folder) = (picked.clone(), folder.to_owned());
     let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -60,7 +72,7 @@ pub fn open(folder: &Path) -> (Window, Picked) {
                     program: env!("CARGO_BIN_EXE_vocs-3d-studio").into(),
                     limits: Limits::default(),
                 };
-                Engine::start(store, worker, Arc::new(move || egui.request_repaint()))
+                start(store, worker, Arc::new(move || egui.request_repaint()))
             });
             let choose = Box::new(move |kind| {
                 let path = choice.lock().unwrap().take()?;
@@ -153,23 +165,28 @@ pub fn with_model(name: &str) -> (tempfile::TempDir, Window, Picked) {
 
 /// Opens a project made from this model.
 pub fn with_file(path: &Path) -> (tempfile::TempDir, Window, Picked) {
-    let name = path.file_name().unwrap().to_str().unwrap();
     let folder = tempfile::tempdir().unwrap();
     let (mut window, picked) = open(folder.path());
+    import(&mut window, &picked, path);
+    (folder, window, picked)
+}
+
+/// Imports this model as a new project, and opens that.
+pub fn import(window: &mut Window, picked: &Picked, path: &Path) {
+    let name = path.file_name().unwrap().to_str().unwrap();
     window.run_steps(3);
     *picked.lock().unwrap() = Some(path.to_owned());
-    click(&mut window, "Import model");
+    click(window, "Import model");
     if name.ends_with(".stl") {
-        click(&mut window, "Import");
+        click(window, "Import");
     }
-    wait_for(&mut window, &format!("{name} is in your library."));
-    click(&mut window, "Open it");
-    wait_until(&mut window, |window| {
+    wait_for(window, &format!("{name} is in your library."));
+    click(window, "Open it");
+    wait_until(window, |window| {
         window
             .query_by_label_contains("Reading the shapes")
             .is_none()
     });
-    (folder, window, picked)
 }
 
 pub fn press(window: &mut Window, label: &str) {

@@ -1,4 +1,5 @@
-//! Opens the zip file that a 3MF is, without ever writing any of it to disk.
+//! Opens the zip file that a 3MF is, without ever writing any of it to disk. Sliced files are 3MF
+//! files too.
 //!
 //! It reads only the plain kind of zip that 3MF uses, and refuses anything ambiguous: two readers
 //! that disagree about what a file contains is how harmful files get past checks.
@@ -34,6 +35,24 @@ const EXECUTABLE: [&str; 28] = [
 ];
 
 type Result<T> = std::result::Result<T, MeshError>;
+
+/// How large a package and what's in it may be, in bytes.
+#[derive(Debug, Clone, Copy)]
+pub struct PackageLimits {
+    pub packed: usize,
+    /// Any one file in it.
+    pub part: usize,
+    pub unpacked: usize,
+    /// Whether it may hold instructions for a printer. Models from strangers may not.
+    pub sliced: bool,
+}
+
+const MODEL: PackageLimits = PackageLimits {
+    packed: MAX_3MF_BYTES,
+    part: MAX_PART,
+    unpacked: MAX_UNPACKED,
+    sliced: false,
+};
 
 pub(crate) fn bad(reason: &'static str) -> MeshError {
     MeshError::ThreeMf(reason)
@@ -76,7 +95,8 @@ struct Entry {
     size: usize,
 }
 
-pub(crate) struct Package<'a> {
+/// The files in it, by name.
+pub struct Package<'a> {
     bytes: &'a [u8],
     entries: BTreeMap<String, Entry>,
     used: BTreeSet<String>,
@@ -316,7 +336,12 @@ fn data_start(bytes: &[u8], record: &Record<'_>, next: usize) -> Option<usize> {
 
 impl<'a> Package<'a> {
     pub(crate) fn open(bytes: &'a [u8]) -> Result<Self> {
-        need(bytes.len() <= MAX_3MF_BYTES, "it is larger than 64 MiB")?;
+        need(bytes.len() <= MODEL.packed, "it is larger than 64 MiB")?;
+        Self::open_within(bytes, &MODEL)
+    }
+
+    pub fn open_within(bytes: &'a [u8], limits: &PackageLimits) -> Result<Self> {
+        need(bytes.len() <= limits.packed, "it is too large")?;
         let (records, directory) = directory(bytes).ok_or(bad(DAMAGED))?;
         let mut starts: Vec<_> = records
             .iter()
@@ -363,14 +388,18 @@ impl<'a> Package<'a> {
                 need(record.size == 0, DAMAGED)?;
                 continue;
             }
+            let allowed = |name: &str| {
+                let sliced = name.rsplit_once('.').is_some_and(|(_, end)| end == "gcode");
+                !is_executable(name) || limits.sliced && sliced
+            };
             need(
-                !is_executable(name) && !is_executable(plain),
+                allowed(name) && allowed(plain),
                 "it contains a program or sliced file, so it isn't an editable model",
             )?;
             let plausible = record.size <= record.packed.saturating_mul(256).max(512 * 1024);
-            need(record.size <= MAX_PART && plausible, TOO_LARGE)?;
+            need(record.size <= limits.part && plausible, TOO_LARGE)?;
             total += record.size;
-            need(total <= MAX_UNPACKED, TOO_LARGE)?;
+            need(total <= limits.unpacked, TOO_LARGE)?;
             let compressed = record.method == 8;
             let entry = Entry {
                 compressed,
@@ -388,11 +417,15 @@ impl<'a> Package<'a> {
         })
     }
 
-    pub(crate) fn contains(&self, name: &str) -> bool {
+    pub fn contains(&self, name: &str) -> bool {
         self.entries.contains_key(name)
     }
 
-    pub(crate) fn read(&mut self, name: &str, limit: usize) -> Result<Vec<u8>> {
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.entries.keys().map(String::as_str)
+    }
+
+    pub fn read(&mut self, name: &str, limit: usize) -> Result<Vec<u8>> {
         let entry = self.entries.get(name).ok_or(bad(MISSING))?;
         need(entry.size <= limit, TOO_LARGE)?;
         let packed = &self.bytes[entry.start..entry.start + entry.packed];

@@ -13,12 +13,14 @@ use studio_core::Error;
 /// Everything one task may write.
 pub const MAX_OUTPUT_BYTES: u64 = 128 * 1024 * 1024;
 /// How a file's name ends, and what the library calls it.
-const KINDS: [(&str, &str); 7] = [
+const KINDS: [(&str, &str); 8] = [
     ("stl", "mesh"),
     ("brep", "solid"),
     ("png", "texture"),
     // Where a picture sits on a mesh.
     ("uv", "texture corners"),
+    // A 3MF too, but one that a printer can use.
+    ("gcode", "slice"),
     // For the user to keep. The library never does.
     ("3mf", "export"),
     ("step", "export"),

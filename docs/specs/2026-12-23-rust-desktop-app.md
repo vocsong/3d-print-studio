@@ -140,9 +140,11 @@ Checks of a plate find what the Python version's reviews of 31 recorded models f
 - Something only starts in the air if nothing joins it to what's lower. A part that just leans isn't mentioned.
 - A part or a piece that starts above the bed is only mentioned if nothing holds it up. Something lower can be below it, or come up into it. What's only beside it or around it doesn't count.
 
-On 2026-12-24 a 161,604-triangle model took half a second with 24 level cuts, and a plate with 3,600 holes twelve seconds. Until Prepare exists, the checks assume lines of 0.42 mm and a first layer of 0.2 mm.
+On 2026-12-24 a 161,604-triangle model took half a second with 24 level cuts, and a plate with 3,600 holes twelve seconds. The checks assume lines of 0.42 mm and a first layer of 0.2 mm. Opened from the slicing card, they use the numbers of the settings chosen there.
 
 Measuring takes one or two clicks. A click near a corner or an edge takes that. It tells what kind of side is there, with its area, and for a round one how wide and deep it is. Only what goes all the way around counts as a hole or a rod; the rest is rounded, with a radius. A flat place on a shaft is its own side, and what bends in two directions, such as a ball or a ring, gets no description. Two clicks give the distance, also between two level sides or from the middle of one hole to the next. For CAD shapes and parts made from dimensions the numbers come from the exact shape, and match the Python version's to nine digits. Python only measures CAD shapes with straight edges or plain cylinders, and has no hole widths. It can also add up the area of triangles picked one by one, which a click on the side replaces. If a side can't be found on the exact shape, the card says that only the size of the part is exact. In random comparisons with CAD shapes, about one click in 10,000 on a mesh said something that isn't so, on pieces of a few square millimetres next to holes. On 2026-12-24 a click on a side of 160,000 triangles took a second, and on a ball of that many two seconds at most.
+
+Bambu Studio does the slicing, and only the build of 2.9.1 that the Python version approved. It gets the parts of one plate as plain shapes, with settings put together from its own presets for PLA or PETG. It runs in a closed box: it can't reach the network, other files or other programs, and it ends when Studio does. The file it makes, every move in it and its estimates are checked before the slice is saved. On 2026-12-24 a plate of PLA and one of PETG got the same settings and estimates as in the Python version, and three sliced plates gave the same 35,783 pieces of path, with a difference of 0.00002 mm at most. A plate can now have 1,000,000 triangles and take 20 minutes; Python stops at 250,000 triangles or 95 seconds. What stays the same is that a plate can only use one filament, and that painted parts, supports from a file and open shapes aren't sliced. Studio lists everything that's in the way, with what to do about it.
 
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
@@ -152,7 +154,7 @@ Measuring takes one or two clicks. A click near a corner or an edge takes that. 
 - [x] S6 App shell and library
 - [x] S7 3D workspace and edits
 - [x] S8 Measurement and checks
-- [ ] S9 Slicing and Prepare
+- [x] S9 Slicing and Prepare
 - [ ] S10 Preview and history
 - [ ] S11 Printer
 - [ ] S12 Model search and AI

@@ -7,11 +7,12 @@ mod imports;
 mod library;
 mod project;
 mod shapes;
+mod slices;
 mod text;
 mod theme;
 mod view;
 
-pub use engine::{Engine, Wake};
+pub use engine::{Engine, Slicer, Wake};
 
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
@@ -40,6 +41,8 @@ pub type ChooseFile = Box<dyn FnMut(Choose) -> Option<PathBuf>>;
 enum Go {
     Library,
     Project(ProjectId),
+    /// A plate of a project, with its slicing card open.
+    Slicing(ProjectId, String),
 }
 
 /// What the user wanted when a page asked whether unsaved work may be lost.
@@ -55,6 +58,7 @@ pub struct StudioApp {
     library: library::LibraryPage,
     imports: imports::Imports,
     exports: exports::Exports,
+    slices: slices::Slices,
     project: Option<ProjectPage>,
     leaving: Option<Leaving>,
     problems: Vec<String>,
@@ -75,6 +79,7 @@ impl StudioApp {
             library: library::LibraryPage::default(),
             imports: imports::Imports::default(),
             exports: exports::Exports::default(),
+            slices: slices::Slices::default(),
             project: None,
             leaving: None,
             problems: Vec::new(),
@@ -143,16 +148,19 @@ impl eframe::App for StudioApp {
                 }
                 ui.add_space(12.0);
                 let here = self.project.as_ref().map(|project| project.id);
+                let slicing = self.project.as_ref().and_then(ProjectPage::slicing);
                 let (imports, exports) = (&mut self.imports, &mut self.exports);
+                let slices = &mut self.slices;
                 let news = ScrollArea::vertical().max_height(ui.available_height() - 70.0);
                 let next = news.show(ui, |ui| {
                     exports.show(ui);
-                    imports.show(ui, engine, here)
+                    let slice = slices.show(ui, engine, slicing);
+                    imports.show(ui, engine, here).or(slice)
                 });
                 go = next.inner.or(go.take());
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.small(RichText::new(concat!("Version ", env!("CARGO_PKG_VERSION"))).weak());
-                    ui.small(RichText::new("Early build. Slicing and printing come later.").weak());
+                    ui.small(RichText::new("Early build. Printing comes later.").weak());
                 });
             });
         let page = Frame::new()
@@ -205,6 +213,14 @@ impl eframe::App for StudioApp {
             Some(Go::Library) => self.project = None,
             Some(Go::Project(id)) => {
                 self.project = Some(ProjectPage::new(id, self.graphics.clone()))
+            }
+            Some(Go::Slicing(id, plate)) => {
+                let mut page = match self.project.take().filter(|page| page.id == id) {
+                    Some(page) => page,
+                    None => ProjectPage::new(id, self.graphics.clone()),
+                };
+                page.show_slicing(&plate);
+                self.project = Some(page);
             }
             None => {}
         }

@@ -10,12 +10,7 @@ const OCCT_VERSION: &str = "V8_0_2";
 const BUILD_REVISION: &str = "rev0";
 
 /// Studio: SHA-256 of each prebuilt archive we use. Upstream doesn't check its downloads.
-const OCCT_SHA256: &[(&str, &str)] = &[
-	("occt-8_0_2_rev0-aarch64_apple_darwin", "953d8087ee14c8cdcd3c4ddc07efcd89bfede85ea3250a2300e35190249a3ef0"),
-	("occt-8_0_2_rev0-x86_64_apple_darwin", "7d62506cb27d17626332daa66f073ce1d0f4288a9de20bd81bd29e3209a376a1"),
-	("occt-8_0_2_rev0-x86_64_pc_windows_gnu", "3ef2ca61161c660c36289b06d4fd5b31fc779a3e05a375d2ff0cc715a9549832"),
-	("occt-8_0_2_rev0-x86_64_pc_windows_msvc_MD", "c3ff95cc955a6ca7fd890d29a5a25a61f0d8e3632ef4fde411c0d93f1464a227"),
-];
+const OCCT_SHA256: &[(&str, &str)] = &[("occt-8_0_2_rev0-aarch64_apple_darwin", "953d8087ee14c8cdcd3c4ddc07efcd89bfede85ea3250a2300e35190249a3ef0"), ("occt-8_0_2_rev0-x86_64_apple_darwin", "7d62506cb27d17626332daa66f073ce1d0f4288a9de20bd81bd29e3209a376a1"), ("occt-8_0_2_rev0-x86_64_pc_windows_gnu", "3ef2ca61161c660c36289b06d4fd5b31fc779a3e05a375d2ff0cc715a9549832"), ("occt-8_0_2_rev0-x86_64_pc_windows_msvc_MD", "c3ff95cc955a6ca7fd890d29a5a25a61f0d8e3632ef4fde411c0d93f1464a227")];
 
 /// Studio: written after unpacking, and holds the SHA-256 the archive was checked against.
 const CHECKED_MARKER: &str = "studio-checked-sha256";
@@ -35,7 +30,11 @@ fn check_sha256(bytes: &[u8]) -> Result<(), String> {
 	use sha2::Digest;
 	let expected = pinned_sha256()?;
 	let actual: String = sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
-	if actual == expected { Ok(()) } else { Err(format!("SHA-256 mismatch for {}: expected {expected}, got {actual}", release_name())) }
+	if actual == expected {
+		Ok(())
+	} else {
+		Err(format!("SHA-256 mismatch for {}: expected {expected}, got {actual}", release_name()))
+	}
 }
 
 fn release_name() -> String {

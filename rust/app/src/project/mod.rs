@@ -6,6 +6,7 @@ mod facts;
 mod filaments;
 mod form;
 mod measure;
+mod slice;
 mod tool;
 mod versions;
 
@@ -29,11 +30,13 @@ use eframe::{
 use filaments::Wish;
 use form::Form;
 use measure::Measure;
+use slice::Slicing;
 use std::{collections::BTreeSet, mem, sync::Arc};
-use studio_core::{Error, Project, ProjectId, Steps, Version};
+use studio_core::{AssetId, Error, Project, ProjectId, Steps, Version};
 use studio_edit::{Edit, File, Preview, Saved};
 use studio_export::Export;
 use studio_import::Place;
+use studio_inspect::Settings;
 use studio_mesh::Mesh;
 use studio_scene::{Object, Plate, Scene};
 use tool::{Context, Start, Tool};
@@ -72,6 +75,10 @@ pub struct ProjectPage {
     checks: Option<Checks>,
     /// Open instead of the checks.
     measure: Option<Measure>,
+    /// The same goes for this one.
+    slicing: Option<Slicing>,
+    /// A sliced file that the user wants to keep, and what to call it.
+    save_sliced: Option<(AssetId, String)>,
     problem: Option<String>,
     form: Form,
     dialog: Option<Dialog>,
@@ -101,6 +108,13 @@ impl PartialEq for Same {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
+}
+
+/// What can be open above the list of parts.
+enum Card {
+    Checks(Checks),
+    Measure(Measure),
+    Slicing(Slicing),
 }
 
 /// What the user wants to do with files.
@@ -145,9 +159,33 @@ impl ProjectPage {
             gave_up: false,
             checks: None,
             measure: None,
+            slicing: None,
+            save_sliced: None,
             problem: None,
             form: Form::default(),
             dialog: None,
+        }
+    }
+
+    /// Which plate's slicing card is open.
+    pub fn slicing(&self) -> Option<(ProjectId, &str)> {
+        let slicing = self.slicing.as_ref().filter(|_| self.tool.is_none())?;
+        Some((self.id, &slicing.plate))
+    }
+
+    pub fn show_slicing(&mut self, plate: &str) {
+        self.plate = plate.to_owned();
+        self.selected.clear();
+        self.open_card(Card::Slicing(Slicing::new(plate)));
+    }
+
+    /// There's only room for one of them.
+    fn open_card(&mut self, card: Card) {
+        (self.checks, self.measure, self.slicing) = (None, None, None);
+        match card {
+            Card::Checks(checks) => self.checks = Some(checks),
+            Card::Measure(measure) => self.measure = Some(measure),
+            Card::Slicing(slicing) => self.slicing = Some(slicing),
         }
     }
 
@@ -226,6 +264,9 @@ impl ProjectPage {
         if let Some(act) = act {
             self.perform(engine, act);
             ui.ctx().request_repaint();
+        }
+        if let Some((file, name)) = self.save_sliced.take() {
+            exports.choose_sliced(engine, choose_file, file, &name);
         }
         if let Some(start) = self.start.take() {
             self.open(start, choose_file);
@@ -577,13 +618,16 @@ impl ProjectPage {
             }
             if !plate.objects.is_empty() && ui.button("Check").clicked() {
                 let revision = loaded.project.current_revision;
-                self.checks = Some(Checks::start(engine, scene, revision, &self.plate));
-                self.measure = None;
+                let settings = Settings::default();
+                let checks = Checks::start(engine, scene, revision, &self.plate, settings);
+                self.open_card(Card::Checks(checks));
             }
             if !plate.objects.is_empty() && self.view.is_some() && ui.button("Measure").clicked() {
                 let revision = loaded.project.current_revision;
-                self.measure = Some(Measure::new(&self.plate, revision));
-                self.checks = None;
+                self.open_card(Card::Measure(Measure::new(&self.plate, revision)));
+            }
+            if !plate.objects.is_empty() && ui.button("Slice").clicked() {
+                self.open_card(Card::Slicing(Slicing::new(&self.plate)));
             }
         });
         if self
@@ -594,6 +638,7 @@ impl ProjectPage {
             self.checks = None;
         }
         self.measure = self.measure.take().filter(|m| m.plate == self.plate);
+        self.slicing = self.slicing.take().filter(|s| s.plate == self.plate);
         if self.plate != before {
             self.selected.clear();
             self.draft = None;
@@ -625,6 +670,7 @@ impl ProjectPage {
                 if measure.as_mut().is_some_and(|open| open.show(ui, revision)) {
                     self.measure = measure;
                 }
+                self.show_slice_card(ui, engine, loaded);
                 let side = ScrollArea::vertical().auto_shrink(false);
                 side.show(ui, |ui| {
                     facts::show_list(ui, scene, plate, &mut self.selected);
@@ -650,6 +696,26 @@ impl ProjectPage {
             });
         });
         act
+    }
+
+    fn show_slice_card(&mut self, ui: &mut Ui, engine: &Engine, loaded: &Loaded) {
+        let Some(mut slicing) = self.slicing.take() else {
+            return;
+        };
+        let busy = self.loading.is_some();
+        match slicing.show(ui, engine, loaded, busy) {
+            None => self.slicing = Some(slicing),
+            Some(slice::Wish::Close) => {}
+            Some(slice::Wish::Check(settings)) => {
+                let revision = loaded.project.current_revision;
+                let checks = Checks::start(engine, &loaded.scene, revision, &self.plate, settings);
+                self.open_card(Card::Checks(checks));
+            }
+            Some(slice::Wish::Save(file)) => {
+                self.save_sliced = Some((file, slicing.file_name(loaded)));
+                self.slicing = Some(slicing);
+            }
+        }
     }
 
     fn show_checks(&mut self, ui: &mut Ui, engine: &Engine, loaded: &Loaded) {

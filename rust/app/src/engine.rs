@@ -1,6 +1,7 @@
 //! Slow work, kept off the window's thread: copying files in, and running jobs.
 
 use crate::shapes::{Shapes, Wanted};
+use serde_json::Value;
 use std::{
     collections::HashSet,
     fs::File,
@@ -13,13 +14,14 @@ use std::{
     },
     thread::{self, JoinHandle},
 };
-use studio_core::{Changes, Error, JobId, JobState, ProjectId, Store};
+use studio_core::{AssetId, Changes, Error, JobId, JobState, ProjectId, RunningJob, Store};
 use studio_edit::{Edit, Preview, Saved, record};
-use studio_export::{Export, Exported, export};
+use studio_export::{Export, Exported, export, export_file};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
 use studio_scene::{Object, Plate, Scene};
+use studio_slicer::{SLICE, SliceRequest, find_slicer, queue_slice, save_slice, slice};
 use studio_worker::Worker;
 
 /// Enough to notice every import that's waiting or has just ended.
@@ -35,6 +37,10 @@ pub struct Engine {
     /// `None` once it's closing.
     files: Option<Sender<(PathBuf, Unit, Option<Place>)>>,
     jobs: Option<Sender<()>>,
+    slices: Option<Sender<()>>,
+    slicer_folder: Option<PathBuf>,
+    /// The slicer, once somebody asked for it.
+    slicer: Mutex<Option<Looking>>,
     threads: Mutex<Vec<JoinHandle<()>>>,
     /// The newest job from before the window opened, and the ones that hadn't ended yet.
     last_old_job: i64,
@@ -49,6 +55,44 @@ struct Shared {
     /// How often work in the background asked whether anybody still wants it.
     #[cfg(test)]
     asked: AtomicU64,
+}
+
+/// The slicer on this computer, or why there's none.
+pub type Slicer = Result<Arc<studio_slicer::Engine>, String>;
+
+enum Looking {
+    Still(Working<studio_slicer::Engine>),
+    Done(Slicer),
+}
+
+/// Runs waiting jobs of one kind, each time it's told that there may be some.
+fn run_jobs<T: 'static>(
+    store: &Arc<Store>,
+    shared: &Arc<Shared>,
+    kind: &'static str,
+    news: Receiver<()>,
+    work: impl Fn(&Store, &RunningJob<'_>) -> Result<T, Error> + Send + 'static,
+    save: fn(&Changes<'_>, T) -> Result<Value, Error>,
+) -> JoinHandle<()> {
+    let (store, shared) = (store.clone(), shared.clone());
+    thread::spawn(move || {
+        for () in news {
+            loop {
+                let started = |job: &RunningJob<'_>| {
+                    shared.changed();
+                    work(&store, job)
+                };
+                match store.run_next_job(kind, started, save) {
+                    Ok(Some(_)) => shared.changed(),
+                    Ok(None) => break,
+                    Err(error) => {
+                        shared.problem(error.to_string());
+                        break;
+                    }
+                }
+            }
+        }
+    })
 }
 
 /// Something slow that's going on in the background.
@@ -88,7 +132,13 @@ impl Shared {
 }
 
 impl Engine {
-    pub fn start(store: Store, worker: Worker, wake: Wake) -> Result<Self, Error> {
+    /// `slicer` is where Bambu Studio is, if that isn't the usual place.
+    pub fn start(
+        store: Store,
+        worker: Worker,
+        slicer: Option<PathBuf>,
+        wake: Wake,
+    ) -> Result<Self, Error> {
         // Read before any thread starts, so even an import that fails at once counts as new.
         let old = store.recent_jobs(RECENT_JOBS)?;
         let last_old_job = old.first().map_or(0, |job| job.id.0);
@@ -108,8 +158,10 @@ impl Engine {
         });
         let (files, new_files) = channel::<(PathBuf, Unit, Option<Place>)>();
         let (jobs, new_jobs) = channel::<()>();
+        let (slices, new_slices) = channel::<()>();
         // Jobs may be waiting from last time.
         let _ = jobs.send(());
+        let _ = slices.send(());
 
         let copy = {
             let (store, shared, jobs) = (store.clone(), shared.clone(), jobs.clone());
@@ -130,28 +182,16 @@ impl Engine {
             })
         };
         let run = {
-            let (store, shared, worker) = (store.clone(), shared.clone(), worker.clone());
-            thread::spawn(move || {
-                for () in new_jobs {
-                    loop {
-                        let started = |job: &studio_core::RunningJob<'_>| {
-                            shared.changed();
-                            match job.job.kind.as_str() {
-                                IMPORT => import(&store, job, &worker),
-                                _ => Err(Error::Job("This Studio can't run that job.".to_owned())),
-                            }
-                        };
-                        match store.run_next_job(started, save_import) {
-                            Ok(Some(_)) => shared.changed(),
-                            Ok(None) => break,
-                            Err(error) => {
-                                shared.problem(error.to_string());
-                                break;
-                            }
-                        }
-                    }
-                }
-            })
+            let worker = worker.clone();
+            let read = move |store: &Store, job: &RunningJob<'_>| import(store, job, &worker);
+            run_jobs(&store, &shared, IMPORT, new_jobs, read, save_import)
+        };
+        let run_slices = {
+            let (worker, folder) = (worker.clone(), slicer.clone());
+            let make = move |store: &Store, job: &RunningJob<'_>| {
+                slice(store, job, &worker, folder.as_deref())
+            };
+            run_jobs(&store, &shared, SLICE, new_slices, make, save_slice)
         };
         Ok(Self {
             store,
@@ -159,7 +199,10 @@ impl Engine {
             shared,
             files: Some(files),
             jobs: Some(jobs),
-            threads: Mutex::new(vec![copy, run]),
+            slices: Some(slices),
+            slicer_folder: slicer,
+            slicer: Mutex::default(),
+            threads: Mutex::new(vec![copy, run, run_slices]),
             last_old_job,
             unfinished,
         })
@@ -209,6 +252,54 @@ impl Engine {
         self.store.save(change)?;
         self.shared.changed();
         Ok(())
+    }
+
+    /// The slicer. `None` while it's being looked for, which takes a moment.
+    pub fn slicer(&self) -> Option<Slicer> {
+        let mut slicer = self.slicer.lock().unwrap_or_else(PoisonError::into_inner);
+        let looking = slicer.get_or_insert_with(|| {
+            let folder = self.slicer_folder.clone();
+            Looking::Still(self.work(false, move |_, _| find_slicer(folder.as_deref())))
+        });
+        if let Looking::Still(work) = looking
+            && let Some(answer) = work.answer()
+        {
+            *looking = Looking::Done(answer.map(Arc::new));
+        }
+        match looking {
+            Looking::Still(_) => None,
+            Looking::Done(found) => Some(found.clone()),
+        }
+    }
+
+    /// For when the user has just installed it.
+    pub fn look_for_slicer_again(&self) {
+        *self.slicer.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// Uses this one without looking. The tests have one that isn't there.
+    pub fn with_slicer(self, slicer: studio_slicer::Engine) -> Self {
+        let found = Looking::Done(Ok(Arc::new(slicer)));
+        *self.slicer.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
+        self
+    }
+
+    /// Slices a plate in the background, once it's its turn.
+    pub fn slice(&self, request: &SliceRequest) -> Result<(), Error> {
+        queue_slice(&self.store, request)?;
+        self.shared.changed();
+        if let Some(slices) = &self.slices {
+            // This fails only while closing. Then it runs next time.
+            let _ = slices.send(());
+        }
+        Ok(())
+    }
+
+    /// Saves a file from the library for other programs.
+    pub fn export_file(&self, file: AssetId, path: PathBuf) -> Working<Exported> {
+        self.work(false, move |store, check| {
+            export_file(store, file, &path, check)
+        })
     }
 
     pub fn cancel(&self, job: JobId) {
@@ -322,7 +413,7 @@ impl Drop for Engine {
         self.store.close_jobs();
         self.shared.closing.store(true, Ordering::Release);
         self.files = None;
-        self.jobs = None;
+        (self.jobs, self.slices) = (None, None);
         let threads = self.threads.get_mut();
         for thread in threads.unwrap_or_else(PoisonError::into_inner).drain(..) {
             let _ = thread.join();
@@ -365,7 +456,8 @@ mod tests {
         ));
         assert_eq!(asked.get(), 4);
 
-        let engine = Engine::start(store, Worker::this_program().unwrap(), Arc::new(|| {}));
+        let worker = Worker::this_program().unwrap();
+        let engine = Engine::start(store, worker, None, Arc::new(|| {}));
         let engine = engine.unwrap();
         // The answer to that question changes as soon as nobody waits.
         let (tell, told) = channel();

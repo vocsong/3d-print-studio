@@ -20,6 +20,8 @@ const CHECK_WINDOW: &str = "--check-window";
 const CHECK_FRAMES: u32 = 3;
 /// Keeps the library somewhere else, such as another drive.
 const DATA_FOLDER: &str = "STUDIO_DATA_FOLDER";
+/// Where Bambu Studio is, if that isn't the usual place.
+const SLICER_FOLDER: &str = "STUDIO_SLICER_FOLDER";
 
 struct WindowCheck<'a> {
     app: StudioApp,
@@ -64,6 +66,7 @@ fn work(kind: &str, request: Value, folder: &Path, made: &mut Output) -> Result<
         studio_export::EXPORT => studio_export::work(request, folder, made),
         studio_inspect::INSPECT => studio_inspect::work(request, folder, made),
         studio_inspect::MEASURE => studio_inspect::measure(request, folder, made),
+        studio_slicer::SLICE => studio_slicer::work(request, folder, made),
         _ => Err(Failure::refused("This Studio can't do that.")),
     }
 }
@@ -129,7 +132,9 @@ fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> Studi
         let store = Store::open(&folder)?;
         let context = context.egui_ctx.clone();
         let wake = Arc::new(move || context.request_repaint());
-        Engine::start(store, Worker::this_program()?, wake)
+        let slicer = env::var_os(SLICER_FOLDER).filter(|folder| !folder.is_empty());
+        let slicer = slicer.map(PathBuf::from);
+        Engine::start(store, Worker::this_program()?, slicer, wake)
     };
     let choose_file: ChooseFile = Box::new(|kind| {
         let window = rfd::FileDialog::new();

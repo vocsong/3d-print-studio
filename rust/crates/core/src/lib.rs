@@ -49,7 +49,7 @@ pub struct Store {
     saving: Mutex<Option<ThreadId>>,
     next_incoming: AtomicU64,
     publishing: Mutex<()>,
-    job_active: AtomicBool,
+    active_jobs: jobs::Active,
     closing: AtomicBool,
     // Last, so the folder stays ours until the database has closed.
     _owner: File,
@@ -110,11 +110,11 @@ impl Store {
             saving: Mutex::new(None),
             next_incoming: AtomicU64::new(0),
             publishing: Mutex::new(()),
-            job_active: AtomicBool::new(false),
+            active_jobs: jobs::Active::default(),
             closing: AtomicBool::new(false),
             _owner: owner,
         };
-        store.save(jobs::recover)?;
+        store.save(|changes| jobs::recover(changes, None))?;
         Ok(store)
     }
 

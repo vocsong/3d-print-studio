@@ -10,5 +10,5 @@ pub mod threemf;
 mod work;
 pub mod zip;
 
-pub use job::{Exported, export};
+pub use job::{Exported, export, export_file};
 pub use work::{EXPORT, Export, work};

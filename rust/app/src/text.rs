@@ -63,6 +63,25 @@ pub fn count(number: usize) -> String {
     text
 }
 
+/// How long a print takes, as people say it.
+pub fn duration(seconds: f64) -> String {
+    if seconds < 60.0 {
+        return "Less than a minute".to_owned();
+    }
+    let minutes = (seconds / 60.0).round() as u64;
+    match (minutes / 60, minutes % 60) {
+        (0, minutes) => format!("{minutes} min"),
+        (hours, 0) => format!("{hours} h"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    }
+}
+
+/// A number without zeros at its end.
+pub fn plain(number: f64) -> String {
+    let text = format!("{number:.3}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 /// A length in millimetres. What's rounded to zero never gets a minus.
 pub fn length(length: f64, decimals: usize) -> String {
     format!("{} mm", fixed(length, decimals))
@@ -108,6 +127,24 @@ mod tests {
             assert_eq!(ago_from(saved, 1_798_013_730 + later), text);
         }
         assert_eq!(ago_from("nonsense", 0), "nonsense");
+    }
+
+    #[test]
+    fn print_times_are_said_the_way_people_do() {
+        for (seconds, text) in [
+            (12.0, "Less than a minute"),
+            (60.0, "1 min"),
+            (953.97, "16 min"),
+            (3599.0, "1 h"),
+            (3700.0, "1 h 2 min"),
+            (90_000.0, "25 h"),
+        ] {
+            assert_eq!(duration(seconds), text);
+        }
+        assert_eq!(
+            [0.2, 15.0, 0.42, 0.98, 220.0].map(plain),
+            ["0.2", "15", "0.42", "0.98", "220"]
+        );
     }
 
     #[test]
