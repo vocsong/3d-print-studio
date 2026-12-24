@@ -101,6 +101,12 @@ impl<F: Clone> Editor<'_, F> {
         self.change(objects, &rotation(degrees), around)
     }
 
+    /// By 90 degrees around a line that goes straight up. Without sines, which are never quite 0.
+    pub fn quarter_turn(&mut self, objects: &[u32], around: [f64; 3]) -> Result<()> {
+        let quarter = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+        self.change(objects, &quarter, Some(around))
+    }
+
     pub fn scale(
         &mut self,
         objects: &[u32],

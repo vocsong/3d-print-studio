@@ -454,8 +454,8 @@ impl Step {
                 objects: all(parts)?,
                 at: [table.bed[0] / 2.0, table.bed[1] / 2.0],
             },
-            Self::Arrange {} => Edit::Arrange {
-                plate,
+            Self::Arrange {} => Edit::Pack {
+                plate: Some(plate),
                 bed: [table.bed[0], table.bed[1]],
                 gap: table.gap,
                 margin: table.margin,
