@@ -29,6 +29,28 @@ pub fn days_ago(days: i64) -> String {
     day(now() - days * 86_400)
 }
 
+/// When this month began, in seconds since 1970.
+pub fn month_began() -> f64 {
+    began(&today()[..7], "-01T00:00:00")
+}
+
+pub fn year_began() -> f64 {
+    began(&today()[..4], "-01-01T00:00:00")
+}
+
+fn began(date: &str, rest: &str) -> f64 {
+    seconds(&format!("{date}{rest}")).unwrap_or(0) as f64
+}
+
+/// In Singapore dollars. Very small amounts aren't nothing.
+pub fn money(amount: f64) -> String {
+    if amount > 0.0 && amount < 0.005 {
+        "less than SGD 0.01".to_owned()
+    } else {
+        format!("SGD {amount:.2}")
+    }
+}
+
 /// In seconds since 1970.
 pub fn now() -> i64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -142,6 +164,24 @@ fn fixed(number: f64, decimals: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn money_is_told_in_dollars() {
+        let small = "less than SGD 0.01";
+        assert_eq!(
+            [0.0, 0.0001, 0.004, 0.006, 1.5].map(money),
+            ["SGD 0.00", small, small, "SGD 0.01", "SGD 1.50"]
+        );
+    }
+
+    #[test]
+    fn months_and_years_have_a_beginning() {
+        assert_eq!(began("2026-12", "-01T00:00:00"), 1_796_083_200.0);
+        assert_eq!(began("2026", "-01-01T00:00:00"), 1_767_225_600.0);
+        let now = now() as f64;
+        assert!(year_began() <= month_began() && month_began() <= now);
+        assert!(now - month_began() < 32.0 * 86_400.0);
+    }
 
     #[test]
     fn times_are_told_in_words() {

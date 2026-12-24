@@ -5,12 +5,16 @@ use crate::{
     engine::{Engine, PRINT_FILE, Working},
     exports::Exports,
     printers::{rate, words},
-    text::{ago, duration, file_size},
+    text::{ago, ago_seconds, duration, file_size, money},
     theme::{self, main_button, named_button},
 };
 use eframe::egui::{Id, Modal, Ui};
-use studio_core::{Asset, AssetId, Error, Job, JobId, JobState, ProjectId, RecordId, Store};
+use std::{cmp::Reverse, collections::HashMap};
+use studio_core::{
+    Asset, AssetId, Error, Job, JobId, JobState, ProjectId, Record, RecordId, Store,
+};
 use studio_import::{IMPORT, import_request, is_sliced};
+use studio_ops::filament::{Used, forget_used, used};
 use studio_printer::{Past, PastPrint, records::Verdict};
 use studio_slicer::{SLICE, Slice, slice_request, slice_result};
 
@@ -51,9 +55,47 @@ struct Loaded {
 
 enum Entries {
     Done(Vec<Entry>),
-    /// Each with whether its sliced file is still there.
-    Prints(Vec<(Past, bool)>),
+    Prints(Vec<Print>),
     Files(Vec<Asset>),
+}
+
+/// Something that was printed.
+struct Print {
+    /// `None` if only the user said so.
+    past: Option<Past>,
+    /// Its sliced file is still there.
+    sliced: bool,
+    /// The filament that it took, and what that cost.
+    used: Option<Record<Used>>,
+}
+
+/// Every print, the newest first.
+fn read_prints(engine: &Engine) -> Result<Vec<Print>, Error> {
+    let (mut known, mut all) = (HashMap::new(), Vec::new());
+    for (print, used) in used(&engine.store)? {
+        match print {
+            Some(print) => drop(known.insert(print, used)),
+            None => all.push(Print {
+                past: None,
+                sliced: false,
+                used: Some(used),
+            }),
+        }
+    }
+    for past in engine.printers.past() {
+        all.push(Print {
+            used: known.remove(&past.id),
+            past: Some(past),
+            sliced: false,
+        });
+    }
+    // Both are numbered together.
+    let number = |print: &Print| {
+        let used = print.used.as_ref().map(|used| used.id);
+        print.past.as_ref().map(|past| past.id).or(used)
+    };
+    all.sort_by_key(|print| Reverse(number(print)));
+    Ok(all)
 }
 
 struct Entry {
@@ -85,6 +127,8 @@ enum Wish {
     Rate(RecordId, RecordId, Verdict),
     /// To delete a print file, once the user is sure.
     Delete(Asset),
+    /// To take back what the user said about a print.
+    Forget(RecordId),
 }
 
 fn describe(store: &Store, job: Job) -> Result<Option<Entry>, Error> {
@@ -186,6 +230,10 @@ impl HistoryPage {
                 exports.choose_copy(engine, choose_file, file, &name, ending);
             }
             Wish::Delete(file) => self.asking = Some(file),
+            Wish::Forget(used) => {
+                let done = engine.step(|changes| forget_used(changes, used));
+                self.problem = done.err().map(|error| error.to_string());
+            }
         }
         None
     }
@@ -239,15 +287,15 @@ impl HistoryPage {
                 return Ok((Entries::Files(files), more));
             }
             if self.tab == Tab::Prints {
-                let mut prints = engine.printers.past();
+                let mut prints = read_prints(engine)?;
                 let more = prints.len() > wanted;
                 prints.truncate(wanted);
-                let there = |past: &Past| match &past.what {
-                    PastPrint::Ours(body) => engine.store.job(JobId(body.slice)).is_ok(),
-                    PastPrint::Elsewhere(_) => false,
-                };
-                let prints = prints.into_iter().map(|past| (there(&past), past));
-                let prints = prints.map(|(there, past)| (past, there)).collect();
+                for print in &mut prints {
+                    if let Some(PastPrint::Ours(body)) = print.past.as_ref().map(|past| &past.what)
+                    {
+                        print.sliced = engine.store.job(JobId(body.slice)).is_ok();
+                    }
+                }
                 return Ok((Entries::Prints(prints), more));
             }
             let mut jobs = engine.store.recent_jobs(limit)?;
@@ -370,7 +418,7 @@ fn show_done(ui: &mut Ui, entries: &[Entry]) -> Option<Wish> {
     wish
 }
 
-fn show_prints(ui: &mut Ui, prints: &[(Past, bool)]) -> Option<Wish> {
+fn show_prints(ui: &mut Ui, prints: &[Print]) -> Option<Wish> {
     if prints.is_empty() {
         ui.add_space(30.0);
         ui.vertical_centered(|ui| {
@@ -379,58 +427,124 @@ fn show_prints(ui: &mut Ui, prints: &[(Past, bool)]) -> Option<Wish> {
         });
     }
     let mut wish = None;
-    for (print, sliced) in prints {
-        let (name, how, note, seen, result, slice) = match &print.what {
-            PastPrint::Ours(body) => (
-                &body.name[..],
-                words::how_far(body),
-                body.note.as_deref(),
-                body.seen,
-                body.result,
-                sliced.then_some(JobId(body.slice)),
-            ),
-            PastPrint::Elsewhere(body) => (
-                "A print that didn't come from here",
-                words::seen(body.seen),
-                None,
-                Some(body.seen),
-                body.result,
-                None,
-            ),
-        };
-        let mut rated = None;
-        theme::row(
-            ui,
-            name,
-            |ui| {
-                ui.weak(format!("{}: {how}", print.printer_name));
-                if let Some(note) = note {
-                    ui.label(note);
-                }
-                if print.present {
-                    ui.horizontal(|ui| rated = rate(ui, name, seen, result));
-                } else if let Some(result) = result {
-                    ui.weak(words::verdict(result));
-                }
-                if slice.is_none() && matches!(print.what, PastPrint::Ours(_)) {
-                    ui.weak("Its sliced file was deleted.");
-                }
-            },
-            |ui| {
-                let Some(slice) = slice else { return };
+    for print in prints {
+        let used = print.used.as_ref();
+        wish = match (&print.past, used) {
+            (Some(past), _) => show_print(ui, past, print.sliced, used),
+            (None, Some(used)) => show_by_hand(ui, used),
+            (None, None) => None,
+        }
+        .or(wish);
+    }
+    wish
+}
+
+/// Such as "45.2 g of PLA, SGD 1.25".
+fn took(used: &Used) -> String {
+    let Used {
+        grams, material, ..
+    } = used;
+    let money = used.money().map(|amount| format!(", {}", money(amount)));
+    let took = format!("{grams:.1} g of {material}{}", money.unwrap_or_default());
+    if used.simulated {
+        format!("It would have taken {took}")
+    } else {
+        took
+    }
+}
+
+/// Something that the user printed without a printer that Studio knows.
+fn show_by_hand(ui: &mut Ui, used: &Record<Used>) -> Option<Wish> {
+    let (name, mut wish) = (&used.body.name, None);
+    theme::row(
+        ui,
+        name,
+        |ui| {
+            ui.weak(format!("You printed it {}", ago_seconds(used.body.at)));
+            ui.weak(took(&used.body));
+        },
+        |ui| {
+            if named_button(ui, "Take it back", &format!("Take it back: {name}")) {
+                wish = Some(Wish::Forget(used.id));
+            }
+        },
+    );
+    wish
+}
+
+fn show_print(
+    ui: &mut Ui,
+    print: &Past,
+    sliced: bool,
+    used: Option<&Record<Used>>,
+) -> Option<Wish> {
+    let elsewhere = matches!(print.what, PastPrint::Elsewhere(_));
+    let (name, how, note, seen, result, slice) = match &print.what {
+        PastPrint::Ours(body) => (
+            &body.name[..],
+            words::how_far(body),
+            body.note.as_deref(),
+            body.seen,
+            body.result,
+            sliced.then_some(JobId(body.slice)),
+        ),
+        PastPrint::Elsewhere(body) => (
+            used.map_or("A print that didn't come from here", |used| &used.body.name),
+            words::seen(body.seen),
+            None,
+            Some(body.seen),
+            body.result,
+            None,
+        ),
+    };
+    let (mut wish, mut rated) = (None, None);
+    theme::row(
+        ui,
+        name,
+        |ui| {
+            ui.weak(format!("{}: {how}", print.printer_name));
+            if let Some(note) = note {
+                ui.label(note);
+            }
+            if let Some(used) = used {
+                ui.weak(took(&used.body));
+            }
+            if print.present {
+                ui.horizontal(|ui| rated = rate(ui, name, seen, result));
+            } else if let Some(result) = result {
+                ui.weak(words::verdict(result));
+            }
+            if slice.is_none() && !elsewhere {
+                ui.weak("Its sliced file was deleted.");
+            }
+        },
+        |ui| {
+            if let Some(slice) = slice {
                 if named_button(ui, "Print again", &format!("Print {name} again")) {
                     wish = Some(Wish::Go(Go::Print(slice, Some(print.id))));
                 }
                 if named_button(ui, "See the layers", &format!("See the layers: {name}")) {
                     wish = Some(Wish::Go(Go::Layers(slice)));
                 }
-            },
-        );
-        if let Some(verdict) = rated {
-            wish = Some(Wish::Rate(print.printer, print.id, verdict));
-        }
-    }
-    wish
+            }
+            let over = seen.filter(|seen| elsewhere && seen.is_over());
+            match (used, over) {
+                (None, Some(seen)) if ui.button("Say what it was…").clicked() => {
+                    let print = Some((print.id, seen.at));
+                    wish = Some(Wish::Go(Go::Printed(None, print)));
+                }
+                (Some(used), Some(_))
+                    if named_button(ui, "It wasn't that", &format!("It wasn't {name}")) =>
+                {
+                    wish = Some(Wish::Forget(used.id));
+                }
+                _ => {}
+            }
+        },
+    );
+    rated
+        .map(|verdict| Wish::Rate(print.printer, print.id, verdict))
+        .or(wish)
 }
 
 impl Entry {

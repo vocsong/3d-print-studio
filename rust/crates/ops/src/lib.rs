@@ -4,6 +4,7 @@
 mod backup;
 mod computer;
 mod discard;
+pub mod filament;
 mod log;
 mod pack;
 mod pass_on;

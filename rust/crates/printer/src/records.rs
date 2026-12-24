@@ -186,6 +186,16 @@ pub struct Seen {
     pub at: f64,
     /// The printer went on to something else, and Studio didn't see how this ended.
     pub lost: bool,
+    /// How far it was then, if the printer said so.
+    #[serde(default)]
+    pub percent: Option<f64>,
+}
+
+impl Seen {
+    /// Nothing more will come of it.
+    pub fn is_over(&self) -> bool {
+        self.lost || self.doing.has_ended()
+    }
 }
 
 /// How a print turned out, in the user's eyes.

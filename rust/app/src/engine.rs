@@ -26,6 +26,7 @@ use studio_export::{Export, Exported, export, export_file};
 use studio_import::{IMPORT, Place, import, import_request, queue_import, save_import};
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
+use studio_ops::filament::print_ended;
 use studio_ops::{Log, Seen, count_old_work, delete_projects, open_project, report, save_project};
 use studio_printer::{Printers, link::Picture, p2s::Certificate};
 use studio_providers::{
@@ -147,7 +148,8 @@ fn open_printers(
     let shared = shared.clone();
     // Printers have news all the time, and most of it isn't saved. So this only draws again.
     let news = Arc::new(move || (shared.wake)());
-    let printers = Printers::open(store.clone(), secrets, connect, clock, news)?;
+    let ended = Arc::new(print_ended);
+    let printers = Printers::open(store.clone(), secrets, connect, clock, news, ended)?;
     Ok(Arc::new(printers))
 }
 

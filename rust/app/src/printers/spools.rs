@@ -3,14 +3,17 @@
 use super::words::{swatch, trays};
 use crate::{
     engine::Engine,
+    filament::{Known, SpoolForm, any_fits, choose_spool},
     project::number,
-    theme::{self, main_button},
+    theme::{self, main_button, named_button},
 };
 use eframe::egui::{Checkbox, ComboBox, Ui, WidgetInfo};
+use studio_core::{Error, RecordId};
+use studio_ops::filament::{Loaded, save_spool};
 use studio_printer::{
     Basis, View,
-    link::{Contact, Look, Place},
-    records::CheckedSpool,
+    link::{Contact, Look, Place, Tray},
+    records::{CheckedSpool, Kind},
 };
 
 /// Bambu Lab sells these. A printer that knows a spool names it itself.
@@ -24,8 +27,16 @@ const PLATES: [&str; 5] = [
 ];
 const NOZZLES: [f64; 4] = [0.2, 0.4, 0.6, 0.8];
 
-pub fn show(ui: &mut Ui, view: &View) {
+/// Which of the user's spools is in which place. Gives back a form if the user wants to add one.
+pub fn show(
+    ui: &mut Ui,
+    engine: &Engine,
+    view: &View,
+    known: &Known,
+    problem: &mut Option<String>,
+) -> Option<SpoolForm> {
     let all = trays(view);
+    let mut form = None;
     if all.is_empty() {
         ui.weak("The printer hasn't said which spools it has.");
     }
@@ -35,14 +46,42 @@ pub fn show(ui: &mut Ui, view: &View) {
             ui.label(view.material(&tray.place).unwrap_or("Unknown"));
             ui.weak(tray.place.to_string());
         });
+        let there = known.there(view.id, tray).map(|spool| spool.id);
         let checked = view
             .facts
             .spools
             .iter()
             .find(|spool| spool.place == tray.place);
-        if let Some(grams) = checked.and_then(|spool| spool.grams) {
+        if there.is_none()
+            && let Some(grams) = checked.and_then(|spool| spool.grams)
+        {
             ui.small(format!("About {grams:.0} g left"));
         }
+        let material = view.material(&tray.place);
+        let (mut chosen, mut another) = (there, false);
+        if any_fits(material, &known.spools) {
+            let label = format!("Spool in {}", tray.place);
+            choose_spool(
+                ui,
+                &label,
+                material,
+                &known.spools,
+                &mut chosen,
+                &mut another,
+            );
+        } else {
+            let name = format!("Note which spool is in {}", tray.place);
+            another = named_button(ui, "Note which one…", &name);
+        }
+        if another {
+            form = Some(SpoolForm::new(Some((view.id, tray))));
+        } else if chosen != there {
+            let saved = put(engine, known, view.id, tray, there, chosen);
+            *problem = saved.err().map(|error| error.to_string());
+        }
+    }
+    if view.record.kind == Kind::Simulator && !all.is_empty() {
+        ui.weak("This printer isn't real, so it takes nothing from your spools.");
     }
     let unknown = || "Unknown".to_owned();
     let nozzle = view
@@ -51,6 +90,35 @@ pub fn show(ui: &mut Ui, view: &View) {
     ui.weak(format!("Nozzle: {nozzle}"));
     let plate = view.plate.clone().unwrap_or_else(unknown);
     ui.weak(format!("Plate: {plate}"));
+    form
+}
+
+/// Puts another spool in this place, or none.
+fn put(
+    engine: &Engine,
+    known: &Known,
+    printer: RecordId,
+    tray: &Tray,
+    old: Option<RecordId>,
+    new: Option<RecordId>,
+) -> Result<(), Error> {
+    engine.step(|changes| {
+        for spool in &known.spools {
+            let mut body = spool.body.clone();
+            if Some(spool.id) == new {
+                body.loaded = Some(Loaded {
+                    printer: printer.0,
+                    tray: tray.clone(),
+                });
+            } else if Some(spool.id) == old {
+                body.loaded = None;
+            } else {
+                continue;
+            }
+            save_spool(changes, Some(spool.id), &body)?;
+        }
+        Ok(())
+    })
 }
 
 struct Row {

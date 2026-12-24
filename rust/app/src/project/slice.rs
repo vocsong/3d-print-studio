@@ -49,6 +49,8 @@ pub enum Wish {
     /// To look at what that job made.
     Layers(JobId),
     Print(JobId),
+    /// The user printed it without Studio.
+    Printed(JobId),
 }
 
 /// The part of a scene that a slice depends on.
@@ -284,9 +286,16 @@ impl Slicing {
                             wish = Some(Wish::Print(job.id));
                         }
                     });
-                    if ui.button("Save the sliced file").clicked() {
-                        wish = Some(Wish::Save(AssetId(slice.file)));
-                    }
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Save the sliced file").clicked() {
+                            wish = Some(Wish::Save(AssetId(slice.file)));
+                        }
+                        let about =
+                            "To keep account of the filament when you print it without Studio";
+                        if ui.button("I printed it…").on_hover_text(about).clicked() {
+                            wish = Some(Wish::Printed(job.id));
+                        }
+                    });
                 }
                 (None, JobState::Queued) => {
                     ui.label("Waiting for another plate to finish.");

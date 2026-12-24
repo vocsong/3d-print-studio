@@ -9,6 +9,7 @@ pub mod words;
 use crate::{
     Go,
     engine::{Engine, Working},
+    filament::{Known, SpoolForm},
     text::{count, plain},
     theme::{self, field, main_button, named_button},
 };
@@ -42,6 +43,9 @@ pub struct PrintersPage {
     /// The user says that they looked at the printer.
     looked: bool,
     camera: Camera,
+    /// The user's spools, and one that's being added.
+    filament: Known,
+    spool: Option<SpoolForm>,
     problem: Option<String>,
 }
 
@@ -128,6 +132,14 @@ impl PrintersPage {
 
     pub(crate) fn show(&mut self, ui: &mut Ui, engine: &Engine) -> Option<Go> {
         refresh(ui, engine, &mut self.views, &mut self.made);
+        self.filament.refresh(engine);
+        if self
+            .spool
+            .as_mut()
+            .is_some_and(|form| form.show(ui, engine))
+        {
+            self.spool = None;
+        }
         // News gets old by itself.
         ui.ctx().request_repaint_after(Duration::from_secs(1));
         let mut go = None;
@@ -511,7 +523,11 @@ impl PrintersPage {
         theme::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.strong("Spools");
-            spools::show(ui, view);
+            let known = &self.filament;
+            let form = spools::show(ui, engine, view, known, &mut self.problem);
+            if form.is_some() {
+                self.spool = form;
+            }
             // That's only needed to print.
             let can = view.fresh && !is_only_watched(view);
             if can && ui.button("Fill in what's missing…").clicked() {

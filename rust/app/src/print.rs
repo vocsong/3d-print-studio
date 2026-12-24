@@ -2,18 +2,23 @@
 
 use crate::{
     engine::Engine,
-    printers::{choose_spools, refresh},
+    filament::{Known, left},
+    printers::{choose_spools, refresh, words::trays},
     theme::{self, main_button},
 };
 use eframe::egui::{Id, Modal, Ui};
 use studio_core::{JobId, RecordId};
 use studio_printer::{Needs, Obstacle, View, link::Place};
+use studio_slicer::slice_result;
 
 pub struct PrintDialog {
     slice: JobId,
     /// The print that this one repeats.
     again: Option<RecordId>,
     needs: Result<Needs, String>,
+    /// What the slicer says that it takes.
+    grams: Option<f64>,
+    filament: Known,
     views: Vec<View>,
     made: Option<(u64, f64)>,
     printer: Option<RecordId>,
@@ -28,13 +33,33 @@ pub enum Done {
     AddPrinter,
 }
 
+/// What the slicer says that a slice takes.
+fn grams_of(engine: &Engine, slice: JobId) -> Option<f64> {
+    let job = engine.store.job(slice).ok()?;
+    Some(slice_result(&job).ok()?.summary.grams)
+}
+
 impl PrintDialog {
+    /// Says so if the spool that's there probably doesn't have enough on it.
+    fn too_little(&self, view: &View) -> Option<String> {
+        let place = self.trays.first()?.as_ref()?;
+        let tray = trays(view).iter().find(|tray| tray.place == *place)?;
+        let spool = &self.filament.there(view.id, tray)?.body;
+        let grams = self.grams.filter(|grams| *grams > spool.left)?;
+        Some(format!(
+            "There may be too little on that spool: it has about {}, and this takes {grams:.0} g.",
+            left(spool).trim_end_matches(" left")
+        ))
+    }
+
     pub fn new(engine: &Engine, slice: JobId, again: Option<RecordId>) -> Self {
         let needs = engine.printers.needs(slice);
         Self {
             slice,
             again,
             needs: needs.map_err(|problem| problem.to_string()),
+            grams: grams_of(engine, slice),
+            filament: Known::default(),
             views: Vec::new(),
             made: None,
             printer: None,
@@ -45,6 +70,7 @@ impl PrintDialog {
 
     pub fn show(&mut self, ui: &mut Ui, engine: &Engine) -> Option<Done> {
         refresh(ui, engine, &mut self.views, &mut self.made);
+        self.filament.refresh(engine);
         let modal = Modal::new(Id::unique("print dialog")).frame(theme::dialog());
         let shown = modal.show(ui.ctx(), |ui| {
             ui.set_width(460.0);
@@ -96,6 +122,9 @@ impl PrintDialog {
             ui.colored_label(theme::WARNING, Obstacle::CannotPrint.to_string());
         } else {
             choose_spools(ui, view, &needs.materials, &mut self.trays);
+            if let Some(text) = self.too_little(view) {
+                ui.colored_label(theme::WARNING, text);
+            }
             for obstacle in &self.wrong {
                 ui.colored_label(theme::ERROR, obstacle.to_string());
             }

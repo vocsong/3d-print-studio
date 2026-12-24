@@ -11,6 +11,7 @@ One app for 3D printing: find models, change them, slice them, and keep track of
 - **Check and measure.** **Check** finds overlapping parts, walls thinner than a printed line, and faces that hang in the air. **Measure** tells distances, hole widths and areas, exactly for CAD shapes.
 - **Slice.** Turns a plate into a file for the printer, with how long it takes, what it needs and what it costs. Then you can look at it layer by layer in 3D.
 - **Print.** Each printer has a queue. A print only starts after you've looked at the plate and the spool, and an order that may have reached the printer is never sent twice.
+- **Filament.** Keeps account of your spools: what's left on each, what every print took and cost, and how much that is in a month or a year.
 - **Find a model.** Searches six model sites with a search service of your choice, and remembers where a file came from. Meshy can make a model from words or a picture, for credits that you buy there.
 - **Ask.** Say in your own words what should change. A language model of your choice suggests an edit, and you see what it does before you apply it.
 - **Take it with you.** Export 3MF, STL, STEP and GLB files, or a whole project with all its versions. Back up the library to one file, and restore it on the other system.

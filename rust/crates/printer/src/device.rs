@@ -12,7 +12,7 @@ use crate::{
     report, simulator,
 };
 use serde::{Serialize, de::DeserializeOwned};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 use studio_core::{Changes, Error, Record, RecordId, Store};
 
 /// News counts for this many seconds.
@@ -29,6 +29,13 @@ const NO_SIGN: &str = "The printer never showed this print.";
 const ORDER_CLOSED: &str = "Studio was closed right after this order.";
 const ORDER_NO_ANSWER: &str = "The printer didn't answer.";
 const ORDER_NO_SIGN: &str = "The printer doesn't show that it did this.";
+
+/// Called with a printer and a print of it that's over, while that's being saved.
+pub type Ended = Arc<
+    dyn Fn(&Changes<'_>, RecordId, &Record<PrintRecord>) -> std::result::Result<(), Error>
+        + Send
+        + Sync,
+>;
 
 type Saved<T> = BTreeMap<RecordId, Record<T>>;
 pub type Result<T> = std::result::Result<T, Obstacle>;
@@ -113,6 +120,29 @@ fn change<T: Clone + Serialize + DeserializeOwned>(
     how(&mut body);
     let saved = store.save(|changes| put(changes, kind, id, &body))?;
     all.insert(id, saved);
+    Ok(())
+}
+
+/// The same for a print that was seen. If it's over then, `ended` hears about it in the same step. If
+/// that fails, nothing of it is saved, but what the printer said is.
+fn change_seen(
+    store: &Store,
+    prints: &mut Saved<PrintRecord>,
+    (printer, ended): (RecordId, &Ended),
+    id: RecordId,
+    how: impl FnOnce(&mut PrintRecord),
+) -> std::result::Result<(), Error> {
+    let known = prints.get(&id).ok_or(Error::NotFound("record"))?;
+    let mut body = known.body.clone();
+    how(&mut body);
+    let saved = store.save(|changes| {
+        let saved = put(changes, PRINT, id, &body)?;
+        if body.seen.is_some_and(|seen| seen.is_over()) {
+            let _ = changes.attempt(|changes| ended(changes, printer, &saved));
+        }
+        Ok(saved)
+    })?;
+    prints.insert(id, saved);
     Ok(())
 }
 
@@ -237,6 +267,7 @@ impl Device {
         mut contact: Contact,
         abilities: Abilities,
         now: f64,
+        ended: &Ended,
     ) -> std::result::Result<bool, Error> {
         if let Contact::Ready(look) = &contact
             && (look.serial != self.record.serial || look.model != self.model())
@@ -261,7 +292,7 @@ impl Device {
         (self.contact, self.abilities) = (contact, abilities);
         if let Some(look) = self.fresh(now).cloned() {
             news |= self.compare(store, &look)?;
-            news |= self.recognize(store, &look)?;
+            news |= self.recognize(store, &look, ended)?;
         }
         news |= self.give_up(store, now)?;
         Ok(news)
@@ -306,7 +337,13 @@ impl Device {
     }
 
     /// Finds out what became of prints and orders. Only a job that's surely the same one counts.
-    fn recognize(&mut self, store: &Store, look: &Look) -> std::result::Result<bool, Error> {
+    fn recognize(
+        &mut self,
+        store: &Store,
+        look: &Look,
+        ended: &Ended,
+    ) -> std::result::Result<bool, Error> {
+        let ended = (self.id, ended);
         let Some(doing) = look.doing else {
             return Ok(false);
         };
@@ -330,7 +367,7 @@ impl Device {
         let lost: Vec<_> = lost.map(|print| print.id).collect();
         for id in lost {
             news = true;
-            change(store, &mut self.prints, PRINT, id, |print| {
+            change_seen(store, &mut self.prints, ended, id, |print| {
                 if let Some(seen) = &mut print.seen {
                     seen.lost = true;
                 }
@@ -352,6 +389,7 @@ impl Device {
                 doing,
                 at: look.at,
                 lost: false,
+                percent: look.percent,
             };
             let ours = self.prints.values().find(|print| {
                 let PrintRecord { sha256, stage, .. } = &print.body;
@@ -371,7 +409,7 @@ impl Device {
                 let id = ours.id;
                 if !same {
                     news = true;
-                    change(store, &mut self.prints, PRINT, id, |print| {
+                    change_seen(store, &mut self.prints, ended, id, |print| {
                         (print.stage, print.seen, print.note) = (Stage::Seen, Some(seen), None);
                     })?;
                 }

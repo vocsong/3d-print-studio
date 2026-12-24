@@ -186,6 +186,12 @@ fn a_model_from_the_web_stays_with_where_it_is_from() {
 
 /// Both services have a button with this name.
 fn press_first(window: &mut Window, label: &str) {
+    window
+        .get_all_by_label(label)
+        .next()
+        .unwrap()
+        .scroll_to_me();
+    window.run_steps(12);
     window.get_all_by_label(label).next().unwrap().click();
     window.run_steps(4);
 }
