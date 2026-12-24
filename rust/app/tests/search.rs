@@ -102,7 +102,7 @@ fn what_is_done_often_has_a_key() {
     let (folder, mut window, picked) = with_model("cube-binary.stl");
     let version = || saved(folder.path()).0;
     // Every key is on the list in the settings.
-    command(&mut window, Key::Num5);
+    command(&mut window, Key::Num6);
     window.get_by_label("Your library");
     window
         .get_by_label("Search for anything you can do")

@@ -4,12 +4,12 @@ use std::{
     collections::BTreeMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
-use studio_core::{JobId, MemorySecrets, RecordId, Store};
+use studio_core::{Error, JobId, MemorySecrets, RecordId, Store};
 use studio_printer::{
-    Basis, Clock, Obstacle, Printers, View,
+    Basis, Clock, Ended, Obstacle, Printers, View,
     link::{
         Abilities, Action, Answer, Change, Contact, Declined, Doing, Link, Mark, Picture, Place,
         Receipt, Start, Trouble,
@@ -84,6 +84,8 @@ impl Link for Rigged {
     }
 }
 
+type Over = (RecordId, Doing, Option<f64>, bool);
+
 struct Shop {
     store: Option<Arc<Store>>,
     printers: Option<Printers>,
@@ -93,6 +95,11 @@ struct Shop {
     fault: Arc<Mutex<Fault>>,
     after_file: AfterFile,
     before_order: BeforeOrder,
+    /// The prints that were said to be over: what each did last, how far it was, and whether that's
+    /// only known because the printer went on to something else.
+    over: Arc<Mutex<Vec<Over>>>,
+    /// Whoever hears about them can't save it.
+    broken: Arc<AtomicBool>,
     printer: RecordId,
     slice: JobId,
     /// Last, because it can only be deleted once nothing in it is open.
@@ -112,6 +119,8 @@ impl Shop {
             fault: Arc::default(),
             after_file: Arc::default(),
             before_order: Arc::default(),
+            over: Arc::default(),
+            broken: Arc::default(),
             printer: RecordId(0),
             slice: JobId(0),
         };
@@ -158,8 +167,20 @@ impl Shop {
             }) as Box<dyn Link>
         });
         let keys = Arc::new(MemorySecrets::default());
+        let (over, broken) = (self.over.clone(), self.broken.clone());
+        let ended: Ended = Arc::new(move |changes, printer, print| {
+            changes.add_record("over", Some(print.id), &printer.0)?;
+            if broken.load(Ordering::Relaxed) {
+                return Err(Error::NotFound("anything"));
+            }
+            let seen = print.body.seen.unwrap();
+            let mut over = over.lock().unwrap();
+            over.push((print.id, seen.doing, seen.percent, seen.lost));
+            Ok(())
+        });
+        let news = Arc::new(|| {});
         let printers =
-            Printers::open_without_threads(store.clone(), keys, connect, clock, Arc::new(|| {}));
+            Printers::open_without_threads(store.clone(), keys, connect, clock, news, ended);
         (self.store, self.printers) = (Some(store), Some(printers.unwrap()));
     }
 
@@ -301,6 +322,47 @@ fn a_print_goes_from_the_queue_to_the_end() {
         .queue(shop.printer, shop.slice, vec![slot("B")], Some(print));
     let again = shop.print(again.unwrap());
     assert_eq!((again.again, again.stage), (Some(print.0), Stage::Waiting));
+}
+
+/// Others keep account of what prints took, and nothing may count twice or get lost.
+#[test]
+fn a_print_that_is_over_is_told_once() {
+    let mut shop = Shop::new();
+    let over = shop.over.clone();
+    let told = || std::mem::take(&mut *over.lock().unwrap());
+    let notes = |shop: &Shop| {
+        let store = shop.store.as_ref().unwrap();
+        store.every_record::<i64>("over").unwrap().len()
+    };
+    let (print, _) = shop.printing();
+    assert_eq!(told(), []);
+    shop.simulator().state().end(Doing::Finished);
+    shop.simulator().state().look.percent = Some(100.0);
+    for _ in 0..3 {
+        shop.tick();
+    }
+    assert_eq!(told(), [(print, Doing::Finished, Some(100.0), false)]);
+    // Also not after a restart, when the printer still says so.
+    shop.restart();
+    shop.tick();
+    assert_eq!(told(), []);
+
+    // One that ended while Studio was closed.
+    let (print, _) = shop.printing();
+    shop.simulator().state().end(Doing::Cancelled);
+    shop.simulator().state().look.percent = Some(40.0);
+    shop.restart();
+    shop.tick();
+    assert_eq!(told(), [(print, Doing::Cancelled, Some(40.0), false)]);
+    assert_eq!(notes(&shop), 2);
+
+    // If that can't be saved, what the printer says still is, and nothing half stays.
+    shop.broken.store(true, Ordering::Relaxed);
+    let (print, _) = shop.printing();
+    shop.simulator().state().end(Doing::Failed);
+    shop.tick();
+    assert_eq!(shop.print(print).seen.unwrap().doing, Doing::Failed);
+    assert_eq!((told().len(), notes(&shop)), (0, 2));
 }
 
 #[test]
@@ -649,6 +711,11 @@ fn studio_says_when_it_did_not_see_the_end() {
     shop.tick();
     let seen = shop.print(print).seen.unwrap();
     assert!(seen.lost && seen.doing == Doing::Printing);
+    let over = shop.over.lock().unwrap().clone();
+    assert!(
+        matches!(over[..], [(_, Doing::Printing, _, true)]),
+        "{over:?}"
+    );
     shop.printers()
         .rate(shop.printer, print, Verdict::Good)
         .unwrap();

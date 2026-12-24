@@ -202,6 +202,127 @@ fn what_a_printer_does_is_said_while_the_user_is_away() {
     assert_eq!(told(&window), [format!("Workshop is done: {PLATE}")]);
 }
 
+/// Fills in the form for a spool. Whatever isn't given stays.
+fn fill_in(window: &mut Window, name: &str, now: &str, cost: &str) {
+    type_into(window, "What you call it", name);
+    set_number(window, "On it now", now);
+    set_number(window, "It cost", cost);
+}
+
+#[test]
+fn a_print_takes_its_filament_from_the_spool_that_is_there() {
+    let (folder, mut window, printer) = queued();
+    click(&mut window, "Note which spool is in AMS 1, slot B");
+    fill_in(&mut window, "White from the sale", "0.2", "25");
+    shot(&mut window, "filament-form");
+    click(&mut window, "Save");
+    // Now there's a list to choose from.
+    let there = |window: &Window, slot: &str| {
+        let label = format!("Spool in AMS 1, slot {slot}");
+        let list = window.get_by_role_and_label(Role::ComboBox, &label);
+        list.value().unwrap_or_default()
+    };
+    wait_until(&mut window, |window| {
+        window.query_by_label("Spool in AMS 1, slot B").is_some()
+    });
+    assert_eq!(there(&window, "B"), "White from the sale, 0 g left");
+    assert_eq!(there(&window, "A"), "Not noted");
+    // The one with PETG has none that fits.
+    window.get_by_label("Note which spool is in AMS 1, slot C");
+    shot(&mut window, "filament-printer");
+
+    // It probably isn't enough, and that's said before it's in the queue.
+    click(&mut window, "Library");
+    click(&mut window, "Open cube-binary");
+    open_slicing(&mut window);
+    click(&mut window, "Print it");
+    pick(&mut window, "AMS 1, slot B");
+    assert!(says(
+        &window,
+        "There may be too little on that spool: it has about 0 g"
+    ));
+    pick(&mut window, "AMS 1, slot A");
+    assert!(!says(&window, "There may be too little"));
+    press_last(&mut window, "Close");
+    click(&mut window, "Printers");
+    start(&mut window);
+    wait_until_it_is(&mut window, "Printing");
+    simulator(&printer).state().end(Doing::Finished);
+    wait_until_it_says(&mut window, "Finished just now");
+
+    click(&mut window, "History");
+    click(&mut window, "Prints");
+    wait_until_it_says(&mut window, "0.3 g of PLA, SGD 0.01");
+    shot(&mut window, "filament-history");
+    press(&mut window, "Filament");
+    window.get_by_label("White from the sale");
+    assert!(says(&window, "PLA, 0 of 1,000 g left") && says(&window, "In Workshop, AMS 1, slot B"));
+    assert!(says(&window, "This month") && says(&window, "SGD 0.01"));
+    click(&mut window, "Change White from the sale");
+    click(&mut window, "It's used up");
+    click(&mut window, "Save");
+    assert!(!says(&window, "White from the sale"));
+    click(&mut window, "Show the ones that are used up (1)");
+    window.get_by_label("White from the sale");
+    drop(window);
+    let store = Store::open(folder.path()).unwrap();
+    let spool = studio_ops::filament::spools(&store).unwrap().remove(0).body;
+    assert_eq!((spool.left, spool.price, spool.empty), (0.0, 25.0, true));
+}
+
+#[test]
+fn what_was_printed_elsewhere_can_be_noted() {
+    let (_folder, mut window, printer) = queued();
+    // The printer shows a print that somebody started on it.
+    {
+        let simulator = simulator(&printer);
+        let mut state = simulator.state();
+        state.look.job = Some(studio_printer::link::Job {
+            id: "other".to_owned(),
+            sure: true,
+            mark: None,
+        });
+        state.look.doing = Some(Doing::Printing);
+    }
+    wait_until_it_is(&mut window, "Printing");
+    simulator(&printer).state().look.doing = Some(Doing::Finished);
+    wait_until_it_says(&mut window, "Finished just now");
+    click(&mut window, "History");
+    click(&mut window, "Prints");
+    window.get_by_label("A print that didn't come from here");
+    click(&mut window, "Say what it was…");
+    window.get_by_label("What was this print?");
+    shot(&mut window, "filament-what");
+    click(&mut window, "Save");
+    // It has a name now, and counts.
+    wait_until_it_says(&mut window, "0.3 g of PLA");
+    window.get_by_label(PLATE);
+    click(&mut window, &format!("It wasn't {PLATE}"));
+    window.get_by_label("A print that didn't come from here");
+
+    // And one that no printer showed at all.
+    click(&mut window, "Library");
+    click(&mut window, "Open cube-binary");
+    open_slicing(&mut window);
+    click(&mut window, "I printed it…");
+    window.get_by_label("You printed this");
+    click(&mut window, "Spool");
+    click(&mut window, "Another one…");
+    fill_in(&mut window, "Black", "300", "20");
+    click(&mut window, "Save");
+    click(&mut window, "Spool");
+    click(&mut window, "Black, 300 g left");
+    click(&mut window, "Save");
+    press(&mut window, "Filament");
+    assert!(says(&window, "PLA, 300 of 1,000 g left"));
+    shot(&mut window, "filament");
+    click(&mut window, "History");
+    click(&mut window, "Prints");
+    window.get_by_label("You printed it just now");
+    click(&mut window, &format!("Take it back: {PLATE}"));
+    assert!(!says(&window, "You printed it"));
+}
+
 #[test]
 fn anything_new_about_the_printer_means_looking_again() {
     let (_folder, mut window, printer) = queued();

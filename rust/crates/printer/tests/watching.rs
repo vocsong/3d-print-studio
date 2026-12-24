@@ -4,7 +4,7 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
-use studio_core::{MemorySecrets, RecordId, Secret, SecretError, Secrets, Store};
+use studio_core::{Changes, MemorySecrets, RecordId, Secret, SecretError, Secrets, Store};
 use studio_printer::{
     Clock, Obstacle, Printers, View,
     link::{
@@ -138,9 +138,12 @@ impl Room {
                 nozzle_heat: None,
             })) as Box<dyn Link>
         });
-        let news = Arc::new(|| {});
-        let printers =
-            Printers::open_without_threads(store, self.keys.clone(), connect, clock, news);
+        let (news, ended) = (
+            Arc::new(|| {}),
+            Arc::new(|_: &Changes<'_>, _, _: &_| Ok(())),
+        );
+        let keys = self.keys.clone();
+        let printers = Printers::open_without_threads(store, keys, connect, clock, news, ended);
         self.printers = Some(printers.unwrap());
     }
 

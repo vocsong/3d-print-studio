@@ -792,6 +792,10 @@ impl ProjectPage {
                 self.next = Some(Go::Print(job, None));
                 self.slicing = Some(slicing);
             }
+            Some(slice::Wish::Printed(job)) => {
+                self.next = Some(Go::Printed(Some(job), None));
+                self.slicing = Some(slicing);
+            }
         }
     }
 

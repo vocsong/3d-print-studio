@@ -12,6 +12,9 @@ pub struct Record<T> {
     pub updated_at: String,
 }
 
+/// A record, and the one that it belongs to.
+pub type Owned<T> = (Option<RecordId>, Record<T>);
+
 const COLUMNS: &str = "id, body, created_at, updated_at";
 
 fn read<T: DeserializeOwned>(row: &Row<'_>) -> rusqlite::Result<Record<T>> {
@@ -59,9 +62,34 @@ impl Store {
     ) -> Result<Vec<Record<T>>, Error> {
         all(&*self.db()?, kind, owner)
     }
+
+    /// Every record of this kind, with what it belongs to. The oldest first.
+    pub fn every_record<T: DeserializeOwned>(&self, kind: &str) -> Result<Vec<Owned<T>>, Error> {
+        let db = self.db()?;
+        let mut query = db.prepare(&format!(
+            "SELECT {COLUMNS}, owner FROM records WHERE kind = ?1 ORDER BY id"
+        ))?;
+        let records = query.query_map([kind], |row| {
+            let owner: Option<i64> = row.get(4)?;
+            Ok((owner.map(RecordId), read(row)?))
+        })?;
+        Ok(records.collect::<Result<_, _>>()?)
+    }
 }
 
 impl Changes<'_> {
+    /// Does all of this, or nothing if it fails. Unlike [`Store::save`], what was changed before stays
+    /// either way.
+    pub fn attempt<T>(&self, change: impl FnOnce(&Self) -> Result<T, Error>) -> Result<T, Error> {
+        self.tx.execute_batch("SAVEPOINT attempt")?;
+        let done = change(self);
+        if done.is_err() {
+            self.tx.execute_batch("ROLLBACK TO attempt")?;
+        }
+        self.tx.execute_batch("RELEASE attempt")?;
+        done
+    }
+
     pub fn record<T: DeserializeOwned>(
         &self,
         kind: &str,
@@ -166,6 +194,29 @@ mod tests {
         // It has to belong to something that's there.
         let orphan = store.save(|c| c.add_record("print", Some(RecordId(999)), &1));
         assert!(orphan.is_err());
+        let every: Vec<Owned<Vec<i32>>> = store.every_record("print").unwrap();
+        let every: Vec<_> = every
+            .iter()
+            .map(|(owner, r)| (*owner, &r.body[..]))
+            .collect();
+        assert_eq!(every, [(Some(one), &[9][..]), (Some(two), &[3][..])]);
+
+        // Something that fails on the side takes nothing else with it.
+        let tried = store.save(|c| {
+            c.set_record("print", print, &vec![10])?;
+            let failed: Result<(), Error> = c.attempt(|c| {
+                c.set_record("print", print, &vec![11])?;
+                c.set_record("print", RecordId(999), &vec![11])
+            });
+            assert!(failed.is_err());
+            c.attempt(|c| c.set_record("printer", two, &"Second"))
+        });
+        tried.unwrap();
+        assert_eq!(store.record::<Vec<i32>>("print", print).unwrap().body, [10]);
+        assert_eq!(
+            store.record::<String>("printer", two).unwrap().body,
+            "Second"
+        );
 
         let delete = |kind: &str, id| store.save(|c| c.delete_record(kind, id));
         assert!(matches!(delete("printer", print), Err(Error::NotFound(_))));

@@ -8,6 +8,7 @@ mod commands;
 mod discover;
 mod engine;
 mod exports;
+mod filament;
 mod history;
 mod imports;
 mod inbox;
@@ -15,6 +16,7 @@ mod layers;
 mod library;
 mod news;
 mod print;
+mod printed;
 mod printers;
 mod project;
 mod reach;
@@ -36,11 +38,13 @@ use commands::{Answer, Command, Palette, with_keys};
 use discover::DiscoverPage;
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
+use filament::FilamentPage;
 use history::HistoryPage;
 use inbox::{Target, dropped, is_backup, show_target};
 use layers::LayersPage;
 use news::{Message, News, wants_news};
 use print::{Done, PrintDialog};
+use printed::PrintedDialog;
 use printers::PrintersPage;
 use project::ProjectPage;
 use settings::SettingsPage;
@@ -112,6 +116,11 @@ enum Go {
     Printers(Option<RecordId>),
     /// Asks where to print what this job sliced. The last part is the print that it repeats.
     Print(JobId, Option<RecordId>),
+    /// The spools, and what prints took from them.
+    Filament,
+    /// Asks from which spool this slice was printed without Studio. Without one, it asks which slice
+    /// a print was. That's the last part, with when it ended.
+    Printed(Option<JobId>, Option<(RecordId, f64)>),
     Project(ProjectId),
     /// A plate of a project, with its slicing card open.
     Slicing(ProjectId, String),
@@ -127,6 +136,7 @@ enum Page {
     Settings(Box<SettingsPage>),
     History(Box<HistoryPage>),
     Printers(Box<PrintersPage>),
+    Filament(Box<FilamentPage>),
     Project(Box<ProjectPage>),
     Layers(Box<LayersPage>),
 }
@@ -194,6 +204,7 @@ pub struct StudioApp {
     before: Option<Page>,
     /// Asks where to print something, over whatever page is open.
     print: Option<PrintDialog>,
+    printed: Option<PrintedDialog>,
     searching: Option<Searching>,
     /// For the line about printers in the sidebar, and which news it's from.
     printers: Vec<View>,
@@ -235,6 +246,7 @@ impl StudioApp {
             page: Page::Library,
             before: None,
             print: None,
+            printed: None,
             searching: None,
             printers: Vec::new(),
             printers_made: None,
@@ -351,7 +363,7 @@ impl StudioApp {
     /// Where files would go that are dropped now.
     fn target(&self) -> Target {
         match &self.page {
-            _ if self.print.is_some() => Target::Nowhere,
+            _ if self.print.is_some() || self.printed.is_some() => Target::Nowhere,
             Page::Project(project) => match project.takes_files() {
                 Some((place, name)) => Target::Plate(place, name),
                 None => Target::Nowhere,
@@ -406,7 +418,7 @@ impl StudioApp {
     fn start_over(&mut self) {
         self.page = Page::Library;
         (self.before, self.print, self.leaving) = (None, None, None);
-        self.searching = None;
+        (self.searching, self.printed) = (None, None);
         self.news = News::default();
         self.library = library::LibraryPage::default();
         self.imports = imports::Imports::default();
@@ -445,6 +457,7 @@ impl StudioApp {
             ("History", commands::HISTORY, Go::History),
             ("Prints in the history", commands::NONE, Go::Prints),
             ("Printers", commands::PRINTERS, Go::Printers(None)),
+            ("Filament", commands::FILAMENT, Go::Filament),
             ("Settings", commands::SETTINGS, Go::Settings),
         ] {
             all.push(Command::new(name, keys, Do::Go(to)));
@@ -549,8 +562,9 @@ impl StudioApp {
             Go::History => Page::History(Box::default()),
             Go::Prints => Page::History(Box::new(HistoryPage::prints())),
             Go::Printers(chosen) => Page::Printers(Box::new(PrintersPage::new(chosen))),
-            // That opens over the page. See `ui`.
-            Go::Print(..) => return,
+            // These open over the page. See `ui`.
+            Go::Print(..) | Go::Printed(..) => return,
+            Go::Filament => Page::Filament(Box::default()),
             Go::Project(id) => Page::Project(new(id)),
             Go::Slicing(id, plate) => {
                 let mut page = match mem::replace(&mut self.page, Page::Library) {
@@ -692,6 +706,10 @@ impl eframe::App for StudioApp {
                     }
                     printers::refresh(ui, engine, &mut self.printers, &mut self.printers_made);
                     printers::show_news(ui, &self.printers);
+                    let here = matches!(self.page, Page::Filament(_));
+                    if ui.selectable_label(here, "Filament").clicked() {
+                        go = Some(Go::Filament);
+                    }
                     let here = matches!(self.page, Page::Settings(_));
                     if ui.selectable_label(here, "Settings").clicked() {
                         go = Some(Go::Settings);
@@ -704,7 +722,7 @@ impl eframe::App for StudioApp {
                 };
                 let here = project.map(|project| project.id);
                 let busy = project.is_some_and(|project| project.is_busy());
-                let free = !busy && self.print.is_none();
+                let free = !busy && self.print.is_none() && self.printed.is_none();
                 let slicing = project.and_then(|project| project.slicing());
                 let (imports, exports) = (&mut self.imports, &mut self.exports);
                 let (slices, backups) = (&mut self.slices, &mut self.backups);
@@ -747,6 +765,11 @@ impl eframe::App for StudioApp {
                 Page::Project(project) => project.show(ui, engine, imports, exports, choose),
                 Page::Layers(layers) => layers.show(ui, engine, exports, choose),
                 Page::Printers(printers) => printers.show(ui, engine),
+                Page::Filament(filament) => {
+                    let page = ScrollArea::vertical().auto_shrink(false);
+                    page.show(ui, |ui| filament.show(ui, engine));
+                    None
+                }
                 Page::Library => {
                     let library = &mut self.library;
                     let page = ScrollArea::vertical().auto_shrink(false);
@@ -782,6 +805,18 @@ impl eframe::App for StudioApp {
         if let Some(Go::Print(slice, again)) = go {
             self.print = Some(PrintDialog::new(engine, slice, again));
             go = None;
+        }
+        if let Some(Go::Printed(slice, print)) = go {
+            self.printed = Some(PrintedDialog::new(engine, slice, print));
+            go = None;
+        }
+        if self
+            .printed
+            .as_mut()
+            .is_some_and(|open| open.show(ui, engine))
+        {
+            self.printed = None;
+            ui.ctx().request_repaint();
         }
         match self.print.as_mut().and_then(|print| print.show(ui, engine)) {
             None => {}

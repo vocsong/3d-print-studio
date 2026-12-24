@@ -3,7 +3,7 @@
 
 use crate::{
     Clock,
-    device::{Basis, Device},
+    device::{Basis, Device, Ended},
     link::{Action, Answer, Change, Declined, Doing, Link, Mark, Picture, Place, Start},
     obstacle::Obstacle,
     p2s,
@@ -46,6 +46,7 @@ struct Shared {
     clock: Clock,
     connect: Connect,
     news: News,
+    ended: Ended,
     changes: AtomicU64,
     closing: AtomicBool,
     devices: Mutex<BTreeMap<RecordId, Device>>,
@@ -138,8 +139,9 @@ impl Printers {
         connect: Connect,
         clock: Clock,
         news: News,
+        ended: Ended,
     ) -> Result<Self, Error> {
-        Self::start(store, secrets, connect, clock, news, false)
+        Self::start(store, secrets, connect, clock, (news, ended), false)
     }
 
     /// The same, but nothing happens until somebody calls [`Printers::tick`].
@@ -149,8 +151,9 @@ impl Printers {
         connect: Connect,
         clock: Clock,
         news: News,
+        ended: Ended,
     ) -> Result<Self, Error> {
-        Self::start(store, secrets, connect, clock, news, true)
+        Self::start(store, secrets, connect, clock, (news, ended), true)
     }
 
     fn start(
@@ -158,7 +161,7 @@ impl Printers {
         secrets: Arc<dyn Secrets>,
         connect: Connect,
         clock: Clock,
-        news: News,
+        (news, ended): (News, Ended),
         alone: bool,
     ) -> Result<Self, Error> {
         let devices = store.save(|changes| {
@@ -178,6 +181,7 @@ impl Printers {
                 clock,
                 connect,
                 news,
+                ended,
                 changes: AtomicU64::new(1),
                 closing: AtomicBool::new(false),
                 devices: Mutex::new(devices),
@@ -775,7 +779,8 @@ impl Shared {
                 return None;
             }
             // If saving fails, the next look tries it again.
-            device.take(&self.store, contact, abilities, (self.clock)())
+            let now = (self.clock)();
+            device.take(&self.store, contact, abilities, now, &self.ended)
         };
         if news.unwrap_or(true) {
             self.changed();

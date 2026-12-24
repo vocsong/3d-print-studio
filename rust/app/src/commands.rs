@@ -29,7 +29,8 @@ pub const LIBRARY: Keys = &[with(Key::Num1)];
 pub const DISCOVER: Keys = &[with(Key::Num2)];
 pub const HISTORY: Keys = &[with(Key::Num3)];
 pub const PRINTERS: Keys = &[with(Key::Num4)];
-pub const SETTINGS: Keys = &[with(Key::Num5), with(Key::Comma)];
+pub const FILAMENT: Keys = &[with(Key::Num5)];
+pub const SETTINGS: Keys = &[with(Key::Num6), with(Key::Comma)];
 pub const NEW: Keys = &[with(Key::N)];
 pub const IMPORT: Keys = &[with(Key::O)];
 pub const FIND: Keys = &[with(Key::F)];
@@ -61,6 +62,7 @@ const LIST: [(&str, &[(&str, Keys)]); 2] = [
             ("Go to finding a model", DISCOVER),
             ("Go to the history", HISTORY),
             ("Go to the printers", PRINTERS),
+            ("Go to the filament", FILAMENT),
             ("Go to the settings", SETTINGS),
             ("Begin a new project", NEW),
             ("Import a model", IMPORT),
