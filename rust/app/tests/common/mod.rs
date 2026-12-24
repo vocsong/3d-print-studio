@@ -422,6 +422,13 @@ pub fn told(window: &Window) -> Vec<String> {
     std::mem::take(&mut window.told.lock().unwrap())
 }
 
+/// Waits for a message, and gives back all there are. It can come a moment after what it's about is on
+/// the screen.
+pub fn wait_until_told(window: &mut Window) -> Vec<String> {
+    wait_until(window, |window| !window.told.lock().unwrap().is_empty());
+    told(window)
+}
+
 /// Draws once, and gives back what the app wants the system to do with the window.
 pub fn step(window: &mut Window) -> Vec<egui::ViewportCommand> {
     window.run_steps(1);
