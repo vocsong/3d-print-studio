@@ -54,14 +54,14 @@ pub fn write_backup(
     let copy = folder.path().join(DATABASE);
     let copied = store.copy_database(&copy)?;
     let mut files = vec![pack::entry(DATABASE, &copy, check)?];
-    files.extend(copied.files.into_iter().map(|(sha256, size)| Entry {
-        name: stored(&sha256),
-        size,
-        sha256,
+    files.extend(copied.files.iter().map(|(sha256, size)| Entry {
+        name: stored(sha256),
+        size: *size,
+        sha256: sha256.clone(),
     }));
     let about = BackupFacts {
         studio: env!("CARGO_PKG_VERSION").to_owned(),
-        made_at: copied.now,
+        made_at: copied.now.clone(),
         projects: copied.projects,
         bytes: files.iter().map(|file| file.size).sum(),
     };

@@ -51,7 +51,7 @@ impl Store {
         check: &dyn Fn() -> Result<(), Error>,
     ) -> Result<(), Error> {
         create_private_dir(&folder.join(FILES))?;
-        let files = self.files()?;
+        let (files, _kept) = self.kept_files(&*self.db()?)?;
         let (mut done, all) = (0, files.iter().map(|(_, size)| size).sum());
         for (sha256, size) in files {
             check()?;
