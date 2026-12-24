@@ -256,7 +256,7 @@ fn a_sliced_plate_isnt_offered_to_a_printer_that_cant_take_it() {
     add(&mut window);
     click(&mut window, "Library");
     click(&mut window, "Open cube-binary");
-    click(&mut window, "Slice");
+    open_slicing(&mut window);
     click(&mut window, "Print it");
     window.get_by_label("On Garage");
     assert!(says(
