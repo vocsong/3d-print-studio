@@ -24,6 +24,31 @@ const MATERIALS: [&str; 12] = [
     "PP",
 ];
 
+const PAINT: &str = "Paint";
+const MATCH: &str = "Match colours";
+const FROM_PICTURE: &str = "From picture";
+
+/// The tools for colours that work on these parts.
+pub fn starts(scene: &Scene<i64>, selected: &[u32]) -> Vec<(&'static str, Start)> {
+    let objects = scene.objects.iter();
+    let chosen: Vec<_> = objects.filter(|o| selected.contains(&o.id)).collect();
+    let mut all = Vec::new();
+    if let [object] = chosen[..] {
+        let filament = next_filament(object, &scene.filaments);
+        all.push((PAINT, Start::tool(Brush::new(object, filament))));
+    }
+    if !chosen.is_empty() && !scene.filaments.is_empty() {
+        let tool = Match::new(scene, selected.to_vec());
+        all.push((MATCH, Start::tool(tool)));
+        if let [object] = chosen[..]
+            && object.texture.is_some()
+        {
+            all.push((FROM_PICTURE, Start::tool(FromPicture::new(scene, object))));
+        }
+    }
+    all
+}
+
 pub fn rgb(filament: &Filament) -> [u8; 3] {
     let [red, green, blue, _] = filament.colour;
     [red, green, blue]
@@ -114,10 +139,7 @@ pub fn show_card(ui: &mut Ui, scene: &Scene<i64>, selected: &[u32]) -> Option<Wi
         ui.horizontal(|ui| {
             ui.strong("Filament");
             if ui.button("Change filaments").clicked() {
-                wish = Some(Wish::Change(Rows {
-                    rows: rows(scene),
-                    problem: None,
-                }));
+                wish = Some(Wish::Change(Rows::new(scene)));
             }
         });
         // Several parts can have different ones. Then none of them is marked.
@@ -142,30 +164,19 @@ pub fn show_card(ui: &mut Ui, scene: &Scene<i64>, selected: &[u32]) -> Option<Wi
         });
         // All three don't fit in one row, and they mustn't make the card wider than the others.
         ui.horizontal_wrapped(|ui| {
-            let one = match chosen[..] {
-                [object] => Some(object),
-                _ => None,
-            };
-            let button = |ui: &mut Ui, enabled: bool, name: &str| {
+            let mut possible = starts(scene, selected);
+            for name in [PAINT, MATCH, FROM_PICTURE] {
+                let at = possible.iter().position(|(other, _)| *other == name);
+                // The last one only matters to parts that came with a picture.
+                if at.is_none() && name == FROM_PICTURE {
+                    continue;
+                }
                 let button = eframe::egui::Button::new(name);
-                ui.add_enabled(enabled, button).clicked()
-            };
-            if button(ui, one.is_some(), "Paint")
-                && let Some(object) = one
-            {
-                let filament = next_filament(object, &scene.filaments);
-                wish = Some(Wish::Open(Start::tool(Brush::new(object, filament))));
-            }
-            let any = !chosen.is_empty() && !scene.filaments.is_empty();
-            if button(ui, any, "Match colours") {
-                let tool = Match::new(scene, selected.to_vec());
-                wish = Some(Wish::Open(Start::tool(tool)));
-            }
-            if let Some(object) = one.filter(|object| object.texture.is_some())
-                && button(ui, any, "From picture")
-            {
-                let tool = FromPicture::new(scene, object);
-                wish = Some(Wish::Open(Start::tool(tool)));
+                if ui.add_enabled(at.is_some(), button).clicked()
+                    && let Some(at) = at
+                {
+                    wish = Some(Wish::Open(possible.swap_remove(at).1));
+                }
             }
         });
     });
@@ -177,6 +188,15 @@ pub struct Rows {
     rows: Vec<Row>,
     /// Why it couldn't be saved.
     problem: Option<String>,
+}
+
+impl Rows {
+    pub fn new(scene: &Scene<i64>) -> Self {
+        Self {
+            rows: rows(scene),
+            problem: None,
+        }
+    }
 }
 
 /// A filament in the dialog.

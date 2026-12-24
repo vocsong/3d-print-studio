@@ -5,7 +5,10 @@ use super::{
     boxes::{Change, FAR, is_rounding, numbers},
     plate_name, short,
 };
-use crate::theme;
+use crate::{
+    commands::{self, Keys},
+    theme,
+};
 use eframe::egui::{Checkbox, Ui};
 use std::ops::RangeInclusive;
 use studio_edit::{Axis, Edit, MAX_TURN};
@@ -211,55 +214,85 @@ impl Form {
 /// view below them doesn't jump.
 pub fn show_actions(ui: &mut Ui, scene: &Scene<i64>, objects: &[u32]) -> Option<Act> {
     let mut edit = None;
-    let ids = || objects.to_vec();
-    let mut chosen = scene.objects.iter().filter(|o| objects.contains(&o.id));
-    let first = chosen.next().and_then(|object| object.group);
-    let one_group = first.is_some() && chosen.all(|object| object.group == first);
-    let any = !objects.is_empty();
-    let button = |ui: &mut Ui, enabled: bool, name: &str| {
-        ui.add_enabled(enabled, eframe::egui::Button::new(name))
-            .clicked()
-    };
-    if button(ui, any, "Drop to bed") {
-        edit = Some(Edit::DropToBed {
-            objects: ids(),
-            together: true,
-        });
-    }
-    if button(ui, any, "Centre") {
-        edit = Some(Edit::Centre {
-            objects: ids(),
-            at: [BED / 2.0; 2],
-        });
-    }
-    if button(ui, any, "Copy") {
-        edit = Some(copy(ids()));
-    }
-    if button(ui, any, "Delete") {
-        edit = Some(Edit::Delete { objects: ids() });
-    }
-    if one_group {
-        if button(ui, true, "Ungroup") {
-            edit = Some(Edit::Ungroup { objects: ids() });
+    for action in actions(scene, objects) {
+        let button = eframe::egui::Button::new(action.name);
+        if ui.add_enabled(action.possible, button).clicked() {
+            edit = Some(action.edit);
         }
-    } else if button(ui, objects.len() > 1, "Group") {
-        edit = Some(Edit::Group { objects: ids() });
     }
+    let any = !objects.is_empty();
     ui.add_enabled_ui(any && scene.plates.len() > 1, |ui| {
         ui.menu_button("Move to plate", |ui| {
-            for (position, plate) in scene.plates.iter().enumerate() {
-                let here = objects.iter().all(|id| plate.objects.contains(id));
-                let name = short(&plate_name(plate, position), 30);
-                if !here && ui.button(name).clicked() {
-                    edit = Some(Edit::MoveToPlate {
-                        objects: ids(),
-                        plate: plate.id.clone(),
-                    });
+            for (name, moved) in moves(scene, objects) {
+                if ui.button(short(&name, 30)).clicked() {
+                    edit = Some(moved);
                 }
             }
         });
     });
     edit.map(Act::Do)
+}
+
+/// Something quick to do with the picked objects.
+pub struct Action {
+    pub name: &'static str,
+    pub keys: Keys,
+    pub possible: bool,
+    pub edit: Edit,
+}
+
+pub fn actions(scene: &Scene<i64>, objects: &[u32]) -> Vec<Action> {
+    let ids = || objects.to_vec();
+    let mut chosen = scene.objects.iter().filter(|o| objects.contains(&o.id));
+    let first = chosen.next().and_then(|object| object.group);
+    let one_group = first.is_some() && chosen.all(|object| object.group == first);
+    let any = !objects.is_empty();
+    let action = |name, keys, possible, edit| Action {
+        name,
+        keys,
+        possible,
+        edit,
+    };
+    let drop = Edit::DropToBed {
+        objects: ids(),
+        together: true,
+    };
+    let centre = Edit::Centre {
+        objects: ids(),
+        at: [BED / 2.0; 2],
+    };
+    vec![
+        action("Drop to bed", commands::NONE, any, drop),
+        action("Centre", commands::NONE, any, centre),
+        action("Copy", commands::COPY, any, copy(ids())),
+        action(
+            "Delete",
+            commands::DELETE,
+            any,
+            Edit::Delete { objects: ids() },
+        ),
+        if one_group {
+            let edit = Edit::Ungroup { objects: ids() };
+            action("Ungroup", commands::UNGROUP, true, edit)
+        } else {
+            let edit = Edit::Group { objects: ids() };
+            action("Group", commands::GROUP, objects.len() > 1, edit)
+        },
+    ]
+}
+
+/// The other plates that the picked objects can go to.
+pub fn moves(scene: &Scene<i64>, objects: &[u32]) -> Vec<(String, Edit)> {
+    let plates = scene.plates.iter().enumerate();
+    let others = plates.filter(|(_, plate)| !objects.iter().all(|id| plate.objects.contains(id)));
+    let moves = others.map(|(position, plate)| {
+        let edit = Edit::MoveToPlate {
+            objects: objects.to_vec(),
+            plate: plate.id.clone(),
+        };
+        (plate_name(plate, position), edit)
+    });
+    moves.collect()
 }
 
 /// Several objects turn as one. A single one turns around its own middle.

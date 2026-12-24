@@ -9,6 +9,7 @@ mod slicer;
 use crate::{
     ChooseFile, Tell,
     backups::Backups,
+    commands::show_keys,
     engine::Engine,
     news::show_choice,
     theme::{self, main_button, named_button, secret_field},
@@ -143,6 +144,12 @@ impl SettingsPage {
                 meshy.show(ui, engine);
             });
         }
+        ui.add_space(10.0);
+        ui.strong("Keys");
+        theme::panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            show_keys(ui);
+        });
         ui.add_space(10.0);
         ui.strong("If something is wrong");
         theme::panel().show(ui, |ui| {

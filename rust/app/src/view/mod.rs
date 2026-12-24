@@ -127,6 +127,15 @@ impl Colours {
     }
 }
 
+/// Where to look from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LookFrom {
+    /// So that everything on the plate is in the picture.
+    Fit,
+    Above,
+    Bed,
+}
+
 pub struct View {
     painter: Painter,
     items: Vec<Item>,
@@ -259,13 +268,21 @@ impl View {
             .on_hover_text("Show everything on this plate")
             .clicked()
         {
-            self.fitting = true;
+            self.look_from(LookFrom::Fit);
         }
         if ui.button("From above").clicked() {
-            self.camera = self.camera.looking_down();
+            self.look_from(LookFrom::Above);
         }
         if ui.button("Whole bed").clicked() {
-            self.camera = Camera::bed();
+            self.look_from(LookFrom::Bed);
+        }
+    }
+
+    pub fn look_from(&mut self, place: LookFrom) {
+        match place {
+            LookFrom::Fit => self.fitting = true,
+            LookFrom::Above => self.camera = self.camera.looking_down(),
+            LookFrom::Bed => self.camera = Camera::bed(),
         }
     }
 
