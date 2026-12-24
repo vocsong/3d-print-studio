@@ -4,6 +4,7 @@
 mod boxes;
 mod distance;
 mod groups;
+mod inside;
 mod job;
 mod overhang;
 mod plate;

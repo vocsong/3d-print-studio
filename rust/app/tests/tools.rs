@@ -433,6 +433,29 @@ fn parts_are_combined_and_taken_apart_again() {
     assert_eq!(scene.objects.len(), 1);
     assert_eq!(scene.objects[0].name, "Block (2)");
     near(scene.objects[0].report.volume.unwrap(), 8000.0 - 1000.0);
+
+    // With both of them kept, one fits the other exactly. That's no overlap.
+    click(&mut window, "Undo");
+    window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
+    window.run_steps(3);
+    pick(&mut window, "Change shape", "Cut one out of another");
+    window.get_by_role(Role::ComboBox).click();
+    window.run_steps(3);
+    let found = window.get_all_by_label("Block (2)");
+    found.last().unwrap().click();
+    window.run_steps(3);
+    click(&mut window, "Keep the other parts too");
+    ready(&mut window);
+    apply(&mut window);
+    assert_eq!(saved(folder.path()).1.objects.len(), 2);
+    click(&mut window, "Check");
+    wait_until(&mut window, |window| {
+        window.query_by_label("Looking it over…").is_none()
+    });
+    window.get_by_label("1 thing to look at.");
+    let touch = window.query_by_label_contains(" touch.");
+    assert!(touch.is_some());
+    shot(&mut window, "checks-inlay");
 }
 
 /// A row of dots, as text. The list only draws the rows in sight.

@@ -19,3 +19,10 @@ all = { level = "warn", priority = -1 }
 [profile.dev.package."*"]
 opt-level = 2
 debug = false
+
+# These go over every triangle of a model many times.
+[profile.dev.package.studio-inspect]
+opt-level = 2
+
+[profile.dev.package.studio-mesh]
+opt-level = 2
