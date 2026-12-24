@@ -226,8 +226,13 @@ pub fn suggest(
         let read = matches!(problem.why, Why::Odd | Why::Broken | Why::TooLong);
         problem.status.is_some() || read
     };
-    if answer.as_ref().err().is_none_or(arrived) {
-        was_answered(store, id);
+    match &answer {
+        // Then there's nothing to list.
+        Err(problem) if problem.unsent => {
+            let _ = store.save(|changes| changes.delete_record(SENT, id));
+        }
+        Err(problem) if !arrived(problem) => {}
+        _ => was_answered(store, id),
     }
     read(&answer?.0, &key).ok_or(Trouble::Unclear)
 }

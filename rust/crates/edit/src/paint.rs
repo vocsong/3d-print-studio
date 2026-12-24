@@ -335,6 +335,13 @@ impl<F: Clone> Editor<'_, F> {
         Ok(())
     }
 
+    pub fn accept_size(&mut self, objects: &[u32]) -> Result<()> {
+        for position in self.find(objects)? {
+            self.scene.objects[position].size_unknown = false;
+        }
+        Ok(())
+    }
+
     pub fn forget_lost_paint(&mut self, objects: &[u32]) -> Result<()> {
         for position in self.find(objects)? {
             self.scene.objects[position].lost_paint = Default::default();

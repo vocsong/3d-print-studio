@@ -242,13 +242,11 @@ fn only_a_plain_answer_counts() {
 fn it_is_never_asked_twice_and_says_what_is_not_certain() {
     let place = Place::turned_on();
     let problem = |why: Why, status: Option<u16>| Problem {
-        why,
         status,
-        wait: None,
+        ..Problem::from(why)
     };
     for (problem, arrived) in [
         (problem(Why::Late, None), false),
-        (problem(Why::Name, None), false),
         (problem(Why::Network, None), false),
         (problem(Why::Key, Some(401)), true),
         (problem(Why::Down, Some(500)), true),
@@ -261,6 +259,22 @@ fn it_is_never_asked_twice_and_says_what_is_not_certain() {
         assert!(matches!(refused, Trouble::Problem(found) if found == problem));
         assert_eq!(place.model.asked(), before + 1);
         assert_eq!(place.answered()[0], arrived, "{problem:?}");
+    }
+    // What never left isn't on the list of what was sent.
+    let before = place.answered();
+    let offline = Problem {
+        unsent: true,
+        ..problem(Why::Network, None)
+    };
+    for problem in [
+        problem(Why::Name, None),
+        problem(Why::Certificate, None),
+        offline,
+    ] {
+        assert!(problem.unsent);
+        place.model.will_say(Err(problem));
+        place.ask(&json!({})).unwrap_err();
+        assert_eq!(place.answered(), before, "{problem:?}");
     }
 }
 

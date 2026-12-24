@@ -1,11 +1,15 @@
 //! The list of objects, and the facts about them.
 
-use super::{BED, on_plate, short};
+use super::{
+    BED,
+    boxes::{is_rounding, length},
+    on_plate, short,
+};
 use crate::{text::count, theme};
-use eframe::egui::{Align, Grid, Layout, Ui};
+use eframe::egui::{Align, Grid, Id, Layout, Ui};
 use studio_edit::Edit;
 use studio_mesh::{Bounds, Report, Status};
-use studio_scene::{Import, Plate, Scene};
+use studio_scene::{Import, Object, Plate, Scene};
 
 pub fn show_list(ui: &mut Ui, scene: &Scene<i64>, plate: &Plate, selected: &mut Vec<u32>) {
     theme::panel().show(ui, |ui| {
@@ -81,11 +85,56 @@ pub fn show_object(ui: &mut Ui, scene: &Scene<i64>, id: u32) -> Option<Edit> {
                 edit = Some(Edit::ForgetLostPaint { objects: vec![id] });
             }
         }
+        if object.size_unknown {
+            edit = show_size(ui, scene, object).or(edit.take());
+        }
         if !object.vendor_paint.is_empty() {
             ui.weak("Another slicer's painting is kept, but Studio can't show it.");
         }
     });
     edit
+}
+
+/// Asks how large something generated should be. Everything from the same file changes together.
+fn show_size(ui: &mut Ui, scene: &Scene<i64>, object: &Object<i64>) -> Option<Edit> {
+    let same = |other: &&Object<i64>| other.size_unknown && other.import == object.import;
+    let parts: Vec<_> = scene.objects.iter().filter(same).collect();
+    let bounds = parts.iter().map(|part| part.bounds);
+    let bounds = bounds.reduce(|a, b| a.with(&b))?;
+    let high = bounds.size()[2];
+    ui.colored_label(
+        theme::WARNING,
+        "This was generated, so its size doesn't mean anything yet.",
+    );
+    let known = Id::unique(("height", object.id));
+    let kept = ui.data(|data| data.get_temp::<f64>(known));
+    let mut wanted = kept.unwrap_or((high * 10.0).round() / 10.0);
+    length(ui, "How high it should be", &mut wanted);
+    ui.data_mut(|data| data.insert_temp(known, wanted));
+    if !ui.button("Use this size").clicked() {
+        return None;
+    }
+    let objects: Vec<_> = parts.iter().map(|part| part.id).collect();
+    let mut edits = Vec::new();
+    if !is_rounding(wanted, high) && high > 0.0 {
+        let middle = |axis: usize| f64::midpoint(bounds.min[axis], bounds.max[axis]);
+        edits.push(Edit::Scale {
+            objects: objects.clone(),
+            factors: [wanted / high; 3],
+            around: Some([middle(0), middle(1), bounds.min[2]]),
+        });
+    }
+    // Where it was doesn't mean anything either.
+    edits.push(Edit::DropToBed {
+        objects: objects.clone(),
+        together: true,
+    });
+    edits.push(Edit::Centre {
+        objects: objects.clone(),
+        at: [BED / 2.0; 2],
+    });
+    edits.push(Edit::AcceptSize { objects });
+    Some(Edit::Several { edits })
 }
 
 /// Why something at this place can't be printed as it is, and what helps.

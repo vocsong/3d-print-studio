@@ -89,6 +89,8 @@ pub struct Problem {
     pub status: Option<u16>,
     /// The service wants to be left alone for this many seconds.
     pub wait: Option<u32>,
+    /// It's certain that nothing was sent.
+    pub unsent: bool,
 }
 
 impl From<Why> for Problem {
@@ -97,6 +99,17 @@ impl From<Why> for Problem {
             why,
             status: None,
             wait: None,
+            unsent: matches!(
+                why,
+                Why::Off
+                    | Why::NoKey
+                    | Why::NoWords
+                    | Why::Link
+                    | Why::Address
+                    | Why::Name
+                    | Why::Busy
+                    | Why::Certificate
+            ),
         }
     }
 }

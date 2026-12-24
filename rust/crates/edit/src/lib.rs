@@ -251,6 +251,10 @@ pub enum Edit {
     ForgetLostPaint {
         objects: Vec<u32>,
     },
+    /// The user has seen how large these are, and that's right.
+    AcceptSize {
+        objects: Vec<u32>,
+    },
 }
 
 /// Which side of a cut to keep. The front is the side its direction points to.
@@ -508,6 +512,7 @@ impl<F: Clone> Editor<'_, F> {
                 self.paint_from_picture(*object, filaments)
             }
             Edit::ForgetLostPaint { objects } => self.forget_lost_paint(objects),
+            Edit::AcceptSize { objects } => self.accept_size(objects),
         }
     }
 
@@ -643,7 +648,8 @@ impl Edit {
             | Self::Combine { objects, .. }
             | Self::Assign { objects, .. }
             | Self::ReduceFilaments { objects, .. }
-            | Self::ForgetLostPaint { objects } => objects.clone(),
+            | Self::ForgetLostPaint { objects }
+            | Self::AcceptSize { objects } => objects.clone(),
             Self::Place { object, .. }
             | Self::Rename { object, .. }
             | Self::Reshape { object, .. }
@@ -734,6 +740,7 @@ impl Edit {
             Self::ReduceFilaments { .. } => "Used fewer filaments".to_owned(),
             Self::PaintFromPicture { .. } => "Painted an object from its picture".to_owned(),
             Self::ForgetLostPaint { .. } => "Accepted that paint was lost".to_owned(),
+            Self::AcceptSize { objects } => format!("Set the size of {}", count(objects)),
         }
     }
 }

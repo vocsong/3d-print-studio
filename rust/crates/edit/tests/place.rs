@@ -380,3 +380,40 @@ fn a_group_is_copied_and_dropped_as_one_thing() {
     let grouped = change(&start, &Edit::Group { objects: all }).unwrap();
     assert_eq!(group(&grouped, 6), group(&grouped, 0));
 }
+
+/// Whatever is made of a part of unknown size has an unknown size too, until somebody sets it.
+#[test]
+fn an_unknown_size_stays_until_it_is_accepted() {
+    let mut project = Project::from_model("cube-binary.stl");
+    project.scene.objects[0].size_unknown = true;
+    let id = project.ids(&[0])[0];
+    let unknown = |project: &Project| -> Vec<bool> {
+        let objects = project.scene.objects.iter();
+        objects.map(|object| object.size_unknown).collect()
+    };
+    let copy = Edit::Duplicate {
+        objects: vec![id],
+        by: [2.0, 0.0, 0.0],
+        plate: None,
+    };
+    let project = project.change(&copy).unwrap().0;
+    assert_eq!(unknown(&project), [true, true]);
+    let cut = Edit::Cut {
+        object: id,
+        point: [0.5, 0.5, 0.5],
+        direction: [0.0, 0.0, 1.0],
+        keep: studio_edit::Side::Both,
+    };
+    let project = project.change(&cut).unwrap().0;
+    assert_eq!(unknown(&project), [true, true, true]);
+    let accept = Edit::AcceptSize { objects: vec![id] };
+    let project = project.change(&accept).unwrap().0;
+    assert_eq!(unknown(&project), [false, true, true]);
+    // Joining one that's known with one that isn't.
+    let join = Edit::Combine {
+        how: studio_edit::How::Join,
+        objects: project.ids(&[0, 1]),
+        keep_tools: false,
+    };
+    assert_eq!(unknown(&project.change(&join).unwrap().0), [true, true]);
+}

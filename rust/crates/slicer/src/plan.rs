@@ -41,6 +41,7 @@ enum Obstacle {
     NotOrdinary,
     Painted,
     LostPaint,
+    UnknownSize,
     Open,
     TooHigh,
     OffTheBed,
@@ -49,10 +50,10 @@ enum Obstacle {
 impl Obstacle {
     /// The same sentence for one part and for several.
     fn say(self, names: &str, several: bool) -> String {
-        let (is, them) = if several {
-            ("are", "them")
+        let (is, was, they, them) = if several {
+            ("are", "were", "they", "them")
         } else {
-            ("is", "it")
+            ("is", "was", "it", "it")
         };
         match self {
             Self::NotOrdinary => format!(
@@ -64,6 +65,10 @@ impl Obstacle {
             }
             Self::LostPaint => format!(
                 "Paint on {names} was lost when the shape changed. Pick {them} and say that's fine."
+            ),
+            Self::UnknownSize => format!(
+                "{names} {was} generated, and nobody has said how large {they} should be. Pick \
+                 {them} and set the size."
             ),
             Self::Open => format!("{names} {is}n't closed. Repair {them} first."),
             Self::TooHigh => format!("{names} {is} higher than the printer can print."),
@@ -84,6 +89,7 @@ fn obstacles_of<F>(part: &Object<F>) -> Vec<Obstacle> {
             Obstacle::Painted,
         ),
         (!part.lost_paint.is_empty(), Obstacle::LostPaint),
+        (part.size_unknown, Obstacle::UnknownSize),
         (part.report.volume.is_none(), Obstacle::Open),
         (high, Obstacle::TooHigh),
         (!high && !fits(&part.bounds), Obstacle::OffTheBed),
@@ -223,6 +229,7 @@ mod tests {
             vendor_paint: BTreeMap::new(),
             vendor_role: None,
             lost_paint: LostPaint::default(),
+            size_unknown: false,
             recipe: None,
             texture: None,
             group: None,
@@ -323,6 +330,10 @@ mod tests {
         one(
             |scene| scene.objects[0].lost_paint.colours = 3,
             "Paint on Cube was lost",
+        );
+        one(
+            |scene| scene.objects[0].size_unknown = true,
+            "Cube was generated, and nobody has said how large it should be.",
         );
         one(
             |scene| {

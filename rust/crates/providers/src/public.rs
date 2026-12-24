@@ -416,8 +416,12 @@ impl PublicWeb {
         until: Instant,
         into: &mut dyn Write,
     ) -> Result<Outcome, Problem> {
-        let head = write_head(link, request)?;
-        let mut stream = self.connect(&link.host, until)?;
+        let head = write_head(link, request);
+        let ready = head.and_then(|head| Ok((head, self.connect(&link.host, until)?)));
+        let (head, mut stream) = ready.map_err(|problem| Problem {
+            unsent: true,
+            ..problem
+        })?;
         let send = stream.write_all(&head).and_then(|()| stream.flush());
         send.map_err(|error| lost(&error))?;
         let mut inbox = Inbox {
@@ -429,6 +433,7 @@ impl PublicWeb {
             why,
             status: Some(head.status),
             wait: head.wait,
+            unsent: false,
         };
         match head.status {
             200..=299 if head.status == 206 || head.encoded => Err(problem(Why::Broken)),

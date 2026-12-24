@@ -135,7 +135,7 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
     }
     let mut files = BTreeMap::new();
     let mut meshes = BTreeMap::new();
-    let scene = scene.map_files(|kind, name| {
+    let mut scene = scene.map_files(|kind, name| {
         job.check()?;
         if library_kind(&name) != Some(kind.name()) {
             return Err(nonsense());
@@ -151,8 +151,13 @@ pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Im
         Ok::<_, Error>(name)
     })?;
     // What it says about a shape has to be true too.
-    for object in &scene.objects {
+    let generated = payload
+        .origin
+        .as_ref()
+        .is_some_and(|origin| origin.generated);
+    for object in &mut scene.objects {
         job.check()?;
+        object.size_unknown |= generated;
         if !object.describes(&meshes[&object.mesh]) {
             return Err(nonsense());
         }
