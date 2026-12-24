@@ -76,7 +76,7 @@ fn queued() -> (tempfile::TempDir, Window, Printer) {
 
     click(&mut window, "Library");
     click(&mut window, "Open cube-binary");
-    click(&mut window, "Slice");
+    open_slicing(&mut window);
     click(&mut window, "Print it");
     window.get_by_label(&format!("Print {PLATE}"));
     window.get_by_label("On Workshop");

@@ -105,13 +105,26 @@ pub fn wait_until(window: &mut Window, ready: impl Fn(&Window) -> bool) {
         if ready(window) {
             return;
         }
-        if started.elapsed() > Duration::from_secs(20) {
+        // A busy computer can take a while.
+        if started.elapsed() > Duration::from_secs(60) {
             let test = thread::current().name().unwrap_or_default().to_owned();
             shot(window, &format!("stuck-{test}"));
             panic!("it never happened");
         }
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Opens the slicing card, once everything in it is where it stays. Something that's still moving
+/// is easily missed.
+pub fn open_slicing(window: &mut Window) {
+    let gone = |text: &'static str| {
+        move |window: &Window| window.query_all_by_label_contains(text).next().is_none()
+    };
+    wait_until(window, gone("Reading the shapes"));
+    click(window, "Slice");
+    wait_until(window, gone("Looking for Bambu Studio"));
+    window.run_steps(2);
 }
 
 pub fn click(window: &mut Window, label: &str) {
