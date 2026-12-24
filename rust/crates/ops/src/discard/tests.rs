@@ -257,3 +257,31 @@ fn old_work_goes_when_nobody_waits_for_it() {
     assert_eq!(told(&store, id), before);
     assert_eq!(count_old_work(&store, always).unwrap(), Amount::default());
 }
+
+/// A backup has the library as it was when it began.
+#[test]
+fn a_project_can_be_deleted_while_a_backup_is_made() {
+    let (folder, store) = library();
+    let id = lamp(&store);
+    let before = told(&store, id);
+    put_in_bin(&store, &[id]);
+    let place = tempdir().unwrap();
+    let backup = place.path().join("backup");
+    let asked = std::cell::Cell::new(0);
+    let check = || {
+        asked.set(asked.get() + 1);
+        // Its files are being read by then.
+        if asked.get() == 3 {
+            delete_projects(&store, &[id], &fine)?;
+        }
+        Ok(())
+    };
+    crate::write_backup(&store, &backup, &|_, _| {}, &check).unwrap();
+    assert!(asked.get() > 3 && store.projects().unwrap().is_empty());
+    // They weren't in the way of the backup, and can go now.
+    assert!(store.delete_unused().unwrap().files > 1);
+    crate::restore_backup(&store, &backup, &|_, _| {}, &fine).unwrap();
+    drop(store);
+    let store = Store::open(folder.path()).unwrap();
+    assert_eq!(told(&store, id), before);
+}
