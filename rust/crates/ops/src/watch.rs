@@ -76,6 +76,15 @@ pub fn watch_folder(changes: &Changes<'_>, folder: Option<&Path>) -> Result<(), 
     changes.save_setting(WATCHED, &watched)
 }
 
+/// What came of a look.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Taken {
+    /// How many files are being imported now.
+    pub files: usize,
+    /// Those that can't be, each with why.
+    pub refused: Vec<String>,
+}
+
 /// Remembers what was there the last time, because a file that's still being written changes from one
 /// look to the next.
 #[derive(Debug, Default)]
@@ -84,21 +93,20 @@ pub struct Watcher {
 }
 
 impl Watcher {
-    /// Imports what's new and complete, and says how many files that were. A folder that isn't there
-    /// has nothing new.
+    /// Imports what's new and complete. A folder that isn't there has nothing new.
     pub fn take_new(
         &mut self,
         store: &Store,
         check: &dyn Fn() -> Result<(), Error>,
-    ) -> Result<usize, Error> {
+    ) -> Result<Taken, Error> {
+        let mut taken = Taken::default();
         let Some(mut watched) = read(store)? else {
-            return Ok(0);
+            return Ok(taken);
         };
         let Ok(now) = models(&watched.folder) else {
-            return Ok(0);
+            return Ok(taken);
         };
         let before = std::mem::take(&mut self.waiting);
-        let mut taken = 0;
         for (name, looks) in &now {
             if watched.known.get(name) == Some(looks) {
                 continue;
@@ -113,9 +121,11 @@ impl Watcher {
                 self.waiting.insert(name.clone(), *looks);
                 continue;
             };
-            // If it's too large, for example, trying again doesn't help.
-            let queued = queue_import(store, &mut file, name, Unit::Millimetre, None, None);
-            taken += usize::from(queued.is_ok());
+            match queue_import(store, &mut file, name, Unit::Millimetre, None, None) {
+                Ok(_) => taken.files += 1,
+                // If it's too large, for example, trying again doesn't help.
+                Err(error) => taken.refused.push(format!("{name}: {error}")),
+            }
             watched.known.insert(name.clone(), *looks);
             save(store, &watched)?;
         }
@@ -162,7 +172,7 @@ mod tests {
         let downloads = tempfile::tempdir().unwrap();
         let there = downloads.path();
         let mut watcher = Watcher::default();
-        let mut look = || watcher.take_new(&store, &fine).unwrap();
+        let mut look = || watcher.take_new(&store, &fine).unwrap().files;
         assert_eq!(look(), 0);
         write(there, "old.stl", "solid old");
         store.save(|c| watch_folder(c, Some(there))).unwrap();
@@ -207,7 +217,7 @@ mod tests {
         look();
         write(there, "lamp.stl", "something else");
         let mut later = Watcher::default();
-        let mut look = || later.take_new(&store, &fine).unwrap();
+        let mut look = || later.take_new(&store, &fine).unwrap().files;
         assert_eq!((look(), look()), (0, 1));
 
         // The folder isn't there for a while.
@@ -216,8 +226,21 @@ mod tests {
         assert_eq!((look(), look()), (0, 0));
         fs::rename(&away, there).unwrap();
         assert_eq!((look(), look()), (0, 0));
+        // One that's too large is refused once, with the reason.
+        let large = File::create(there.join("large.step")).unwrap();
+        large.set_len(1024 * 1024 * 1024).unwrap();
+        drop(large);
+        let mut last = || later.take_new(&store, &fine).unwrap();
+        assert_eq!(last(), Taken::default());
+        let refused = last();
+        assert_eq!((refused.files, refused.refused.len()), (0, 1));
+        assert!(refused.refused[0].starts_with("large.step: The file is too large."));
+        assert_eq!(last(), Taken::default());
+        fs::remove_file(there.join("large.step")).unwrap();
+
         write(there, "last.glb", "something");
         store.save(|c| watch_folder(c, None)).unwrap();
+        let mut look = || later.take_new(&store, &fine).unwrap().files;
         assert_eq!((look(), look()), (0, 0));
         assert_eq!(watched_folder(&store).unwrap(), None);
     }
