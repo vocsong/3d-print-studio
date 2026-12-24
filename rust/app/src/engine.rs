@@ -486,7 +486,7 @@ impl Drop for Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
+    use std::{cell::Cell, time::Duration};
     use studio_reference::repository;
     use studio_scene::FileKind;
 
@@ -497,16 +497,45 @@ mod tests {
         let cube = repository().join("rust/reference/inputs/cube-binary.stl");
         let staged = store.stage(&mut File::open(cube).unwrap(), "cube.stl", "mesh");
         let staged = staged.unwrap();
-        // Enough of them that a busy computer can't hide the difference.
-        const FILES: usize = 2000;
+        const FILES: usize = 20;
         let add = |changes: &Changes<'_>| -> Result<Wanted, Error> {
             let add = |_| Ok((changes.add_asset(&staged)?.0, FileKind::Mesh));
             (0..FILES).map(add).collect()
         };
         let files = store.save(add).unwrap();
+        // It asks before each file, so it stops at the next one.
+        let asked = Cell::new(0);
+        let check = || {
+            asked.set(asked.get() + 1);
+            match asked.get() {
+                1..4 => Ok(()),
+                _ => Err(Error::Cancelled),
+            }
+        };
+        assert!(matches!(
+            Shapes::read(&store, &files, &check),
+            Err(Error::Cancelled)
+        ));
+        assert_eq!(asked.get(), 4);
+
         let worker = Worker::this_program().unwrap();
         let engine = Engine::start(store, worker, None, Arc::new(|| {}));
         let engine = engine.unwrap();
+        // The answer to that question changes as soon as nobody waits.
+        let (tell, told) = channel();
+        let working = engine.work(false, move |_, check| {
+            tell.send(check().is_ok()).unwrap();
+            while check().is_ok() {
+                thread::yield_now();
+            }
+            tell.send(false).unwrap();
+            Ok(())
+        });
+        let long = Duration::from_secs(20);
+        assert_eq!(told.recv_timeout(long), Ok(true));
+        drop(working);
+        assert_eq!(told.recv_timeout(long), Ok(false));
+
         let wait = |loading: &Working<Shapes>| {
             loop {
                 if let Some(answer) = loading.answer() {
@@ -515,29 +544,9 @@ mod tests {
                 thread::yield_now();
             }
         };
-
-        let started = Instant::now();
         let meshes = wait(&engine.load_shapes(files.clone())).unwrap().meshes;
-        let whole = started.elapsed();
         assert_eq!(meshes.len(), FILES);
         assert_eq!(meshes[&files.first().unwrap().0].triangles().len(), 12);
-
-        let started = Instant::now();
-        drop(engine.load_shapes(files));
-        // Only the three threads that run all the time are left.
-        while {
-            let threads = engine.threads.lock().unwrap();
-            threads
-                .iter()
-                .filter(|thread| !thread.is_finished())
-                .count()
-                > 3
-        } {
-            thread::yield_now();
-        }
-        let stopped = started.elapsed();
-        assert!(stopped < whole / 2, "{stopped:?} of {whole:?}");
-
         let missing = Wanted::from([(9999, FileKind::Mesh)]);
         let error = wait(&engine.load_shapes(missing)).err().unwrap();
         assert!(error.contains("wasn't found"), "{error}");

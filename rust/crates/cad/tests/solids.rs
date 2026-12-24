@@ -2,7 +2,7 @@
 //! geometry worked out by hand, never from this crate.
 
 use std::{collections::HashMap, f64::consts::PI};
-use studio_cad::{CadError, FaceKind, MAX_FILE_BYTES, SideForm, Solid};
+use studio_cad::{CadError, FaceKind, MAX_FILE_BYTES, Side, SideForm, Solid};
 
 /// Radius 20 mm, height 35 mm, based at (4, -3, 8).
 const CYLINDER: &[u8] = include_bytes!("../../../../tests/fixtures/solid-bounds-cylinder.step");
@@ -394,4 +394,138 @@ fn pieces_of_one_side_count_together() {
         assert!(found[0] > 0 && found[1] > 0);
     }
     println!("the joined one has {pieces} round pieces");
+}
+
+/// Every different side that the triangles of a solid's mesh are on.
+fn sides(solid: &Solid) -> Vec<Side> {
+    let mesh = solid.mesh().unwrap();
+    let mut found: Vec<Side> = Vec::new();
+    for triangle in &mesh.triangles {
+        let side = solid.side_of(triangle.map(|corner| mesh.vertices[corner]));
+        let side = side.expect("every triangle is on a side");
+        let same = |other: &Side| {
+            let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+            near(side.area, other.area) && (0..3).all(|i| near(side.middle[i], other.middle[i]))
+        };
+        if !found.iter().any(same) {
+            found.push(side);
+        }
+    }
+    found
+}
+
+/// Radius, length, whether it goes all around and whether it's a hole, of each round side.
+fn round_sides(solid: &Solid) -> Vec<(f64, f64, bool, bool)> {
+    let mut found: Vec<_> = sides(solid)
+        .iter()
+        .filter_map(|side| match side.form {
+            SideForm::Round {
+                radius,
+                length,
+                whole,
+                hollow,
+                ..
+            } => Some((radius, length, whole, hollow)),
+            _ => None,
+        })
+        .collect();
+    found.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    found
+}
+
+#[track_caller]
+fn has_round_sides(solid: &Solid, expected: &[(f64, f64, bool, bool)]) {
+    let found = round_sides(solid);
+    let same = found.len() == expected.len()
+        && found.iter().zip(expected).all(|(a, b)| {
+            (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-3 && (a.2, a.3) == (b.2, b.3)
+        });
+    assert!(same, "{found:?} isn't {expected:?}");
+}
+
+fn rod(start: [f64; 3], length: f64, radius: f64) -> Solid {
+    Solid::cylinder(start, [0.0, 0.0, length], radius).unwrap()
+}
+
+/// What's in both of them.
+fn shared(one: &Solid, other: &Solid) -> Solid {
+    one.cut(&one.cut(other).unwrap()).unwrap()
+}
+
+#[test]
+fn only_what_goes_all_the_way_around_is_whole() {
+    let plate = block([0.0; 3], [40.0, 20.0, 5.0]);
+    has_round_sides(
+        &plate.cut(&rod([20.0, 10.0, -1.0], 9.0, 4.0)).unwrap(),
+        &[(4.0, 5.0, true, true)],
+    );
+    // A shallow groove in the side: about 20° of a large circle.
+    let groove = plate.cut(&rod([20.0, 49.5, -1.0], 9.0, 30.0)).unwrap();
+    has_round_sides(&groove, &[(30.0, 5.0, false, true)]);
+    // Two arcs that meet, inside and outside.
+    let lens = shared(
+        &rod([12.0, 0.0, 0.0], 5.0, 20.0),
+        &rod([-12.0, 0.0, 0.0], 5.0, 20.0),
+    );
+    has_round_sides(&lens, &[(20.0, 5.0, false, false); 2]);
+    let tool = lens
+        .placed(&[
+            [0.5, 0.0, 0.0, 20.0],
+            [0.0, 0.5, 0.0, 10.0],
+            [0.0, 0.0, 0.5, 4.0],
+        ])
+        .unwrap();
+    has_round_sides(&plate.cut(&tool).unwrap(), &[(10.0, 1.0, false, true); 2]);
+    // A ring with a slot of half a millimetre in it.
+    let ring = rod([0.0; 3], 6.0, 10.0)
+        .cut(&rod([0.0, 0.0, -1.0], 9.0, 8.0))
+        .unwrap();
+    has_round_sides(&ring, &[(8.0, 6.0, true, true), (10.0, 6.0, true, false)]);
+    let slot = block([0.0, -0.25, -1.0], [20.0, 0.5, 9.0]);
+    let slotted = ring.cut(&slot).unwrap();
+    has_round_sides(
+        &slotted,
+        &[(8.0, 6.0, false, true), (10.0, 6.0, false, false)],
+    );
+    // Rounded corners.
+    let soft = plate.fillet_upright_edges(3.0).unwrap();
+    let corners = round_sides(&soft);
+    assert!(corners.iter().all(|corner| *corner == corners[0]));
+    assert!(!corners[0].2 && !corners[0].3, "{corners:?}");
+    // A hole across a rod leaves both of them whole.
+    let across = Solid::cylinder([-20.0, 0.0, 15.0], [40.0, 0.0, 0.0], 3.0).unwrap();
+    let crossed = round_sides(&rod([0.0; 3], 30.0, 10.0).cut(&across).unwrap());
+    let kinds = crossed.iter().map(|side| (side.0.round(), side.2, side.3));
+    assert_eq!(
+        kinds.collect::<Vec<_>>(),
+        [(3.0, true, true), (10.0, true, false)]
+    );
+}
+
+#[test]
+fn what_stands_on_a_side_isnt_a_hole_in_it() {
+    let mut parts = vec![block([0.0; 3], [40.0, 30.0, 5.0])];
+    for [x, y] in [[6.0, 6.0], [34.0, 6.0], [6.0, 24.0], [34.0, 24.0]] {
+        parts.push(rod([x, y, 4.0], 5.0, 2.0));
+    }
+    parts.push(block([18.0, 4.0, 4.0], [4.0, 4.0, 6.0]));
+    let studs = Solid::join(&parts).unwrap().remove(0);
+    let top = |solid: &Solid| {
+        let up = |side: &&Side| {
+            matches!(side.form, SideForm::Flat { facing } if facing[2] > 0.5)
+                && (side.middle[2] - 5.0).abs() < 1e-6
+        };
+        let sides = sides(solid);
+        let found: Vec<_> = sides.iter().filter(up).collect();
+        assert_eq!(found.len(), 1);
+        found[0].openings
+    };
+    assert_eq!(top(&studs), 0);
+    // A round hole all the way through, a square pocket, and a hole down through one of the studs.
+    let holes = studs.cut(&rod([20.0, 20.0, -1.0], 9.0, 3.0)).unwrap();
+    let holes = holes
+        .cut(&block([10.0, 12.0, 3.0], [4.0, 5.0, 9.0]))
+        .unwrap();
+    let holes = holes.cut(&rod([6.0, 6.0, -1.0], 20.0, 1.0)).unwrap();
+    assert_eq!(top(&holes), 2);
 }
