@@ -1,5 +1,5 @@
 [workspace]
-members = ["app", "crates/*", "reference"]
+members = ["app", "crates/*", "packaging", "reference"]
 exclude = ["vendor"]
 resolver = "3"
 
@@ -26,3 +26,9 @@ opt-level = 2
 
 [profile.dev.package.studio-mesh]
 opt-level = 2
+
+# What people install. It's worth waiting a little longer for a smaller and faster program.
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

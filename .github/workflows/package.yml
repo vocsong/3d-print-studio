@@ -1,0 +1,48 @@
+name: Package Studio
+# Started by hand, this makes the setup program for Windows and the disk image for a Mac. On a pull
+# request that changes how they're made, it only checks that both can be installed and open.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/package.yml
+      - rust/app/build.rs
+      - rust/app/icon/**
+      - rust/packaging/**
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      # The oldest macOS that it runs on. `rust/packaging/src/mac.rs` says the same.
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: package-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+      - run: rustup toolchain install
+      - run: cargo run --locked -p studio-packaging -- --try-it
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Vocs-3D-Studio-${{ runner.os }}
+          path: |
+            rust/dist/*.exe
+            rust/dist/*.dmg
+          if-no-files-found: error
+          retention-days: 5

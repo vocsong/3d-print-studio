@@ -32,6 +32,7 @@ pub struct SettingsPage {
     /// Something about the slicer's folder that didn't work.
     slicer_trouble: Option<String>,
     report: ReportForm,
+    about_trouble: Option<String>,
     /// Which state of the library this is from.
     changes: Option<u64>,
     problem: Option<String>,
@@ -138,6 +139,12 @@ impl SettingsPage {
         theme::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
             self.report.show(ui, engine, choose_file);
+        });
+        ui.add_space(10.0);
+        ui.strong("About");
+        theme::panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            report::show_about(ui, &mut self.about_trouble);
         });
     }
 
