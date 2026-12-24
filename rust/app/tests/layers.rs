@@ -16,12 +16,7 @@ fn sliced() -> (tempfile::TempDir, Window, Picked) {
     let (mut window, picked) = open(folder.path());
     window.run_steps(3);
     click(&mut window, "Open cube-binary");
-    wait_until(&mut window, |window| {
-        window
-            .query_by_label_contains("Reading the shapes")
-            .is_none()
-    });
-    click(&mut window, "Slice");
+    open_slicing(&mut window);
     (folder, window, picked)
 }
 
@@ -131,7 +126,7 @@ fn prices_are_remembered() {
     let (mut window, _) = open(folder.path());
     window.run_steps(3);
     click(&mut window, "Open cube-binary");
-    click(&mut window, "Slice");
+    open_slicing(&mut window);
     click(&mut window, "See the layers");
     wait_for(&mut window, "About SGD 0.01");
 }
