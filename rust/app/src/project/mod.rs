@@ -954,7 +954,8 @@ impl ProjectPage {
                 self.measure = None;
             }
         }
-        if self.selected.is_empty() {
+        // While measuring, nothing shows which parts are picked, so no key should change them.
+        if self.selected.is_empty() || self.measure.is_some() {
             return None;
         }
         let objects = self.selected.clone();

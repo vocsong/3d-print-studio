@@ -3494,6 +3494,7 @@ dependencies = [
  "image",
  "rfd",
  "serde_json",
+ "studio-cad",
  "studio-core",
  "studio-edit",
  "studio-export",
