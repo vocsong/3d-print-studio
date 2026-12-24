@@ -8,6 +8,7 @@ mod error;
 mod jobs;
 mod library;
 mod projects;
+mod records;
 mod secrets;
 mod settings;
 
@@ -16,6 +17,7 @@ pub use error::Error;
 pub use jobs::{Job, JobState, MAX_ATTEMPTS, RunningJob, WorkFolder};
 pub use library::{Details, Filter, Labels, MAX_COLLECTION, MAX_TAG, MAX_TAGS, MAX_TITLE, Shelf};
 pub use projects::{Project, Revision, Steps, Version};
+pub use records::Record;
 pub use secrets::{MemorySecrets, Secret, SecretError, Secrets, SystemSecrets};
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
@@ -38,6 +40,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "003_settings",
         include_str!("../migrations/003_settings.sql"),
     ),
+    ("004_records", include_str!("../migrations/004_records.sql")),
 ];
 
 macro_rules! ids {
@@ -46,7 +49,7 @@ macro_rules! ids {
         pub struct $name(pub i64);
     )*};
 }
-ids!(AssetId, ProjectId, JobId);
+ids!(AssetId, ProjectId, JobId, RecordId);
 
 pub struct Store {
     root: PathBuf,

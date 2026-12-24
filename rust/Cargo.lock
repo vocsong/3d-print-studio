@@ -3630,6 +3630,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-printer"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "sha2",
+ "studio-core",
+ "studio-slicer",
+ "tempfile",
+]
+
+[[package]]
 name = "studio-reference"
 version = "0.1.0"
 dependencies = [
