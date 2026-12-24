@@ -3,6 +3,7 @@
 mod common;
 
 use common::*;
+use eframe::egui::accesskit::Role;
 use egui_kittest::kittest::Queryable as _;
 use std::fs;
 use studio_reference::repository;
@@ -107,4 +108,45 @@ fn a_backup_brings_a_library_back() {
     wait_until(&mut window, |window| {
         !says(window, "Libraries that were replaced")
     });
+}
+
+#[test]
+fn studio_can_make_backups_by_itself() {
+    let (folder, mut window, picked) = with_model("cube-binary.stl");
+    let (place, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let files = |place: &tempfile::TempDir| fs::read_dir(place.path()).unwrap().count();
+    let choice = "Make backups by itself";
+    click(&mut window, "Settings");
+    // Nobody picked a folder.
+    click(&mut window, choice);
+    assert!(!says(&window, "Every week"));
+    *picked.lock().unwrap() = Some(folder.path().join("assets"));
+    click(&mut window, choice);
+    window.get_by_label("That's inside the library. A backup is only of use somewhere else.");
+    *picked.lock().unwrap() = Some(place.path().to_owned());
+    click(&mut window, choice);
+    // The first one comes at once, and nobody has to do anything about it.
+    wait_until_it_says(&mut window, "Studio last did that just now.");
+    assert_eq!(files(&place), 1);
+    assert!(is_on(&window, "Every week") && !says(&window, "is complete."));
+    assert!(says(&window, "They're on the same drive as your library."));
+    shot(&mut window, "settings-automatic");
+
+    pick(&mut window, "Every day");
+    set_number(&mut window, "Backups to keep", "5");
+    *picked.lock().unwrap() = Some(other.path().to_owned());
+    click(&mut window, "Another folder…");
+    wait_until(&mut window, |_| files(&other) == 1);
+    wait_until_it_says(&mut window, "Studio last did that just now.");
+    // It's remembered, and there's nothing to do for now.
+    drop(window);
+    let (mut window, _) = open(folder.path());
+    window.run_steps(3);
+    click(&mut window, "Settings");
+    assert!(is_on(&window, "Every day") && !is_on(&window, "Every week"));
+    let keep = window.get_by_role_and_label(Role::SpinButton, "Backups to keep");
+    assert_eq!(keep.value().as_deref(), Some("5"));
+    click(&mut window, choice);
+    assert!(!says(&window, "Every day"));
+    assert_eq!((files(&place), files(&other)), (1, 1));
 }

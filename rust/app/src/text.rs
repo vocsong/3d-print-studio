@@ -8,15 +8,12 @@ use studio_core::day;
 
 /// How long ago a saved time such as `2026-12-23T08:15:30.123Z` was.
 pub fn ago(saved: &str) -> String {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    ago_from(saved, now.map_or(0, |time| time.as_secs() as i64))
+    ago_from(saved, now())
 }
 
 /// How long ago a time in seconds since 1970 was.
 pub fn ago_seconds(then: f64) -> String {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let now = now.map_or(0, |time| time.as_secs() as i64);
-    since(then as i64, now, &day(then as i64))
+    since(then as i64, now(), &day(then as i64))
 }
 
 /// After how many days nobody misses a sliced file. Slicing again only takes a moment.
@@ -29,8 +26,13 @@ pub fn today() -> String {
 
 /// The date of that many days ago.
 pub fn days_ago(days: i64) -> String {
+    day(now() - days * 86_400)
+}
+
+/// In seconds since 1970.
+pub fn now() -> i64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    day(now.map_or(0, |time| time.as_secs() as i64) - days * 86_400)
+    now.map_or(0, |time| time.as_secs() as i64)
 }
 
 /// Such as `1 file` or `1,234 files`.

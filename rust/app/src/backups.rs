@@ -5,10 +5,10 @@ use crate::{
     Choose, ChooseFile, Go,
     arrival::{free_at, pick},
     engine::{Engine, Working},
-    text::{OLD_WORK, ago, days_ago, file_size, plural, today},
+    text::{self, OLD_WORK, ago, days_ago, file_size, plural, today},
     theme::{self, main_button},
 };
-use eframe::egui::{Id, Modal, ProgressBar, Ui};
+use eframe::egui::{Context, Id, Modal, ProgressBar, Ui};
 use std::{
     mem,
     path::PathBuf,
@@ -16,11 +16,12 @@ use std::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
 use studio_core::{Amount, Error, OldLibrary, Store, delete_library};
 use studio_ops::{
-    BACKUP_ENDING, BackupFacts, Room, backup_name, delete_old_work, go_back, look_at_backup,
-    restore_backup, write_backup,
+    BACKUP_ENDING, BackupFacts, Room, back_up, backup_name, delete_old_work, go_back,
+    is_backup_due, look_at_backup, restore_backup, write_backup,
 };
 
 #[derive(Default)]
@@ -32,7 +33,14 @@ pub struct Backups {
     /// Another library is ready to be used.
     ready: Option<bool>,
     moving: Moving,
+    /// When it looks again whether it's time for a backup that Studio makes by itself.
+    look: Option<Instant>,
 }
+
+/// How long until it looks for the first time, and then from one look to the next.
+const LOOK: Duration = Duration::from_secs(60);
+/// How long it waits when that didn't work, or when the user stopped it.
+const LATER: Duration = Duration::from_secs(60 * 60);
 
 /// Where the library goes, if it does.
 #[derive(Default)]
@@ -50,6 +58,8 @@ struct Now {
     what: &'static str,
     work: Working<String>,
     steps: Option<Arc<Steps>>,
+    /// Nobody asked for it, so there's nothing to say if it works.
+    by_itself: bool,
 }
 
 /// How far it is, in bytes.
@@ -115,7 +125,36 @@ impl Backups {
             what,
             work,
             steps: Some(steps),
+            by_itself: false,
         });
+    }
+
+    /// Makes a backup if the user wants that by itself and it's time for one.
+    pub fn make_if_due(&mut self, context: &Context, engine: &Engine) {
+        let now = Instant::now();
+        let look = *self.look.get_or_insert(now + LOOK);
+        if now < look {
+            context.request_repaint_after(look - now);
+            return;
+        }
+        self.look = Some(now + LOOK);
+        context.request_repaint_after(LOOK);
+        if self.is_busy() || !is_backup_due(&engine.store, text::now()).unwrap_or(false) {
+            return;
+        }
+        self.start(engine, "Making a backup…", |store, steps, check| {
+            let progress = |done, all| steps.set(done, all);
+            back_up(store, text::now(), &progress, check)?;
+            Ok(String::new())
+        });
+        if let Some(now) = &mut self.now {
+            now.by_itself = true;
+        }
+    }
+
+    /// The user has just said how often.
+    pub fn look_now(&mut self) {
+        self.look = Some(Instant::now());
     }
 
     /// Asks where a new backup goes, and makes it.
@@ -225,7 +264,12 @@ impl Backups {
                 (Moving::Copying(to), Ok(_)) => Moving::Ready(to),
                 _ => Moving::No,
             };
-            (self.now, self.ended, self.ready) = (None, Some(answer), None);
+            let by_itself = self.now.take().is_some_and(|now| now.by_itself);
+            if by_itself && answer.is_err() {
+                self.look = Some(Instant::now() + LATER);
+            }
+            self.ready = None;
+            self.ended = Some(answer).filter(|answer| !by_itself || answer.is_err());
         }
     }
 
@@ -262,6 +306,7 @@ impl Backups {
             });
             if stop {
                 (self.now, self.moving) = (None, Moving::No);
+                self.look = Some(Instant::now() + LATER);
             }
         }
         if let Some(ended) = &self.ended {
