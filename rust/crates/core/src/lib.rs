@@ -4,6 +4,7 @@
 //! folder opens, anything still marked as running belongs to an app that stopped.
 
 mod assets;
+mod day;
 mod error;
 mod jobs;
 mod json;
@@ -14,8 +15,11 @@ mod records;
 mod replace;
 mod secrets;
 mod settings;
+mod totals;
+mod unused;
 
 pub use assets::{Asset, MAX_ASSET_BYTES, StagedAsset};
+pub use day::day;
 pub use error::Error;
 pub use jobs::{Job, JobState, MAX_ATTEMPTS, RunningJob, WorkFolder};
 pub use json::read_strictly;
@@ -25,6 +29,8 @@ pub use projects::{Past, Project, Revision, Steps, Version};
 pub use records::Record;
 pub use replace::{Copied, NewLibrary, OldLibrary};
 pub use secrets::{MemorySecrets, Secret, SecretError, Secrets, SystemSecrets};
+pub use totals::Totals;
+pub use unused::Unused;
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use serde::de::DeserializeOwned;
@@ -71,6 +77,8 @@ pub struct Store {
     saving: Mutex<Option<ThreadId>>,
     next_incoming: AtomicU64,
     publishing: Mutex<()>,
+    /// Files that were stored but don't belong to anything yet.
+    held: unused::Held,
     active_jobs: jobs::Active,
     closing: AtomicBool,
     // Last, so the folder stays ours until the database has closed.
@@ -133,6 +141,7 @@ impl Store {
             saving: Mutex::new(None),
             next_incoming: AtomicU64::new(0),
             publishing: Mutex::new(()),
+            held: unused::Held::default(),
             active_jobs: jobs::Active::default(),
             closing: AtomicBool::new(false),
             _owner: owner,

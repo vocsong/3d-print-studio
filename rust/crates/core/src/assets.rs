@@ -1,13 +1,13 @@
 //! Files are stored under their SHA-256 and never change.
 
-use crate::{AssetId, Changes, Error, Store, create_private_dir, hex};
+use crate::{AssetId, Changes, Error, Store, create_private_dir, hex, unused::Hold};
 use rusqlite::{Connection, OptionalExtension as _, Row};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    sync::{PoisonError, atomic::Ordering},
+    sync::{Arc, PoisonError, atomic::Ordering},
 };
 
 pub const MAX_ASSET_BYTES: u64 = 1024 * 1024 * 1024;
@@ -31,6 +31,8 @@ pub struct StagedAsset {
     size: u64,
     filename: String,
     kind: String,
+    /// So that it isn't taken for a file that nothing uses.
+    _hold: Arc<Hold>,
 }
 
 impl StagedAsset {
@@ -89,8 +91,10 @@ impl Store {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let target = blob(&self.root, &sha256);
+        let hold = Hold::new(&self.held, &sha256);
         publish(&incoming.0, &target, &sha256, size, sync_names)?;
         Ok(StagedAsset {
+            _hold: hold,
             root: self.root.clone(),
             sha256,
             size,

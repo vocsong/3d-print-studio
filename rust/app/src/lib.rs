@@ -54,6 +54,8 @@ pub enum Choose {
     PrintFile,
     /// A copy of a whole library.
     Backup,
+    /// Where the slicer is.
+    Folder,
     /// Where to save something. `name` is only a suggestion.
     Save {
         name: String,
@@ -98,6 +100,22 @@ enum Page {
     Printers(Box<PrintersPage>),
     Project(Box<ProjectPage>),
     Layers(Box<LayersPage>),
+}
+
+/// What draws the window, such as `NVIDIA GeForce RTX 3060, Vulkan, NVIDIA 581.29`.
+fn describe(graphics: Option<&RenderState>) -> String {
+    let Some(graphics) = graphics else {
+        return "none".to_owned();
+    };
+    let info = graphics.adapter.get_info();
+    let parts = [
+        info.name,
+        format!("{:?}", info.backend),
+        info.driver,
+        info.driver_info,
+    ];
+    let parts = parts.into_iter().filter(|part| !part.trim().is_empty());
+    parts.collect::<Vec<_>>().join(", ")
 }
 
 /// What the user wanted when a page asked whether unsaved work may be lost.
@@ -205,7 +223,10 @@ impl StudioApp {
             }
             Go::Library => Page::Library,
             Go::Discover => Page::Discover(Box::default()),
-            Go::Settings => Page::Settings(Box::default()),
+            Go::Settings => {
+                let graphics = describe(self.graphics.as_ref());
+                Page::Settings(Box::new(SettingsPage::new(graphics)))
+            }
             Go::History => Page::History(HistoryPage::default()),
             Go::Prints => Page::History(HistoryPage::prints()),
             Go::Printers(chosen) => Page::Printers(Box::new(PrintersPage::new(chosen))),

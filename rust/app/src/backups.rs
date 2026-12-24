@@ -15,7 +15,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
-use studio_core::{Error, OldLibrary, Store};
+use studio_core::{Error, OldLibrary, Store, Unused};
 use studio_ops::{
     BACKUP_ENDING, BackupFacts, backup_name, go_back, look_at_backup, restore_backup, write_backup,
 };
@@ -48,6 +48,8 @@ struct Steps {
 enum Asking {
     Restore(PathBuf, BackupFacts),
     Delete(OldLibrary),
+    /// Files that nothing uses.
+    Tidy(Unused),
 }
 
 /// When a library was replaced, such as `2026-12-24 12:35`. Its name also has seconds, and no colons
@@ -148,6 +150,10 @@ impl Backups {
         self.asking = Some(Asking::Delete(old));
     }
 
+    pub fn ask_to_tidy(&mut self, unused: Unused) {
+        self.asking = Some(Asking::Tidy(unused));
+    }
+
     /// Goes in the sidebar, like imports.
     pub(crate) fn show(&mut self, ui: &mut Ui, engine: &Engine) -> Option<Go> {
         self.ask(ui, engine);
@@ -237,6 +243,18 @@ impl Backups {
                     ));
                     "Delete it for good"
                 }
+                Asking::Tidy(unused) => {
+                    ui.strong(format!(
+                        "Delete {} for good?",
+                        plural(unused.files, "file")
+                    ));
+                    ui.label(format!(
+                        "They take {}, and no project, slice or print uses them. Such files stay \
+                         behind when something is stopped before it's finished.",
+                        file_size(unused.bytes)
+                    ));
+                    "Delete them"
+                }
             };
             let mut choice = None;
             ui.horizontal(|ui| {
@@ -265,6 +283,13 @@ impl Backups {
                 self.start(engine, "Deleting the old library…", move |store, _, _| {
                     store.delete_old_library(&old.name)?;
                     Ok("The old library is gone.".to_owned())
+                });
+            }
+            (Some(true), Asking::Tidy(_)) => {
+                self.start(engine, "Deleting what nothing uses…", |store, _, _| {
+                    let gone = store.delete_unused()?;
+                    let (files, size) = (plural(gone.files, "file"), file_size(gone.bytes));
+                    Ok(format!("Studio deleted {files} of {size}."))
                 });
             }
             (None, asking) if !shown.should_close() => self.asking = Some(asking),
