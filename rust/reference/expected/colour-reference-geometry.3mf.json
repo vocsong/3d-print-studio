@@ -1,5 +1,5 @@
 {
- "input": "tests/fixtures/colour-reference-geometry.3mf",
+ "input": "rust/reference/inputs/colour-reference-geometry.3mf",
  "scene": {
   "filaments": [],
   "objects": [

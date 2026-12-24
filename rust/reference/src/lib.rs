@@ -1,6 +1,7 @@
 //! What the Python version made of each test model and edit, and a way to compare against it.
 //!
-//! `record.py` writes the answers. Tests of the Rust importers and edits load them from here.
+//! The Python version is gone since Studio replaced it, so these answers never change any more. Tests
+//! of the importers and edits load them from here.
 
 use serde_json::{Map, Value};
 use std::{

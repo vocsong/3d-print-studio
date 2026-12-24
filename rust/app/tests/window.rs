@@ -17,7 +17,8 @@ fn a_model_can_be_imported_tagged_found_and_opened_again_after_a_restart() {
     window.get_by_label("Your library is empty.");
     shot(&mut window, "empty");
 
-    *picked.lock().unwrap() = Some(repository().join("tests/fixtures/solid-bounds-cylinder.step"));
+    *picked.lock().unwrap() =
+        Some(repository().join("rust/reference/inputs/solid-bounds-cylinder.step"));
     click(&mut window, "Import model");
     wait_for(
         &mut window,
@@ -276,7 +277,7 @@ fn parts_are_moved_resized_copied_and_undone() {
     near(saved(folder.path()).1.objects[0].bounds.max, [1.0; 3]);
 
     *picked_later.lock().unwrap() =
-        Some(repository().join("tests/fixtures/solid-bounds-cylinder.step"));
+        Some(repository().join("rust/reference/inputs/solid-bounds-cylinder.step"));
     click(&mut window, "Import here");
     wait_for(&mut window, "2 objects");
     window.get_by_label("Solid 1");

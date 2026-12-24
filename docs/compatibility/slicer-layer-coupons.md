@@ -1,5 +1,7 @@
 # Windows layer coupons: observed feature labels
 
+> Written for the Python version, which the Rust app replaced on 2026-12-24. What this says about Bambu Studio still holds. Code and tests that it names are in [the last version that had them](https://github.com/vocsong/3d-print-studio/tree/6bf9e44bf4ef4f3530152ccad66cca2b04f1b775). [The spec](../specs/2026-12-23-rust-desktop-app.md) says what Studio does differently now.
+
 This is **saved-preview evidence**, not a determination of support needs, physical islands, bead footprints, or print quality. No physical printer or vendor GUI was involved. The supported catalog is unchanged.
 
 ## Reproduce

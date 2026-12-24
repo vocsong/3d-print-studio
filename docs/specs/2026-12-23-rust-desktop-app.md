@@ -174,6 +174,10 @@ When the window is closed while Studio is importing, slicing or writing a file, 
 
 The first time it opens, Studio asks where the library should be and says how much room there is. It can move to another drive later. The files are copied while Studio is in use, because they never change. Then Studio starts over, copies what's new and the database, checks all of it, and only then uses the new place. The library that was there stays until the user deletes it. If the library isn't where it was, because its drive isn't connected, Studio says so and never starts an empty one instead. In Python a setting outside the app says where it is.
 
+**Package Studio** makes a setup program for Windows and a disk image for a Mac. Then it installs what it made, opens it while it only sees what every computer has, and removes it again. Everything that comes with Studio is named in `Notices.txt`, with its licence. On Windows it installs for one user, without rights over the whole computer. Neither is registered with Microsoft or Apple, so both systems ask before the first start.
+
+On 2026-12-24 [the match check](../match-check.md) went through all 133 test files of the Python version. Then the Python version was removed, and Studio became version 1.0.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs
@@ -187,8 +191,8 @@ The first time it opens, Studio asks where the library should be and says how mu
 - [x] S11 Printer
 - [x] S12 Model search and AI
 - [x] S13 Backup and diagnostics
-- [ ] S14 Installers
-- [ ] S15 Match check and switch
+- [x] S14 Installers
+- [x] S15 Match check and switch
 - [ ] S16+ Extra features
 
 ## Out of scope

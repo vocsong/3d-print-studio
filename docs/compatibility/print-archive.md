@@ -1,5 +1,7 @@
 # External print files: private archive only
 
+> Written for the Python version, which the Rust app replaced on 2026-12-24. What this says about sliced files from elsewhere still holds. Code and tests that it names are in [the last version that had them](https://github.com/vocsong/3d-print-studio/tree/6bf9e44bf4ef4f3530152ccad66cca2b04f1b775). [The spec](../specs/2026-12-23-rust-desktop-app.md) says what Studio does differently now.
+
 In **History → Open print file archive**, choose a `.gcode` or `.gcode.3mf` file up to **64 MiB** and click **Archive file**. Merely opening the archive or choosing a file doesn't save it. The archive shows the saved name, size, SHA-256 and local registration time. Use **Download archived file** to retrieve the original bytes explicitly.
 
 **Archive only, not verified for printing.** The suffix is a label, not a claim about the contents, engine, printer, materials or macros. Studio copies and hashes the bytes. It doesn't interpret G-code, open ZIP members, create a model or toolpath preview, add the file to Prepare or the print queue, or hand it to an external tool. **Import model** directs known print-file suffixes to the separate archive instead of accepting them. Misnamed `.3mf` files containing G-code are still rejected by editable import. To prepare a job, use a trusted editable model and the local reviewed slice workflow.

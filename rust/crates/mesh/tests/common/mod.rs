@@ -1,4 +1,4 @@
-//! Turns results into the form `record.py` saves.
+//! Turns results into the form that Python's answers are in.
 
 // Each test file is built on its own and doesn't use everything here.
 #![allow(dead_code)]

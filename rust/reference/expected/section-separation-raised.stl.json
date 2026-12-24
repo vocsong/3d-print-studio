@@ -1,5 +1,5 @@
 {
- "input": "tests/fixtures/section-separation-raised.stl",
+ "input": "rust/reference/inputs/section-separation-raised.stl",
  "scene": {
   "filaments": [],
   "objects": [

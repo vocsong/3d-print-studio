@@ -1,5 +1,5 @@
 {
- "input": "tests/fixtures/slicer-parity-geometry.3mf",
+ "input": "rust/reference/inputs/slicer-parity-geometry.3mf",
  "scene": {
   "filaments": [],
   "objects": [

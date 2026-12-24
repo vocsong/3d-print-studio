@@ -90,12 +90,8 @@ fn sizes_and_flat_sides_match_python() {
     let library = Library::new();
     let mut count = 0;
     for measured in measures().unwrap() {
-        let folder = if measured.model.starts_with("solid-bounds") {
-            "tests/fixtures"
-        } else {
-            "rust/reference/inputs"
-        };
-        let path = repository().join(folder).join(&measured.model);
+        let folder = repository().join("rust/reference/inputs");
+        let path = folder.join(&measured.model);
         let solid = Solid::from_step(&fs::read(path).unwrap())
             .unwrap()
             .remove(0);

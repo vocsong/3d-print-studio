@@ -37,20 +37,16 @@ Leave the PR open for human review and state the reason whenever any of the foll
 
 1. The PR targets `main`.
 2. The diff touches any high-risk path listed in [`standards.md`](standards.md):
-   - `services/api/adapters/printers/**`, `services/api/domain/printer*.py`, `services/api/routes/printer.py`
-   - `profiles/**`, `services/api/adapters/slicers/**`, `services/api/domain/slice_integration.py`, `services/api/domain/local_slice_retry.py`
-   - `migrations/**`, `services/api/cli.py`, `scripts/backup`, `scripts/restore`, `services/api/domain/portability.py`, `services/api/domain/cleanup_storage.py`, `services/api/domain/interrupted_staging.py`, `services/api/domain/unregistered_assets.py`
-   - `services/api/auth.py`, `services/api/settings.py`, `services/api/state_gate.py`
-   - `services/api/adapters/ai/**`, `services/api/adapters/sources/egress.py`, `services/api/routes/ai.py`
-   - `rust/crates/core/**`, `rust/crates/ops/**`, `rust/crates/printer/**`, `rust/crates/providers/**`, `rust/crates/slicer/**`
+   - `profiles/**`
+   - `rust/crates/core/**`, `rust/crates/ops/**`, `rust/crates/printer/**`, `rust/crates/providers/**`, `rust/crates/slicer/**`, `rust/packaging/**`
    - `.github/**`, `.vocs/playbooks/**`
-3. Any new runtime or dev dependency is added to `pyproject.toml`, `uv.lock`, `apps/web/package.json`, or a `Cargo.toml` under `rust/`.
+3. Any new dependency is added to a `Cargo.toml` under `rust/`.
 4. Any gate-integrity flag was raised during `vreview` (deleted/skipped/loosened test, raised timeout, suppressed lint/type check).
 5. `vverify` ran with `"sameFamily": true` (no independent model family available) or left a required layer `INCONCLUSIVE`.
 
 ## Post-merge cleanup quirks
 
-- Before removing any git worktree on Windows, unlink any junctions/symlinks (e.g., shared `node_modules` or `.venv` junctions) first so removal never deletes the target.
+- Before removing any git worktree on Windows, unlink any junctions/symlinks first so removal never deletes the target.
 - Before deleting a branch, verify no open PR targets it (`gh pr list --base <branch>`). Never delete `develop`, `main`, or branches you did not create.
 - Always read back PR state (`gh pr view <n> --json state,mergedAt,mergeCommit`) after merging before claiming it landed.
 - Never commit `.vocs-code/` (it is listed in `.gitignore` and `.git/info/exclude`).

@@ -1,34 +1,34 @@
-# Standards — Vocs 3D Studio
+# Standards: Vocs 3D Studio
 
-## Canonical rules files (Standards reviewer reads these)
+## What a reviewer reads first
 
-- [`docs/vocs-3d-studio-implementation-plan.md`](../../docs/vocs-3d-studio-implementation-plan.md) — especially **§0 (Read this first)** and **§23.4 (Release evidence)**.
-- [`docs/adr/architecture-decisions.md`](../../docs/adr/architecture-decisions.md) — ADR-001 through ADR-010 (especially ADR-004 pinned verified slicer recipes).
-- [`README.md`](../../README.md) and [`.github/workflows/check.yml`](../../.github/workflows/check.yml) — build, lint, contract-sync, and test invariants.
-- Domain boundaries & compatibility contracts: [`docs/compatibility/geometry.md`](../../docs/compatibility/geometry.md), [`docs/compatibility/slicer.md`](../../docs/compatibility/slicer.md), [`docs/compatibility/printer.md`](../../docs/compatibility/printer.md), [`docs/compatibility/providers.md`](../../docs/compatibility/providers.md), and [`docs/progress.md`](../../docs/progress.md).
+- [The spec](../../docs/specs/2026-12-23-rust-desktop-app.md): what Studio does, and what it does on purpose differently from other programs.
+- [The plan](../../docs/vocs-3d-studio-implementation-plan.md), only **§0 (Read this first)** and **§23.4 (Release evidence)**. The rest describes the earlier Python version.
+- [The decisions](../../docs/adr/architecture-decisions.md), above all ADR-004 (slicers), ADR-005 to ADR-007 (printers, keys, and what happens after a crash), ADR-011 and ADR-012.
+- [`README.md`](../../README.md), [`check.yml`](../../.github/workflows/check.yml) and [`package.yml`](../../.github/workflows/package.yml).
+- What's known about [file formats](../../docs/compatibility/geometry.md), [Bambu Studio](../../docs/compatibility/slicer.md), [the P2S](../../docs/compatibility/printer.md) and [the services](../../docs/compatibility/providers.md).
 
-## Specs location
+## Where specs go
 
-- Default: `docs/specs/<YYYY-MM-DD>-<slug>.md` (one file per feature, committed with the first slice or its own PR).
+`docs/specs/<YYYY-MM-DD>-<slug>.md`, one for each feature, in the first pull request for it or in one of its own.
 
-## Hard "never do" rules
+## Never
 
-1. **Follow all rules in [`docs/vocs-3d-studio-implementation-plan.md`](../../docs/vocs-3d-studio-implementation-plan.md) §0 (Read this first — implementation rules that take precedence over convenience) and §23.4 (Release evidence) without exception** — read the source sections directly rather than relying on a summary.
-2. **Never push directly to `main` or auto-merge into `main`.** `develop` is the integration branch; `main` is reserved for human-approved releases only.
-3. **Never trigger real hardware, live paid APIs, or unverified slicer capabilities** during tests or development runs, and never edit [`profiles/slicer-capabilities.json`](../../profiles/slicer-capabilities.json) or advertise new slicer presets/overrides without matching native receipts per ADR-004.
-4. **No speculative offline printability checks.** Do not add new mesh/printability advisory passes or micro-checks without an explicit user-approved spec/grill (`vgrill` → `vspec`).
-5. **Keep contracts and docs honest:** Any API schema change must regenerate `packages/contracts/openapi.json` and `apps/web/src/generated.ts` cleanly in the same PR.
+1. **Break a rule of the plan's §0 or §23.4.** Read them there instead of relying on a summary.
+2. **Push to `main`, or merge into it without a person.** `develop` is where everything comes together. `main` only gets releases that the owner approved.
+3. **Reach a real printer or a paid service** in a test or while developing. Never edit [`profiles/slicer-capabilities.json`](../../profiles/slicer-capabilities.json) or offer new slicer settings without having sliced with them and looked at the result, as ADR-004 says.
+4. **Add another check for whether something can be printed** without a spec that the owner approved.
+5. **Commit a user's own models, files that Bambu Studio wrote, or anything private.** The repository is public.
 
-## High-risk paths (always-hold + blast-radius proof required)
+## Paths where mistakes are expensive
 
-Every PR touching any path below requires a **blast-radius rung** in `vreview` and is **always held for human merge** (see `merge.md`):
+A change to one of these needs a look at everything that depends on it, and waits for a person to merge it (see [`merge.md`](merge.md)).
 
-| High-risk area | Paths | Required test shapes |
+| What | Paths | What its tests have to show |
 | --- | --- | --- |
-| Printer control, AMS & maintenance | `services/api/adapters/printers/**`, `services/api/domain/printer*.py`, `services/api/routes/printer.py` | Integration state-machine tests covering stale binding (`409`), idempotency, ambiguity/no-replay, maintenance holds + simulator E2E |
-| Slicer recipes, profiles & publication | `profiles/**`, `services/api/adapters/slicers/**`, `services/api/domain/slice_integration.py`, `services/api/domain/local_slice_retry.py` | Integration tests for hash/variant drift refusal (`409`), atomic publication on fault/cancel, and refusal of unverified inputs + Prepare/History E2E |
-| Migrations, backup, restore & storage cleanup | `migrations/**`, `services/api/cli.py`, `scripts/backup`, `scripts/restore`, `services/api/domain/portability.py`, `services/api/domain/cleanup_storage.py`, `services/api/domain/interrupted_staging.py`, `services/api/domain/unregistered_assets.py` | Older-schema restore control, stream integrity / size-limit fault injection, live-service / staged-upload gate refusal |
-| Auth, settings & state gate | `services/api/auth.py`, `services/api/settings.py`, `services/api/state_gate.py` | Unauthenticated/cross-workspace isolation (`401`/`404`), loopback/HTTPS origin enforcement, secret redaction, concurrent lock/gate contention |
-| Paid AI & external egress | `services/api/adapters/ai/**`, `services/api/adapters/sources/egress.py`, `services/api/routes/ai.py` | Egress block / `.invalid` host control, consent version fence (`409`), budget reservation & ambiguity no-retry, zero live provider calls |
-| Rust equivalents of the areas above | `rust/crates/core/**`, `rust/crates/ops/**`, `rust/crates/printer/**`, `rust/crates/providers/**`, `rust/crates/slicer/**` | The same test shapes as the Python area each one replaces |
-| CI & playbook governance | `.github/**`, `.vocs/playbooks/**` | `git diff --check origin/develop...HEAD` + GitHub Actions validation on PR; for `.vocs/playbooks/**`, end-to-end execution of one mapped area |
+| Orders to printers | `rust/crates/printer/**` | Old news, a second order, an answer that got lost, and a crash in between. An order that may have arrived is never sent again |
+| Slicing | `profiles/**`, `rust/crates/slicer/**` | Another program or changed settings are refused. The program is cut off from everything. A file that fails or is cancelled is never saved |
+| The library on the drive | `rust/crates/core/**`, `rust/crates/ops/**` | A library from an older Studio, damage, a full drive, and an end at every step |
+| Services and money | `rust/crates/providers/**` | Nothing is sent without consent. A key only goes where it belongs. An order that costs something is sent once |
+| Installing | `rust/packaging/**` | **Package Studio** passes on both systems |
+| Checks and rules | `.github/**`, `.vocs/playbooks/**` | `git diff --check origin/develop...HEAD`, and the checks on the pull request |

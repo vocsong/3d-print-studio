@@ -10,7 +10,7 @@
 
 ## 0. Read this first
 
-> **Changed on 2026-12-23:** the owner chose a standalone Rust desktop app for Windows and macOS. It replaces the browser application, the Mac mini service and the mobile scope described below. See [the spec](specs/2026-12-23-rust-desktop-app.md) and [ADR-011](adr/architecture-decisions.md#adr-011--replace-the-service-and-web-ui-with-a-rust-desktop-app). The implementation rules in this section still apply.
+> **Changed on 2026-12-23:** the owner chose a standalone Rust desktop app for Windows and macOS. It replaces the browser application, the Mac mini service and the mobile scope described below. See [the spec](specs/2026-12-23-rust-desktop-app.md) and [ADR-011](adr/architecture-decisions.md#adr-011--replace-the-service-and-web-ui-with-a-rust-desktop-app). The implementation rules in this section still apply. The Rust app replaced the Python version on 2026-12-24, so folders and commands named below are gone.
 
 Build a browser application that brings model discovery, a personal model library, visual editing, AI assistance, slicing, and control of a Bambu Lab P2S into one workflow. Run its backend on the owner's Mac mini. Use mature geometry and slicing engines behind adapters rather than writing a slicing engine.
 
