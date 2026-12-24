@@ -84,7 +84,9 @@ fn runtimes() -> Vec<PathBuf> {
         }
     }
     let path = env::var_os("PATH").unwrap_or_default();
-    found.extend(env::split_paths(&path).filter(|folder| folder.join("libstdc++-6.dll").exists()));
+    // Other programs bring some along too, and those don't fit.
+    let compilers = env::split_paths(&path).filter(|folder| folder.join("g++.exe").exists());
+    found.extend(compilers);
     found
 }
 
