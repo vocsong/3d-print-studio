@@ -4,20 +4,30 @@ use crate::{
     Choose, ChooseFile, Go,
     engine::{Engine, PRINT_FILE, Working},
     exports::Exports,
+    printers::{rate, words},
     text::{ago, duration, file_size},
     theme::{self, main_button, named_button},
 };
 use eframe::egui::{Align, Label, Layout, RichText, Ui, vec2};
-use studio_core::{Asset, AssetId, Error, Job, JobId, JobState, ProjectId, Store};
+use studio_core::{Asset, AssetId, Error, Job, JobId, JobState, ProjectId, RecordId, Store};
 use studio_import::{IMPORT, import_request, is_sliced};
+use studio_printer::{Past, PastPrint, records::Verdict};
 use studio_slicer::{SLICE, Slice, slice_request, slice_result};
 
 /// How many entries to add each time.
 const PAGE: usize = 50;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Tab {
+    #[default]
+    Done,
+    Prints,
+    Files,
+}
+
 #[derive(Default)]
 pub struct HistoryPage {
-    files: bool,
+    tab: Tab,
     /// How many entries to show, in whole pages.
     pages: usize,
     loaded: Option<Loaded>,
@@ -28,8 +38,9 @@ pub struct HistoryPage {
 
 /// What the page shows, read again when something changes.
 struct Loaded {
-    changes: u64,
-    files: bool,
+    /// Of the library, and of the printers.
+    changes: (u64, u64),
+    tab: Tab,
     pages: usize,
     entries: Entries,
     more: bool,
@@ -37,6 +48,7 @@ struct Loaded {
 
 enum Entries {
     Done(Vec<Entry>),
+    Prints(Vec<Past>),
     Files(Vec<Asset>),
 }
 
@@ -65,6 +77,8 @@ enum Wish {
     Cancel(JobId),
     /// To save this file under this name, which has this ending.
     Copy(AssetId, String, &'static str),
+    /// How a print of this printer turned out.
+    Rate(RecordId, RecordId, Verdict),
 }
 
 fn describe(store: &Store, job: Job) -> Result<Option<Entry>, Error> {
@@ -100,6 +114,14 @@ fn describe(store: &Store, job: Job) -> Result<Option<Entry>, Error> {
 }
 
 impl HistoryPage {
+    /// Opened at the prints.
+    pub fn prints() -> Self {
+        Self {
+            tab: Tab::Prints,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn show(
         &mut self,
         ui: &mut Ui,
@@ -114,13 +136,17 @@ impl HistoryPage {
         self.load(engine);
         ui.heading("History");
         ui.horizontal(|ui| {
-            for (files, name) in [(false, "What was done"), (true, "Print files")] {
-                if ui.selectable_label(self.files == files, name).clicked() {
-                    (self.files, self.pages, self.problem) = (files, 1, None);
+            for (tab, name) in [
+                (Tab::Done, "What was done"),
+                (Tab::Prints, "Prints"),
+                (Tab::Files, "Print files"),
+            ] {
+                if ui.selectable_label(self.tab == tab, name).clicked() {
+                    (self.tab, self.pages, self.problem) = (tab, 1, None);
                 }
             }
         });
-        if self.files {
+        if self.tab == Tab::Files {
             self.show_keep(ui, engine, choose_file);
         }
         theme::sometimes(ui, |ui| {
@@ -129,9 +155,10 @@ impl HistoryPage {
             }
         });
         ui.add_space(4.0);
-        let loaded = self.loaded.as_ref().filter(|l| l.files == self.files)?;
+        let loaded = self.loaded.as_ref().filter(|l| l.tab == self.tab)?;
         let wish = match &loaded.entries {
             Entries::Done(entries) => show_done(ui, entries),
+            Entries::Prints(prints) => show_prints(ui, prints),
             Entries::Files(files) => show_files(ui, files),
         };
         if loaded.more && ui.button("Show older ones").clicked() {
@@ -140,6 +167,10 @@ impl HistoryPage {
         match wish? {
             Wish::Go(go) => return Some(go),
             Wish::Cancel(job) => engine.cancel(job),
+            Wish::Rate(printer, print, verdict) => {
+                let done = engine.printers.rate(printer, print, verdict);
+                self.problem = done.err().map(|problem| problem.to_string());
+            }
             Wish::Copy(file, name, ending) => {
                 exports.choose_copy(engine, choose_file, file, &name, ending);
             }
@@ -149,20 +180,30 @@ impl HistoryPage {
 
     fn load(&mut self, engine: &Engine) {
         self.pages = self.pages.max(1);
-        let changes = engine.changes();
-        let now = |loaded: &Loaded| (loaded.changes, loaded.files, loaded.pages);
-        if self.loaded.as_ref().map(now) == Some((changes, self.files, self.pages)) {
+        let printers = match self.tab {
+            Tab::Prints => engine.printers.changes(),
+            _ => 0,
+        };
+        let changes = (engine.changes(), printers);
+        let now = |loaded: &Loaded| (loaded.changes, loaded.tab, loaded.pages);
+        if self.loaded.as_ref().map(now) == Some((changes, self.tab, self.pages)) {
             return;
         }
         let wanted = self.pages * PAGE;
         let read = || -> Result<(Entries, bool), Error> {
             // One more than wanted, to know whether there are more.
             let limit = wanted as u32 + 1;
-            if self.files {
+            if self.tab == Tab::Files {
                 let mut files = engine.store.recent_assets(PRINT_FILE, limit)?;
                 let more = files.len() > wanted;
                 files.truncate(wanted);
                 return Ok((Entries::Files(files), more));
+            }
+            if self.tab == Tab::Prints {
+                let mut prints = engine.printers.past();
+                let more = prints.len() > wanted;
+                prints.truncate(wanted);
+                return Ok((Entries::Prints(prints), more));
             }
             let mut jobs = engine.store.recent_jobs(limit)?;
             let more = jobs.len() > wanted;
@@ -178,7 +219,7 @@ impl HistoryPage {
             Ok((entries, more)) => {
                 self.loaded = Some(Loaded {
                     changes,
-                    files: self.files,
+                    tab: self.tab,
                     pages: self.pages,
                     entries,
                     more,
@@ -287,12 +328,75 @@ fn show_done(ui: &mut Ui, entries: &[Entry]) -> Option<Wish> {
                             if button(ui, "See the layers") {
                                 wish = Some(Wish::Go(Go::Layers(entry.job.id)));
                             }
+                            if button(ui, "Print it") {
+                                wish = Some(Wish::Go(Go::Print(entry.job.id, None)));
+                            }
                         }
                     }
                     (What::Import { .. }, None) => {}
                 }
             },
         );
+    }
+    wish
+}
+
+fn show_prints(ui: &mut Ui, prints: &[Past]) -> Option<Wish> {
+    if prints.is_empty() {
+        ui.add_space(30.0);
+        ui.vertical_centered(|ui| {
+            ui.strong("Nothing yet.");
+            ui.weak("What your printers print is listed here.");
+        });
+    }
+    let mut wish = None;
+    for print in prints {
+        let (name, how, note, seen, result, slice) = match &print.what {
+            PastPrint::Ours(body) => (
+                &body.name[..],
+                words::how_far(body),
+                body.note.as_deref(),
+                body.seen,
+                body.result,
+                Some(JobId(body.slice)),
+            ),
+            PastPrint::Elsewhere(body) => (
+                "A print that didn't come from here",
+                words::seen(body.seen),
+                None,
+                Some(body.seen),
+                body.result,
+                None,
+            ),
+        };
+        let mut rated = None;
+        card(
+            ui,
+            name,
+            |ui| {
+                ui.weak(format!("{}: {how}", print.printer_name));
+                if let Some(note) = note {
+                    ui.label(note);
+                }
+                if print.present {
+                    ui.horizontal(|ui| rated = rate(ui, name, seen, result));
+                } else if let Some(result) = result {
+                    ui.weak(words::verdict(result));
+                }
+            },
+            |ui| {
+                let Some(slice) = slice else { return };
+                if named_button(ui, "Print again", &format!("Print {name} again")) {
+                    wish = Some(Wish::Go(Go::Print(slice, Some(print.id))));
+                }
+                if named_button(ui, "See the layers", &format!("See the layers: {name}")) {
+                    wish = Some(Wish::Go(Go::Layers(slice)));
+                }
+            },
+        );
+        if let Some(verdict) = rated {
+            wish = Some(Wish::Rate(print.printer, print.id, verdict));
+        }
     }
     wish
 }

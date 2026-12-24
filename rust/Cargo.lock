@@ -3502,6 +3502,7 @@ dependencies = [
  "studio-import",
  "studio-inspect",
  "studio-mesh",
+ "studio-printer",
  "studio-reference",
  "studio-scene",
  "studio-slicer",

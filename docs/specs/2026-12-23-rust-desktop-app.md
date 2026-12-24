@@ -150,6 +150,8 @@ A slice can be looked at layer by layer in 3D, with every line as wide and as th
 
 History lists every import and every slice, with a way back to it. A slice that failed is tried again from its plate, where its settings can be seen first. In the Python version, trying out an edit is listed there too. Here an edit is a version of its project, so **Undo** and **Versions** are the way back. Sliced files from elsewhere can be kept next to that, as in Python. Studio doesn't look into them, so it can't show or print them.
 
+Printers follow the Python version's rules, and one of them comes before all others: an order that may have reached a printer is never sent again. Studio notes that it's about to send one before it does. If it isn't clear afterwards what became of it, because an answer got lost or the computer went off, everything else for that printer waits until the printer shows the print or somebody has looked. A print only starts after somebody said that the plate is clear and the spool is the right one, and any change at the printer in the meantime asks again. Studio lists everything that's in the way at once; Python stops at the first thing. The spools for a waiting print can be changed, where Python needs a new entry. If a print ends while Studio isn't looking, it says so; in Python such a print goes on forever. The simulated printer lets time pass, so its prints end by themselves.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs

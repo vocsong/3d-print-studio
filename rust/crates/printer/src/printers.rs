@@ -103,6 +103,23 @@ pub struct View {
     pub basis: Basis,
 }
 
+/// A print in the history.
+#[derive(Debug, Clone)]
+pub struct Past {
+    pub printer: RecordId,
+    pub printer_name: String,
+    /// The printer is still there.
+    pub present: bool,
+    pub id: RecordId,
+    pub what: PastPrint,
+}
+
+#[derive(Debug, Clone)]
+pub enum PastPrint {
+    Ours(Box<PrintRecord>),
+    Elsewhere(ElsewhereRecord),
+}
+
 impl View {
     /// The material in a place, as far as anybody knows.
     pub fn material(&self, place: &Place) -> Option<&str> {
@@ -231,6 +248,33 @@ impl Printers {
         let devices = lock(&self.shared.devices);
         let present = devices.values().filter(|device| !device.record.removed);
         present.map(|device| self.view(device)).collect()
+    }
+
+    /// Every print that went to a printer, or was seen there. The newest first, also of printers that
+    /// were taken away.
+    pub fn past(&self) -> Vec<Past> {
+        let devices = lock(&self.shared.devices);
+        let mut all = Vec::new();
+        for device in devices.values() {
+            let past = |id: RecordId, what: PastPrint| Past {
+                printer: device.id,
+                printer_name: device.record.name.clone(),
+                present: !device.record.removed,
+                id,
+                what,
+            };
+            for print in device.prints.values() {
+                if !matches!(print.body.stage, Stage::Waiting | Stage::TakenOut) {
+                    let body = Box::new(print.body.clone());
+                    all.push(past(print.id, PastPrint::Ours(body)));
+                }
+            }
+            for print in device.elsewhere.values() {
+                all.push(past(print.id, PastPrint::Elsewhere(print.body.clone())));
+            }
+        }
+        all.sort_by_key(|print| std::cmp::Reverse(print.id));
+        all
     }
 
     fn view(&self, device: &Device) -> View {

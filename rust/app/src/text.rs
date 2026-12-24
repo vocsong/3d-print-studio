@@ -11,11 +11,37 @@ pub fn ago(saved: &str) -> String {
     ago_from(saved, now.map_or(0, |time| time.as_secs() as i64))
 }
 
+/// How long ago a time in seconds since 1970 was.
+pub fn ago_seconds(then: f64) -> String {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.map_or(0, |time| time.as_secs() as i64);
+    since(then as i64, now, &day(then as i64))
+}
+
+/// The date, such as `2026-12-23`.
+fn day(seconds: i64) -> String {
+    // Counts years from March, so a leap day comes last.
+    let days = seconds.div_euclid(86_400) + 719_468;
+    let era = days.div_euclid(146_097);
+    let of_era = days.rem_euclid(146_097);
+    let years = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * years + years / 4 - years / 100);
+    let month = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * month + 2) / 5 + 1;
+    let month = if month < 10 { month + 3 } else { month - 9 };
+    let year = years + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
 fn ago_from(saved: &str, now: i64) -> String {
     let day = saved.split('T').next().unwrap_or(saved);
     let Some(then) = seconds(saved) else {
         return day.to_owned();
     };
+    since(then, now, day)
+}
+
+fn since(then: i64, now: i64, day: &str) -> String {
     let count = |number: i64, unit: &str| {
         let plural = if number == 1 { "" } else { "s" };
         format!("{number} {unit}{plural} ago")
@@ -127,6 +153,14 @@ mod tests {
             assert_eq!(ago_from(saved, 1_798_013_730 + later), text);
         }
         assert_eq!(ago_from("nonsense", 0), "nonsense");
+        for saved in ["1970-01-01", "2000-02-29", "2024-12-31", "2026-03-01"] {
+            let then = seconds(&format!("{saved}T12:00:00.000Z")).unwrap();
+            assert_eq!(day(then), saved);
+            assert_eq!(
+                since(then, then + 86_400 * 40, &day(then)),
+                format!("on {saved}")
+            );
+        }
     }
 
     #[test]

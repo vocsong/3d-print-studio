@@ -14,7 +14,7 @@ pub mod simulator;
 
 pub use device::{Basis, FRESH, ORDER_WITHIN, START_WITHIN};
 pub use obstacle::Obstacle;
-pub use printers::{Connect, Needs, News, Printers, View};
+pub use printers::{Connect, Needs, News, Past, PastPrint, Printers, View};
 
 use std::sync::Arc;
 

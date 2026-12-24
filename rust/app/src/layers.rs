@@ -143,13 +143,17 @@ impl LayersPage {
         self.receive(engine);
         let mut go = None;
         let mut save = false;
+        let job = self.job;
         ui.horizontal(|ui| {
             if ui.button("Back").clicked() {
                 go = Some(Go::Back);
             }
             if let State::Ready(plate) = &self.state {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    save = theme::main_button(ui, "Save the sliced file").clicked();
+                    if theme::main_button(ui, "Print it").clicked() {
+                        go = Some(Go::Print(job, None));
+                    }
+                    save = ui.button("Save the sliced file").clicked();
                     let read = &plate.read;
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         ui.heading(&read.name);

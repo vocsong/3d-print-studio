@@ -48,6 +48,7 @@ pub enum Wish {
     Save(AssetId),
     /// To look at what that job made.
     Layers(JobId),
+    Print(JobId),
 }
 
 /// The part of a scene that a slice depends on.
@@ -274,9 +275,15 @@ impl Slicing {
                     }
                     let version = readable(&slice.version);
                     ui.weak(format!("Estimated by Bambu Studio {version}."));
-                    if ui.button("See the layers").clicked() {
-                        wish = Some(Wish::Layers(job.id));
-                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("See the layers").clicked() {
+                            wish = Some(Wish::Layers(job.id));
+                        }
+                        // What isn't on the plate any more shouldn't be printed by mistake.
+                        if past.current && main_button(ui, "Print it").clicked() {
+                            wish = Some(Wish::Print(job.id));
+                        }
+                    });
                     if ui.button("Save the sliced file").clicked() {
                         wish = Some(Wish::Save(AssetId(slice.file)));
                     }

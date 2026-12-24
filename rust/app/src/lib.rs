@@ -7,6 +7,8 @@ mod history;
 mod imports;
 mod layers;
 mod library;
+mod print;
+mod printers;
 mod project;
 mod shapes;
 mod slices;
@@ -20,9 +22,12 @@ use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollAre
 use eframe::{CreationContext, egui_wgpu::RenderState};
 use history::HistoryPage;
 use layers::LayersPage;
+use print::{Done, PrintDialog};
+use printers::PrintersPage;
 use project::ProjectPage;
 use std::{mem, path::PathBuf};
-use studio_core::{Error, JobId, ProjectId};
+use studio_core::{Error, JobId, ProjectId, RecordId};
+use studio_printer::View;
 
 pub const TITLE: &str = "Vocs 3D Studio";
 
@@ -47,6 +52,12 @@ pub type ChooseFile = Box<dyn FnMut(Choose) -> Option<PathBuf>>;
 enum Go {
     Library,
     History,
+    /// The prints in the history.
+    Prints,
+    /// All printers, with this one in front.
+    Printers(Option<RecordId>),
+    /// Asks where to print what this job sliced. The last part is the print that it repeats.
+    Print(JobId, Option<RecordId>),
     Project(ProjectId),
     /// A plate of a project, with its slicing card open.
     Slicing(ProjectId, String),
@@ -59,6 +70,7 @@ enum Go {
 enum Page {
     Library,
     History(HistoryPage),
+    Printers(Box<PrintersPage>),
     Project(Box<ProjectPage>),
     Layers(Box<LayersPage>),
 }
@@ -80,6 +92,11 @@ pub struct StudioApp {
     page: Page,
     /// The page that the layers were opened from. It stays the way it was.
     before: Option<Page>,
+    /// Asks where to print something, over whatever page is open.
+    print: Option<PrintDialog>,
+    /// For the line about printers in the sidebar, and which news it's from.
+    printers: Vec<View>,
+    printers_made: Option<(u64, f64)>,
     leaving: Option<Leaving>,
     problems: Vec<String>,
     /// For drawing in 3D. Some computers can't.
@@ -102,6 +119,9 @@ impl StudioApp {
             slices: slices::Slices::default(),
             page: Page::Library,
             before: None,
+            print: None,
+            printers: Vec::new(),
+            printers_made: None,
             leaving: None,
             problems: Vec::new(),
             graphics: context.wgpu_render_state.clone(),
@@ -112,7 +132,7 @@ impl StudioApp {
     fn may_leave(&mut self) -> bool {
         match &mut self.page {
             Page::Project(project) => project.may_leave(),
-            Page::Library | Page::History(_) | Page::Layers(_) => true,
+            _ => true,
         }
     }
 
@@ -121,6 +141,10 @@ impl StudioApp {
         let page = match to {
             Go::Library => Page::Library,
             Go::History => Page::History(HistoryPage::default()),
+            Go::Prints => Page::History(HistoryPage::prints()),
+            Go::Printers(chosen) => Page::Printers(Box::new(PrintersPage::new(chosen))),
+            // That opens over the page. See `ui`.
+            Go::Print(..) => return,
             Go::Project(id) => Page::Project(new(id)),
             Go::Slicing(id, plate) => {
                 let mut page = match mem::replace(&mut self.page, Page::Library) {
@@ -198,11 +222,17 @@ impl eframe::App for StudioApp {
                     if ui.selectable_label(here, "History").clicked() {
                         go = Some(Go::History);
                     }
+                    let here = matches!(self.page, Page::Printers(_));
+                    if ui.selectable_label(here, "Printers").clicked() {
+                        go = Some(Go::Printers(None));
+                    }
+                    printers::refresh(ui, engine, &mut self.printers, &mut self.printers_made);
+                    printers::show_news(ui, &self.printers);
                 });
                 ui.add_space(12.0);
                 let project = match &self.page {
                     Page::Project(project) => Some(project),
-                    Page::Library | Page::History(_) | Page::Layers(_) => None,
+                    _ => None,
                 };
                 let here = project.map(|project| project.id);
                 let slicing = project.and_then(|project| project.slicing());
@@ -217,7 +247,6 @@ impl eframe::App for StudioApp {
                 go = next.inner.or(go.take());
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.small(RichText::new(concat!("Version ", env!("CARGO_PKG_VERSION"))).weak());
-                    ui.small(RichText::new("Early build. Printing comes later.").weak());
                 });
             });
         let page = Frame::new()
@@ -243,6 +272,7 @@ impl eframe::App for StudioApp {
                 // Turning the wheel over the 3D view zooms, so these pages don't scroll.
                 Page::Project(project) => project.show(ui, engine, imports, exports, choose),
                 Page::Layers(layers) => layers.show(ui, engine, exports, choose),
+                Page::Printers(printers) => printers.show(ui, engine),
                 Page::Library => {
                     let library = &mut self.library;
                     let page = ScrollArea::vertical().auto_shrink(false);
@@ -257,13 +287,29 @@ impl eframe::App for StudioApp {
             };
             go = next.or(go.take());
         });
+        if let Some(Go::Print(slice, again)) = go {
+            self.print = Some(PrintDialog::new(engine, slice, again));
+            go = None;
+        }
+        match self.print.as_mut().and_then(|print| print.show(ui, engine)) {
+            None => {}
+            Some(done) => {
+                self.print = None;
+                go = match done {
+                    Done::Closed => None,
+                    Done::Queued(printer) => Some(Go::Printers(Some(printer))),
+                    Done::AddPrinter => Some(Go::Printers(None)),
+                };
+                ui.ctx().request_repaint();
+            }
+        }
         if go.is_some() && !self.may_leave() {
             self.leaving = go.take().map(Leaving::Page);
             ui.ctx().request_repaint();
         }
         let project = match &mut self.page {
             Page::Project(project) => Some(project),
-            Page::Library | Page::History(_) | Page::Layers(_) => None,
+            _ => None,
         };
         match project.map(|project| project.answered()) {
             // It's still asking.

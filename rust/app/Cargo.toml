@@ -22,6 +22,7 @@ studio-export = { path = "../crates/export" }
 studio-import = { path = "../crates/import" }
 studio-inspect = { path = "../crates/inspect" }
 studio-mesh = { path = "../crates/mesh" }
+studio-printer = { path = "../crates/printer" }
 studio-scene = { path = "../crates/scene" }
 studio-slicer = { path = "../crates/slicer" }
 studio-worker = { path = "../crates/worker" }
