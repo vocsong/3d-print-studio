@@ -2,77 +2,13 @@
 //! isn't in it is unknown, even if an earlier one had it.
 
 use crate::link::{Doing, Job, Look, Place, Tray};
-use serde::{
-    Deserialize, Deserializer,
-    de::{Error as _, MapAccess, SeqAccess, Visitor},
-};
-use serde_json::{Map, Number, Value};
+use serde_json::Value;
 use sha2::{Digest as _, Sha256};
-use std::{collections::BTreeMap, fmt};
+use std::collections::BTreeMap;
+use studio_core::read_strictly;
 
 const MOST: usize = 128 * 1024;
 pub const MODEL: &str = "P2S";
-
-/// JSON in which nothing is there twice. Otherwise it wouldn't be clear which one counts.
-struct Strict(Value);
-
-impl<'de> Deserialize<'de> for Strict {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Read;
-        impl<'de> Visitor<'de> for Read {
-            type Value = Strict;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("JSON")
-            }
-
-            fn visit_unit<E>(self) -> Result<Strict, E> {
-                Ok(Strict(Value::Null))
-            }
-
-            fn visit_bool<E>(self, value: bool) -> Result<Strict, E> {
-                Ok(Strict(value.into()))
-            }
-
-            fn visit_i64<E>(self, value: i64) -> Result<Strict, E> {
-                Ok(Strict(value.into()))
-            }
-
-            fn visit_u64<E>(self, value: u64) -> Result<Strict, E> {
-                Ok(Strict(value.into()))
-            }
-
-            fn visit_f64<E>(self, value: f64) -> Result<Strict, E> {
-                Ok(Strict(
-                    Number::from_f64(value).map_or(Value::Null, Value::Number),
-                ))
-            }
-
-            fn visit_str<E>(self, value: &str) -> Result<Strict, E> {
-                Ok(Strict(value.into()))
-            }
-
-            fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Strict, A::Error> {
-                let mut all = Vec::new();
-                while let Some(Strict(item)) = items.next_element()? {
-                    all.push(item);
-                }
-                Ok(Strict(Value::Array(all)))
-            }
-
-            fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Strict, A::Error> {
-                let mut all = Map::new();
-                while let Some((name, Strict(value))) = fields.next_entry::<String, Strict>()? {
-                    if all.insert(name, value).is_some() {
-                        return Err(A::Error::custom("something is there twice"));
-                    }
-                }
-                Ok(Strict(Value::Object(all)))
-            }
-        }
-        deserializer.deserialize_any(Read)
-    }
-}
 
 /// The printer's names for what it's doing.
 fn doing(name: &str) -> Option<Doing> {
@@ -164,7 +100,7 @@ pub fn read(bytes: &[u8], serial: &str, at: f64, known: &mut Option<String>) -> 
     if bytes.len() > MOST {
         return None;
     }
-    let Strict(report) = serde_json::from_slice(bytes).ok()?;
+    let report = read_strictly(bytes)?;
     if let Some(version) = firmware(report.get("info")) {
         *known = Some(version);
     }

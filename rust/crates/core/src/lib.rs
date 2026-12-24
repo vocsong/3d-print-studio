@@ -6,6 +6,7 @@
 mod assets;
 mod error;
 mod jobs;
+mod json;
 mod library;
 mod projects;
 mod records;
@@ -15,6 +16,7 @@ mod settings;
 pub use assets::{Asset, MAX_ASSET_BYTES, StagedAsset};
 pub use error::Error;
 pub use jobs::{Job, JobState, MAX_ATTEMPTS, RunningJob, WorkFolder};
+pub use json::read_strictly;
 pub use library::{Details, Filter, Labels, MAX_COLLECTION, MAX_TAG, MAX_TAGS, MAX_TITLE, Shelf};
 pub use projects::{Project, Revision, Steps, Version};
 pub use records::Record;
