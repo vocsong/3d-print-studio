@@ -227,7 +227,7 @@ fn hostile_nesting_and_sharing_stay_within_limits() {
 /// table for each part would take hours.
 #[test]
 fn sharing_a_large_table_does_not_multiply_the_work() {
-    let corners = 750_000;
+    let corners = 1_000_000;
     let mut data = vec![0; corners * 12];
     for (row, axis) in [(1, 0), (2, 1)] {
         data[row * 12 + axis * 4..][..4].copy_from_slice(&0.01_f32.to_le_bytes());

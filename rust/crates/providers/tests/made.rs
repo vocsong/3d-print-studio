@@ -241,7 +241,8 @@ impl Place {
         self.clock.fetch_add(seconds, Ordering::SeqCst);
     }
 
-    /// Waits until it's like this. An hour goes by in a second.
+    /// Waits until it's like this. An hour goes by in a second, but not before it's sent: that may
+    /// not take long, and a busy computer needs a moment.
     fn until(&self, id: RecordId, ready: impl Fn(&Made) -> bool) -> Made {
         let started = Instant::now();
         loop {
@@ -251,7 +252,9 @@ impl Place {
             }
             assert!(started.elapsed() < Duration::from_secs(30), "{made:?}");
             std::thread::sleep(Duration::from_millis(5));
-            self.pass(10);
+            if made.state != State::Waiting {
+                self.pass(10);
+            }
         }
     }
 
