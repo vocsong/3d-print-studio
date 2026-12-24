@@ -5,6 +5,7 @@ mod arrival;
 mod backups;
 mod closing;
 mod commands;
+mod compare;
 mod discover;
 mod engine;
 mod exports;
@@ -36,6 +37,7 @@ use arrival::{Arrival, Next};
 use backups::Backups;
 use closing::{Closing, Work, show_window};
 use commands::{Answer, Command, Palette, with_keys};
+use compare::ComparePage;
 use discover::DiscoverPage;
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
@@ -128,7 +130,9 @@ enum Go {
     Slicing(ProjectId, String),
     /// What this job sliced, layer by layer.
     Layers(JobId),
-    /// To the page before the layers.
+    /// Two versions of a project next to each other, the earlier one first.
+    Compare(ProjectId, [i64; 2]),
+    /// To the page before the layers, or before that.
     Back,
 }
 
@@ -141,6 +145,7 @@ enum Page {
     Filament(Box<FilamentPage>),
     Project(Box<ProjectPage>),
     Layers(Box<LayersPage>),
+    Compare(Box<ComparePage>),
 }
 
 /// What draws the window, such as `NVIDIA GeForce RTX 3060, Vulkan, NVIDIA 581.29`.
@@ -579,6 +584,12 @@ impl StudioApp {
                 page.show_slicing(&plate);
                 Page::Project(page)
             }
+            Go::Compare(id, versions) => {
+                let page = ComparePage::new(id, versions, self.graphics.clone());
+                let page = Page::Compare(Box::new(page));
+                self.before = Some(mem::replace(&mut self.page, page));
+                return;
+            }
             Go::Layers(job) => {
                 let page = LayersPage::new(job, self.graphics.clone());
                 let page = Page::Layers(Box::new(page));
@@ -772,6 +783,7 @@ impl eframe::App for StudioApp {
                 Page::Project(project) => project.show(ui, engine, imports, exports, choose),
                 Page::Layers(layers) => layers.show(ui, engine, exports, choose),
                 Page::Printers(printers) => printers.show(ui, engine),
+                Page::Compare(compare) => compare.show(ui, engine),
                 Page::Filament(filament) => {
                     let page = ScrollArea::vertical().auto_shrink(false);
                     page.show(ui, |ui| filament.show(ui, engine));

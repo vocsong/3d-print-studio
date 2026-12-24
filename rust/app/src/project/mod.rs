@@ -13,6 +13,7 @@ mod versions;
 
 pub(crate) use boxes::number;
 pub use commands::Do;
+pub use filaments::label as filament_label;
 
 use crate::{
     Choose, ChooseFile, Go,
@@ -1005,10 +1006,15 @@ impl ProjectPage {
             Dialog::Versions => {
                 ui.set_width(520.0);
                 let now = loaded.project.current_revision;
-                if let Some(version) = versions::show(ui, &loaded.versions, now) {
-                    act = Some(Act::Restore(version));
+                match versions::show(ui, &loaded.versions, now) {
+                    None => {}
+                    Some(versions::Wish::GoBack(version)) => act = Some(Act::Restore(version)),
+                    Some(versions::Wish::Compare(version)) => {
+                        self.next = Some(Go::Compare(self.id, [version, now]));
+                    }
                 }
-                close = ui.button("Close").clicked() || act.is_some();
+                let done = act.is_some() || self.next.is_some();
+                close = ui.button("Close").clicked() || done;
             }
             Dialog::Filaments(rows) => {
                 // It doesn't change any shapes, so it doesn't need them.
@@ -1136,7 +1142,7 @@ fn together<F>(scene: &Scene<F>, plate: &Plate, id: u32) -> Vec<u32> {
     }
 }
 
-fn plate_name(plate: &Plate, position: usize) -> String {
+pub fn plate_name(plate: &Plate, position: usize) -> String {
     match &plate.name {
         Some(name) => name.clone(),
         None => format!("Plate {}", position + 1),

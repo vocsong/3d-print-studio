@@ -6,8 +6,13 @@ use serde_json::Value;
 use studio_core::Version;
 use studio_edit::Edit;
 
-/// Returns the version to go back to, if one was picked.
-pub fn show(ui: &mut Ui, versions: &[Version], now: i64) -> Option<i64> {
+pub enum Wish {
+    GoBack(i64),
+    /// With the one that's there now.
+    Compare(i64),
+}
+
+pub fn show(ui: &mut Ui, versions: &[Version], now: i64) -> Option<Wish> {
     let mut picked = None;
     ui.strong("Versions");
     ui.weak("Going back adds a new version, so nothing is ever lost.");
@@ -27,7 +32,11 @@ pub fn show(ui: &mut Ui, versions: &[Version], now: i64) -> Option<i64> {
                 } else {
                     let name = format!("Go back to version {}", version.number);
                     if theme::named_button(ui, "Go back", &name) {
-                        picked = Some(version.number);
+                        picked = Some(Wish::GoBack(version.number));
+                    }
+                    let name = format!("Compare version {}", version.number);
+                    if theme::named_button(ui, "Compare", &name) {
+                        picked = Some(Wish::Compare(version.number));
                     }
                 }
             });

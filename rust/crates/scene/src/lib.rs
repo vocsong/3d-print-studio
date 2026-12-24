@@ -3,10 +3,12 @@
 //! Shapes and pictures are too big to save here, so the scene names the files that hold them.
 //! `F` is that name: a database number once the scene is saved, or a file name before that.
 
+mod compare;
 mod filament;
 mod notes;
 mod recipe;
 
+pub use compare::{Change, Difference, What, compare};
 pub use filament::{Filament, Force, LostPaint};
 pub use notes::{FileNotes, moved_to_plate, plate_place};
 pub use recipe::{Base, DIMENSIONS, EdgeKind, Edges, Holes, Recipe};

@@ -63,7 +63,7 @@ Owner of every criterion: the lead session, except where a row names the project
 
 ## Extra features
 
-None of these blocks the switch. Each one is its own PR.
+None of these blocks the switch. Each one is its own PR. All of them were built by 2026-12-24.
 
 1. Open STL, 3MF and STEP files by double-clicking or dragging them in.
 2. Import automatically from a chosen folder, such as Downloads.
@@ -98,6 +98,8 @@ The library shows what each project looks like: the first plate with anything on
 Studio can watch a folder, such as the one for downloads, and import each new model as a project. What's there when the user picks the folder isn't new. A file counts once it stayed the same for two seconds, so nothing half is taken. What came while Studio was closed is taken the next time it opens. The files stay where they are. An STL file counts as millimetres, because nobody is asked.
 
 **Arrange** puts what's on a plate close together in the middle of the bed. Parts are taken for the boxes around them, seen from above, and turned by a quarter where that helps. Groups stay the way they are, and what's cut out of a part goes along with it. What doesn't fit goes on new plates, never on another plate that's in use. **Arrange all** shares out everything there is, with one filament on each plate, because that's what can be sliced. In 60 rounds with random parts, no more than one plate was used beyond what their area needs if they were small, and never more than twice as many plus one if they were large. The Python version puts parts in rows, takes groups apart, and refuses if they don't all fit. Its way is still there for versions that were made with it.
+
+From **Versions**, any version can be compared with the one that's there now. Both are shown in 3D next to each other, turn together, and mark the parts that differ. A list says what's different about each: new or gone, another shape or size, moved, on another plate, another filament, or painted differently. Parts keep their numbers from one version to the next, so nothing has to be guessed.
 
 ## Test seams
 
@@ -215,7 +217,7 @@ On 2026-12-24 [the match check](../match-check.md) went through all 133 test fil
 - [x] S13 Backup and diagnostics
 - [x] S14 Installers
 - [x] S15 Match check and switch
-- [ ] S16+ Extra features
+- [x] S16+ Extra features
 
 ## Out of scope
 
