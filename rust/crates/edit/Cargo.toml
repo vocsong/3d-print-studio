@@ -24,6 +24,9 @@ name = "preview"
 [[test]]
 name = "shape"
 
+[[test]]
+name = "suggest"
+
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 serde = { version = "1", features = ["derive"] }

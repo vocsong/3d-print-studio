@@ -1,7 +1,10 @@
 //! Which services the user turned on. Each needs a key of the user's own, and is off until then. The
 //! database only knows the key's name in the system's password store.
 
-use crate::web::{Problem, Why};
+use crate::{
+    link::Link,
+    web::{Problem, Why},
+};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex, PoisonError};
 use studio_core::{Error, Secret, Secrets, Store, new_name};
@@ -15,15 +18,19 @@ pub enum Service {
     MyMiniFactory,
     /// Searches the web, so it finds models on every site.
     Brave,
+    /// A language model that suggests changes. Many companies have one that's asked in the same way.
+    Chat,
 }
 
 impl Service {
-    pub const ALL: [Self; 2] = [Self::Brave, Self::MyMiniFactory];
+    /// Those that look for models.
+    pub const SEARCH: [Self; 2] = [Self::Brave, Self::MyMiniFactory];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::MyMiniFactory => "MyMiniFactory",
             Self::Brave => "Brave Search",
+            Self::Chat => "The language model",
         }
     }
 
@@ -32,6 +39,7 @@ impl Service {
         match self {
             Self::MyMiniFactory => "myminifactory",
             Self::Brave => "brave",
+            Self::Chat => "chat",
         }
     }
 }
@@ -45,6 +53,73 @@ struct Saved {
     key: Option<String>,
     /// Changes whenever something else does. What the user agreed to before then doesn't count.
     version: String,
+    /// Where a language model is, and which one.
+    #[serde(default)]
+    place: Option<ChatPlace>,
+}
+
+/// Which language model to ask, and where.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatPlace {
+    /// Up to the version, such as `https://api.openai.com/v1`.
+    pub url: String,
+    pub model: String,
+}
+
+impl Default for ChatPlace {
+    fn default() -> Self {
+        Self {
+            url: "https://api.openai.com/v1".to_owned(),
+            model: String::new(),
+        }
+    }
+}
+
+impl ChatPlace {
+    /// The same place, written in the only way that counts, or what's wrong with it.
+    fn checked(&self) -> Result<Self, &'static str> {
+        const PARTS: usize = 8;
+        let link = Link::read(self.url.trim()).filter(|link| link.secure);
+        let link = link.filter(|_| !self.url.contains(['?', '#']));
+        let link = link.ok_or(
+            "The address has to start with https:// and be on the public web, without a port, a \
+             question or a name to log in with.",
+        )?;
+        let path = link.path.trim_end_matches('/');
+        let plain = |c: char| c.is_ascii_alphanumeric() || "_~.-".contains(c);
+        let part =
+            |part: &str| !part.is_empty() && !matches!(part, "." | "..") && part.chars().all(plain);
+        let parts: Vec<_> = path.split('/').skip(1).collect();
+        if parts.len() > PARTS || !parts.into_iter().all(part) {
+            return Err("That address has something in it that doesn't belong there.");
+        }
+        let model = self.model.trim();
+        let plain = |c: char| c.is_ascii_alphanumeric() || "._:/-".contains(c);
+        let begins = model.starts_with(|c: char| c.is_ascii_alphanumeric());
+        if !begins || model.len() > 120 || !model.chars().all(plain) {
+            return Err("Fill in the name of a model, as its company writes it.");
+        }
+        Ok(Self {
+            url: format!("https://{}{path}", link.host),
+            model: model.to_owned(),
+        })
+    }
+
+    pub fn host(&self) -> &str {
+        let rest = self.url.strip_prefix("https://").unwrap_or(&self.url);
+        rest.split('/').next().unwrap_or(rest)
+    }
+}
+
+/// Everything about a language model that a question needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatConnection {
+    pub on: bool,
+    pub has_key: bool,
+    pub place: ChatPlace,
+    /// Whoever agrees to send something agrees to this version only.
+    pub version: String,
 }
 
 /// A service as a screen shows it.
@@ -60,6 +135,8 @@ pub struct Connections {
     /// One change at a time.
     changing: Mutex<()>,
 }
+
+const BAD_KEY: &str = "A key has up to 1,024 letters, digits and signs, and no spaces.";
 
 fn setting(service: Service) -> String {
     format!("connection.{}", service.id())
@@ -130,8 +207,7 @@ impl Connections {
         if let Some(key) = key
             && !is_key(key.reveal())
         {
-            let text = "A key has up to 1,024 letters, digits and signs, and no spaces.";
-            return Err(Error::Job(text.to_owned()));
+            return Err(Error::Job(BAD_KEY.to_owned()));
         }
         self.change(service, key, |saved| {
             if key.is_none() && saved.key.is_none() {
@@ -146,6 +222,51 @@ impl Connections {
     pub fn turn_off(&self, service: Service) -> Result<(), Error> {
         self.change(service, None, |saved| {
             saved.on = false;
+            Ok(())
+        })
+    }
+
+    pub fn chat(&self) -> Result<ChatConnection, Error> {
+        let saved = self.saved(Service::Chat)?;
+        let ready = saved.key.is_some() && saved.place.is_some();
+        Ok(ChatConnection {
+            on: saved.on && ready,
+            has_key: saved.key.is_some(),
+            place: saved.place.unwrap_or_default(),
+            version: saved.version,
+        })
+    }
+
+    /// Says where the language model is, and turns it on. A key only goes to the address that it was
+    /// filled in for.
+    pub fn turn_on_chat(&self, place: &ChatPlace, key: Option<&Secret>) -> Result<(), Error> {
+        let refuse = |text: &str| Error::Job(text.to_owned());
+        let place = place.checked().map_err(refuse)?;
+        if let Some(key) = key {
+            if !is_key(key.reveal()) {
+                return Err(refuse(BAD_KEY));
+            }
+            if [&place.url, &place.model]
+                .iter()
+                .any(|text| text.contains(key.reveal()))
+            {
+                return Err(refuse(
+                    "The key doesn't belong in the address or the model's name.",
+                ));
+            }
+        }
+        self.change(Service::Chat, key, |saved| {
+            let old = saved.place.replace(place.clone());
+            let moved = old.is_some_and(|old| old.url != place.url);
+            if key.is_none() && (moved || saved.key.is_none()) {
+                let text = if moved {
+                    "Fill in the key for the new address. The old one doesn't go there."
+                } else {
+                    "It needs a key first."
+                };
+                return Err(refuse(text));
+            }
+            saved.on = true;
             Ok(())
         })
     }

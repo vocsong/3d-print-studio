@@ -156,7 +156,7 @@ fn a_service_is_off_until_it_has_a_key() {
     let get = |service| connections.get(service).unwrap();
     let known = |on, has_key| Connection { on, has_key };
     let secret = |text: &str| Secret::new(text.to_owned());
-    for service in Service::ALL {
+    for service in Service::SEARCH {
         assert_eq!(get(service), known(false, false));
         assert!(connections.turn_on(service, None).is_err());
     }

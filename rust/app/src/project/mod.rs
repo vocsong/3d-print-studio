@@ -517,6 +517,9 @@ impl ProjectPage {
                     *files = Some(Files::Import);
                 }
                 self.start = tool::show_add(ui).or(self.start.take());
+                if theme::named_button(ui, "Ask", "Ask for a change") {
+                    self.start = Some(Start::tool(tool::Ask::new(self.selected.clone())));
+                }
                 let plate = find_plate(&loaded.scene, &self.plate);
                 let export = tool::show_export(ui, &loaded.scene, plate, &self.selected);
                 *files = export.map(Files::Export).or(files.take());

@@ -167,7 +167,7 @@ impl DiscoverPage {
         }
         let read = || {
             let mut any_service = false;
-            for service in Service::ALL {
+            for service in Service::SEARCH {
                 any_service |= engine.connections.get(service)?.on;
             }
             Ok::<_, studio_core::Error>(Loaded {
