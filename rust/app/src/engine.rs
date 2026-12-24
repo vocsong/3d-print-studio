@@ -20,13 +20,17 @@ use std::{
 use studio_core::{
     AssetId, Changes, Error, JobId, JobState, ProjectId, RecordId, RunningJob, Store,
 };
-use studio_edit::{Edit, Preview, Saved, record};
+use studio_edit::{Edit, Preview, Saved, record, suggest::TASK};
 use studio_export::{Export, Exported, export, export_file};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
 use studio_printer::{Printers, link::Picture, p2s::Certificate};
-use studio_providers::{Connections, Search, Site, web::Web};
+use studio_providers::{
+    Connections, Search, Site,
+    chat::{self, About, Trouble},
+    web::Web,
+};
 use studio_scene::{Object, Origin, Plate, Scene};
 use studio_slicer::{SLICE, SliceRequest, find_slicer, queue_slice, save_slice, slice};
 use studio_worker::Worker;
@@ -462,12 +466,59 @@ impl Engine {
         })
     }
 
+    /// Asks the language model for a change, once. `version` is the connection that the user agreed
+    /// to.
+    pub fn suggest(&self, about: About, version: String, question: Value) -> Working<Value> {
+        let (connections, web) = (self.connections.clone(), self.web.clone());
+        let (working, _) = self.start_work(true, move |store, _| {
+            let answer = chat::suggest(
+                store,
+                &connections,
+                &*web,
+                &version,
+                &about,
+                TASK,
+                &question,
+            );
+            answer.map_err(|trouble| Error::Job(trouble.to_string()))
+        });
+        working
+    }
+
+    /// Looks whether the language model can be asked. If there's no model with that name, the
+    /// answer has the names of those that are there.
+    pub fn try_chat(&self) -> Working<Option<Vec<String>>> {
+        let (connections, web) = (self.connections.clone(), self.web.clone());
+        let (working, _) = self.start_work(false, move |_, _| {
+            match chat::try_out(&connections, &*web) {
+                Ok(()) => Ok(None),
+                Err(Trouble::NoModel(names)) => Ok(Some(names)),
+                Err(trouble) => Err(Error::Job(trouble.to_string())),
+            }
+        });
+        working
+    }
+
     /// `saves` tells the window to read the library again afterwards.
     pub fn work<T: Send + 'static>(
         &self,
         saves: bool,
         task: impl FnOnce(&Store, Check<'_>) -> Result<T, Error> + Send + 'static,
     ) -> Working<T> {
+        let (working, thread) = self.start_work(saves, task);
+        let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
+        threads.retain(|thread| !thread.is_finished());
+        threads.push(thread);
+        working
+    }
+
+    /// The same, but closing the window doesn't wait for it unless somebody keeps the handle. That's
+    /// for questions to the web, which can't be stopped.
+    fn start_work<T: Send + 'static>(
+        &self,
+        saves: bool,
+        task: impl FnOnce(&Store, Check<'_>) -> Result<T, Error> + Send + 'static,
+    ) -> (Working<T>, JoinHandle<()>) {
         let (send, answer) = channel();
         let wanted = Arc::new(());
         let still_wanted = Arc::downgrade(&wanted);
@@ -493,13 +544,11 @@ impl Engine {
                 (shared.wake)();
             }
         });
-        let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
-        threads.retain(|thread| !thread.is_finished());
-        threads.push(thread);
-        Working {
+        let working = Working {
             answer,
             _wanted: wanted,
-        }
+        };
+        (working, thread)
     }
 
     /// Problems since the last call that aren't recorded with a job.

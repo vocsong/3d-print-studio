@@ -11,6 +11,7 @@ mod place;
 mod plates;
 mod preview;
 mod shape;
+pub mod suggest;
 mod work;
 mod workshop;
 

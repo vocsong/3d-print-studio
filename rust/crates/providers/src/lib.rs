@@ -2,6 +2,7 @@
 //! user turns them on.
 
 pub mod bookmarks;
+pub mod chat;
 mod connections;
 mod link;
 mod notes;
@@ -10,7 +11,9 @@ mod public;
 pub mod search;
 pub mod web;
 
-pub use connections::{Connection, Connections, MOST as MOST_KEY, Service};
+pub use connections::{
+    ChatConnection, ChatPlace, Connection, Connections, MOST as MOST_KEY, Service,
+};
 pub use link::Link;
 pub use notes::{MOST as MOST_NOTE, MOST_EVIDENCE, Notes};
 pub use page::{Page, Site};

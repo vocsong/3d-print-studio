@@ -156,6 +156,8 @@ A P2S can only be watched, as in the Python version, and that hasn't been tried 
 
 Looking for models follows the Python version's rules. Nothing is asked until the user turns on a search service with a key of their own, and then only what they look for goes there. Links are recognized without opening them, and Studio never takes files or pictures from a site: the user gets a file there and imports it, with a note about where it's from. That note belongs to the file from then on, whatever happens to the link. For 90 links and 37 texts, Studio does the same as Python. Its connection to the web is its own: only encrypted, only to public addresses, with a limit on time and size, and each question is asked once.
 
+A language model can suggest changes, if the user turns one on with a key of their own. It hears the user's words, the size, place and origin of the picked parts, and the kinds and colours of the filaments. Names, shapes and files stay on the computer. Python tells it no places, so there it can't know where a hole should go. Its answer has to be one of 25 changes in a fixed form, up to eight in a row, and becomes an ordinary edit that's shown first and only saved with **Apply**. Every question is on a list before it's sent, without its words, and is sent once. If no answer comes, the list says that it may not have arrived. The key only goes to the address that it was filled in for.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs

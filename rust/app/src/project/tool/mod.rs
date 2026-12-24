@@ -1,5 +1,6 @@
 //! Tools that change shapes. A tool shows what it would do, and saves it only when asked to.
 
+mod ask;
 mod blocks;
 mod brush;
 mod colours;
@@ -8,6 +9,7 @@ mod mend;
 mod menu;
 mod part;
 
+pub use ask::Ask;
 pub use blocks::open_picture;
 pub use brush::{Brush, next_filament};
 pub use colours::{FromPicture, Match};

@@ -1,9 +1,12 @@
 //! What the user chose for the whole app.
 
+mod chat;
+
 use crate::{
     engine::Engine,
     theme::{self, main_button, named_button, secret_field},
 };
+use chat::ChatForm;
 use eframe::egui::Ui;
 use studio_core::Secret;
 use studio_providers::{Connection, MOST_KEY, Service};
@@ -11,6 +14,7 @@ use studio_providers::{Connection, MOST_KEY, Service};
 #[derive(Default)]
 pub struct SettingsPage {
     services: Vec<ServiceForm>,
+    chat: Option<ChatForm>,
     /// Which state of the library this is from.
     changes: Option<u64>,
     problem: Option<String>,
@@ -38,6 +42,8 @@ fn about(service: Service) -> (&'static str, &'static str) {
              a key for its API.",
             "https://www.myminifactory.com/pages/for-developers",
         ),
+        // It has a form of its own.
+        Service::Chat => ("", ""),
     }
 }
 
@@ -62,6 +68,18 @@ impl SettingsPage {
                 form.show(ui, engine);
             });
         }
+        ui.add_space(10.0);
+        ui.strong("Asking for changes in words");
+        ui.weak(
+            "With a language model, you can say what should change in a project. It suggests \
+             something, you see what that would do, and nothing changes until you apply it.",
+        );
+        if let Some(chat) = &mut self.chat {
+            theme::panel().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                chat.show(ui, engine);
+            });
+        }
     }
 
     fn load(&mut self, engine: &Engine) {
@@ -70,7 +88,11 @@ impl SettingsPage {
             return;
         }
         self.changes = Some(changes);
-        for service in Service::ALL {
+        match ChatForm::read(engine, self.chat.take()) {
+            Ok(chat) => self.chat = Some(chat),
+            Err(problem) => self.problem = Some(problem),
+        }
+        for service in Service::SEARCH {
             match engine.connections.get(service) {
                 Err(error) => self.problem = Some(error.to_string()),
                 Ok(state) => match self.services.iter_mut().find(|s| s.service == service) {
