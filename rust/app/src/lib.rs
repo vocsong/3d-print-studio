@@ -33,11 +33,17 @@ use print::{Done, PrintDialog};
 use printers::PrintersPage;
 use project::ProjectPage;
 use settings::SettingsPage;
-use std::{mem, path::PathBuf};
+use std::{
+    mem,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 use studio_core::{Error, JobId, ProjectId, RecordId};
 use studio_printer::View;
 
 pub const TITLE: &str = "Vocs 3D Studio";
+/// Longer than any question to a service takes.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// A kind of file to ask the user for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +110,8 @@ pub struct StudioApp {
     /// Or why the library couldn't be opened.
     engine: Result<Engine, String>,
     open: OpenLibrary,
+    /// Since when it has been waiting to open the library again.
+    waiting: Option<Instant>,
     choose_file: ChooseFile,
     library: library::LibraryPage,
     imports: imports::Imports,
@@ -134,6 +142,7 @@ impl StudioApp {
         Self {
             engine: open().map_err(|error| error.to_string()),
             open,
+            waiting: None,
             choose_file,
             library: library::LibraryPage::default(),
             imports: imports::Imports::default(),
@@ -171,8 +180,20 @@ impl StudioApp {
         (self.printers, self.printers_made) = (Vec::new(), None);
         self.problems.clear();
         // The old one has to be closed first. The folder can only be open once.
-        self.engine = Err("Studio is opening your library…".to_owned());
-        self.engine = (self.open)().map_err(|error| error.to_string());
+        self.engine = Err(String::new());
+        self.waiting = Some(Instant::now());
+        self.open_again();
+    }
+
+    /// A question to a service can't be taken back, and until it's over the old library stays open.
+    fn open_again(&mut self) {
+        let patient = self.waiting.is_some_and(|since| since.elapsed() < PATIENCE);
+        let opened = (self.open)();
+        if patient && matches!(opened, Err(Error::InUse)) {
+            return;
+        }
+        self.engine = opened.map_err(|error| error.to_string());
+        self.waiting = None;
     }
 
     fn go(&mut self, to: Go) {
@@ -233,6 +254,17 @@ impl eframe::App for StudioApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if self.waiting.is_some() {
+            self.open_again();
+        }
+        if self.waiting.is_some() {
+            CentralPanel::default().show(ui, |ui| {
+                ui.heading("Studio is opening your library…");
+                ui.weak("Something that was sent before has to come back first. That can take a minute.");
+            });
+            ui.ctx().request_repaint_after(Duration::from_millis(250));
+            return;
+        }
         let engine = match &self.engine {
             Ok(engine) => engine,
             Err(problem) => {

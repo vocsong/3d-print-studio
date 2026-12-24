@@ -541,12 +541,16 @@ impl Shared {
             return fail("Meshy doesn't have its files any more.");
         }
         let mut made = made.clone();
+        // It can take minutes, and the library stays open until the end.
+        let wanted = || !self.lock().closing;
         if made.model.is_none() {
             let Some(link) = &task.model else {
                 return fail("Meshy says that it's done, but there's no model.");
             };
-            let bytes = match meshy::fetch(&*self.web, link, FileKind::Model) {
+            let bytes = match meshy::fetch(&*self.web, link, FileKind::Model, &wanted) {
                 Ok(bytes) => bytes,
+                // It goes on next time.
+                Err(_) if !wanted() => return Ok(()),
                 Err(problem) => match (problem.why, problem.status) {
                     (_, Some(403 | 404 | 410)) => {
                         return fail("Meshy doesn't have its files any more.");
@@ -569,11 +573,14 @@ impl Shared {
         // It's only nice to have, so it doesn't matter if this doesn't work.
         let picture = task.picture.as_ref().filter(|_| made.picture.is_none());
         let picture = picture.and_then(|link| {
-            let bytes = meshy::fetch(&*self.web, link, FileKind::Picture).ok()?;
+            let bytes = meshy::fetch(&*self.web, link, FileKind::Picture, &wanted).ok()?;
             self.store
                 .stage(&mut &bytes[..], "meshy.png", GENERATED)
                 .ok()
         });
+        if picture.is_none() && !wanted() {
+            return Ok(());
+        }
         self.set(id, State::Fetching, |made, changes| {
             if let Some(staged) = &picture {
                 made.picture = Some(changes.add_asset(staged)?.0);

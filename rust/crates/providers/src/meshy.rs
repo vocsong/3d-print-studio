@@ -7,7 +7,10 @@ use crate::web::{Key, Problem, Request, Web, Why, ask};
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{
+    io::{self, Write},
+    time::Duration,
+};
 use studio_core::Secret;
 
 const HOST: &str = "api.meshy.ai";
@@ -375,21 +378,51 @@ pub(crate) enum FileKind {
     Picture,
 }
 
-/// Gets a finished file. The key isn't sent along, because the link is all that's needed.
-pub(crate) fn fetch(web: &dyn Web, link: &str, kind: FileKind) -> Result<Vec<u8>, Problem> {
+/// Takes what comes for as long as somebody wants it.
+struct Taking<'a> {
+    bytes: Vec<u8>,
+    wanted: &'a dyn Fn() -> bool,
+}
+
+impl Write for Taking<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if (self.wanted)() {
+            self.bytes.write(bytes)
+        } else {
+            Err(io::Error::other("nobody wants it any more"))
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Gets a finished file. The key isn't sent along, because the link is all that's needed. It ends
+/// early once it isn't `wanted` any more.
+pub(crate) fn fetch(
+    web: &dyn Web,
+    link: &str,
+    kind: FileKind,
+    wanted: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, Problem> {
     let (most, within) = match kind {
         FileKind::Model => (MOST_MODEL, 900),
         FileKind::Picture => (MOST_PREVIEW, 120),
     };
-    let mut bytes = Vec::new();
+    let mut taking = Taking {
+        bytes: Vec::new(),
+        wanted,
+    };
     web.ask(
         &Request {
             most,
             within: Duration::from_secs(within),
             ..Request::new(link, &[FILES])
         },
-        &mut bytes,
+        &mut taking,
     )?;
+    let bytes = taking.bytes;
     let good = match kind {
         // Only the outside. Everything in it is looked at when it's imported.
         FileKind::Model => {
