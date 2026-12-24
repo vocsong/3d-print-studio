@@ -20,15 +20,19 @@ pub fn hold_all(changes: &Changes<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// The slices that a printer waits for, or that somebody may have to print again because it isn't
-/// clear whether they started.
+/// The slices that a printer waits for or prints right now, or that somebody may have to print again
+/// because it isn't clear whether they started. What a print took is only noted at its end, and that
+/// comes from its slice.
 pub fn still_needed(changes: &Changes<'_>) -> Result<BTreeSet<JobId>, Error> {
     let mut needed = BTreeSet::new();
     let printers: Vec<Record<PrinterRecord>> = changes.records(PRINTER, None)?;
     for printer in printers.iter().filter(|printer| !printer.body.removed) {
         let prints: Vec<Record<PrintRecord>> = changes.records(PRINT, Some(printer.id))?;
-        let open = |stage: Stage| stage == Stage::Waiting || stage.is_under_way();
-        let prints = prints.iter().filter(|print| open(print.body.stage));
+        let open = |print: &PrintRecord| {
+            let printing = print.seen.is_some_and(|seen| !seen.is_over());
+            print.stage == Stage::Waiting || print.stage.is_under_way() || printing
+        };
+        let prints = prints.iter().filter(|print| open(&print.body));
         needed.extend(prints.map(|print| JobId(print.body.slice)));
     }
     Ok(needed)

@@ -8,7 +8,10 @@ use crate::{
 };
 use serde_json::json;
 use studio_core::{JobId, RecordId};
-use studio_printer::records::{Kind, PRINT, PRINTER, PrintRecord, PrinterRecord, Stage};
+use studio_printer::{
+    link::Doing,
+    records::{Kind, PRINT, PRINTER, PrintRecord, PrinterRecord, Seen, Stage},
+};
 use studio_slicer::{SliceRequest, made_up_slice, queue_slice, save_slice};
 use tempfile::tempdir;
 
@@ -171,10 +174,10 @@ fn nothing_goes_while_something_still_needs_it() {
     store.cancel_job(waiting).unwrap();
 
     let (printer, print) = print(&store, sliced, Stage::Waiting);
-    let set = |stage: Stage| {
+    let set = |stage: Stage, seen: Option<Seen>| {
         let change = |changes: &Changes<'_>| {
             let mut body = changes.record::<PrintRecord>(PRINT, print)?.body;
-            body.stage = stage;
+            (body.stage, body.seen) = (stage, seen);
             changes.set_record(PRINT, print, &body)
         };
         store.save(change).unwrap();
@@ -187,9 +190,29 @@ fn nothing_goes_while_something_still_needs_it() {
         Stage::Accepted,
         Stage::Unclear,
     ] {
-        set(stage);
+        set(stage, None);
         refused(&[second], "A print of Lamp is waiting or going on.");
     }
+    // What it takes is noted at its end, so the slice has to be there until then.
+    let seen = |doing: Doing| Seen {
+        doing,
+        at: 5000.0,
+        lost: false,
+        percent: None,
+    };
+    for doing in [Doing::Preparing, Doing::Printing, Doing::Paused] {
+        set(Stage::Seen, Some(seen(doing)));
+        refused(&[second], "A print of Lamp is waiting or going on.");
+    }
+    set(Stage::Seen, Some(seen(Doing::Finished)));
+    store
+        .save(|changes| {
+            let needed = still_needed(changes)?;
+            assert!(needed.is_empty(), "{needed:?}");
+            Ok(())
+        })
+        .unwrap();
+    set(Stage::Waiting, None);
     // Nobody wants it.
     let stop = || Err(Error::Cancelled);
     let before = whole(&store);
