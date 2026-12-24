@@ -166,28 +166,92 @@ fn cylinder(across: f64, height: f64, sides: i32) -> Mesh {
     Mesh::from_solid(&Solid::cylinder(height, across / 2.0, sides).unwrap()).unwrap()
 }
 
-#[test]
-fn a_pin_that_fits_its_hole_only_touches_it() {
-    let body = block([-20.0, -20.0, 0.0], [40.0, 40.0, 10.0]);
-    let (sin, cos) = (std::f64::consts::PI / 44.0).sin_cos();
-    let turned = [
+/// Turned around Z, by any angle.
+fn swung(degrees: f64) -> Transform {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let rows = [
         [cos, -sin, 0.0, 0.0],
         [sin, cos, 0.0, 0.0],
         [0.0, 0.0, 1.0, 0.0],
     ];
-    let turned = Transform::new(turned).unwrap();
-    for across in [3.0, 12.0, 30.0] {
+    Transform::new(rows).unwrap()
+}
+
+#[test]
+fn a_pin_that_fits_its_hole_only_touches_it() {
+    let body = block([-25.0, -25.0, 0.0], [50.0, 50.0, 10.0]);
+    for across in [3.0, 10.0, 30.0, 40.0] {
         let tool = moved(&cylinder(across, 12.0, 44), [0.0, 0.0, -1.0]);
         let body = Mesh::combine(Combine::Subtract, &[body.clone(), tool]).unwrap();
         let pin = cylinder(across, 10.0, 44);
-        // The flat sides line up, or the edges of one are in the middle of the other's sides.
-        for place in [Transform::IDENTITY, turned] {
-            let found = pair((&body, Transform::IDENTITY), (&pin, place)).unwrap();
-            assert_eq!(found.overlap, None, "{across}");
+        // The flat sides line up, nearly line up, or the edges of one are in the middle of the
+        // other's sides.
+        for degrees in [0.0, 1e-4, 0.01, 0.3, 90.0 / 44.0, 4.1] {
+            let found = pair((&body, Transform::IDENTITY), (&pin, swung(degrees))).unwrap();
+            assert_eq!(found.overlap, None, "{across} mm, {degrees}°");
         }
         let thick = cylinder(across + 0.5, 10.0, 44);
-        let found = pair((&body, Transform::IDENTITY), (&thick, turned)).unwrap();
+        let found = pair((&body, Transform::IDENTITY), (&thick, swung(4.1))).unwrap();
         assert!(found.overlap.is_some(), "{across}");
+    }
+}
+
+#[test]
+fn an_inlay_only_touches_what_its_cut_out_of() {
+    let mut numbers = Numbers(41);
+    for round in 0..150 {
+        let whole = |numbers: &mut Numbers, low: f64, high: f64| numbers.between(low, high).round();
+        let size = [
+            whole(&mut numbers, 20.0, 60.0),
+            whole(&mut numbers, 20.0, 60.0),
+            6.0,
+        ];
+        let plate = block([0.0; 3], size);
+        // It goes right through, or stops halfway.
+        let deep = if round % 2 == 0 { 0.0 } else { 3.0 };
+        let mut tiles = Vec::new();
+        for _ in 0..2 {
+            let [x, y] = [0, 1].map(|axis| whole(&mut numbers, 2.0, size[axis] - 12.0));
+            let (wide, tall) = (whole(&mut numbers, 3.0, 10.0), 9.0 - deep);
+            let tile = if numbers.below(2) == 0 {
+                block([x, y, deep], [wide, whole(&mut numbers, 3.0, 10.0), tall])
+            } else {
+                let at = [x + wide / 2.0, y + wide / 2.0, deep];
+                moved(&cylinder(wide, tall, 48), at)
+            };
+            tiles.push(tile);
+        }
+        // Now and then two of them make a sliver that's too thin to store.
+        let Ok(inlay) = Mesh::combine(Combine::Join, &tiles) else {
+            continue;
+        };
+        let Ok(rest) = Mesh::combine(Combine::Subtract, &[plate, inlay.clone()]) else {
+            continue;
+        };
+        // Anywhere on the plate, and turned.
+        let place = at([100.3, 80.7, 0.0]);
+        let place = place.after(&swung(numbers.between(0.0, 90.0))).unwrap();
+        for place in [Transform::IDENTITY, place] {
+            let found = pair((&rest, place), (&inlay, place)).unwrap();
+            assert_eq!(found.overlap, None, "round {round}");
+            assert!(!found.trouble.is_empty());
+        }
+    }
+}
+
+#[test]
+fn neighbours_that_are_turned_together_still_only_touch() {
+    let mut numbers = Numbers(43);
+    for _ in 0..300 {
+        let size = [(); 3].map(|()| numbers.between(3.0, 30.0));
+        let cube = block([0.0; 3], size);
+        let turn = swung(numbers.between(0.0, 90.0));
+        let turn = at([90.0, 70.0, 0.0]).after(&turn).unwrap();
+        for (beside, overlaps) in [(size[0], false), (size[0] - 0.3, true)] {
+            let places = [turn, turn.after(&at([beside, 0.0, 0.0])).unwrap()];
+            let found = pair((&cube, places[0]), (&cube, places[1])).unwrap();
+            assert_eq!(found.overlap.is_some(), overlaps, "{size:?}");
+        }
     }
 }
 
@@ -290,7 +354,7 @@ fn a_loose_piece_doesnt_hide_what_hangs_on_another() {
     ];
     let frame = Mesh::combine(Combine::Subtract, &frame).unwrap();
     let report = look_at(&together(&[tee(), frame]));
-    let raised: Vec<_> = report.pieces.iter().map(|p| (p.raised, p.rests)).collect();
+    let raised: Vec<_> = report.pieces.iter().map(|p| (p.raised, p.held)).collect();
     let tee = raised
         .iter()
         .position(|piece| *piece == (false, false))
@@ -379,61 +443,262 @@ fn what_starts_in_the_air_is_found_where_it_starts() {
     assert_box(Some(start.bounds), [30.0, 0.0, 33.5], [34.0, 4.0, 40.0]);
 }
 
-/// Whether each piece is raised and stands on something, in the order of the parts.
+/// Whether each piece is raised and something holds it up, in the order of the parts.
 fn standing(parts: &[(&Mesh, Transform)]) -> Vec<(bool, bool)> {
     let report = look(parts);
     let pieces = report.parts.iter().flat_map(|part| &part.pieces);
-    pieces.map(|piece| (piece.raised, piece.rests)).collect()
+    pieces.map(|piece| (piece.raised, piece.held)).collect()
+}
+
+const BED: (bool, bool) = (false, false);
+const HELD: (bool, bool) = (true, true);
+const LOOSE: (bool, bool) = (true, false);
+
+/// The same whether they're several parts or pieces of one.
+#[track_caller]
+fn assert_standing(parts: &[Mesh], expected: &[(bool, bool)]) {
+    let apart: Vec<_> = parts
+        .iter()
+        .map(|part| (part, Transform::IDENTITY))
+        .collect();
+    assert_eq!(standing(&apart), expected);
+    let one = together(parts);
+    let mut found = standing(&[(&one, Transform::IDENTITY)]);
+    let mut expected = expected.to_vec();
+    found.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(found, expected, "in one mesh");
+}
+
+fn ball(across: f64, at: Point) -> Mesh {
+    let ball = Solid::sphere(across / 2.0, 32).unwrap();
+    moved(&Mesh::from_solid(&ball).unwrap(), at)
 }
 
 #[test]
 fn what_stands_on_something_isnt_in_the_air() {
-    const BED: (bool, bool) = (false, false);
-    const STANDS: (bool, bool) = (true, true);
-    const LOOSE: (bool, bool) = (true, false);
     let plate = block([0.0; 3], [50.0, 50.0, 5.0]);
-    let cube = block([0.0; 3], [10.0; 3]);
-    let ball = Mesh::from_solid(&Solid::sphere(5.0, 32).unwrap()).unwrap();
-    let base = (&plate, Transform::IDENTITY);
-    for (mesh, place, expected) in [
-        // On it, a little apart from it, in it, and through it.
-        (&cube, [20.0, 20.0, 5.0], STANDS),
-        (&cube, [20.0, 20.0, 5.005], STANDS),
-        (&cube, [20.0, 20.0, 4.995], STANDS),
-        (&cube, [20.0, 20.0, 3.0], STANDS),
-        (&cube, [45.0, 20.0, 5.0], STANDS),
-        (&ball, [20.0, 20.0, 10.0], STANDS),
+    let cube = |at: Point| block(at, [10.0; 3]);
+    for (other, expected) in [
+        // On it, a little apart from it, in it, and over its edge.
+        (cube([20.0, 20.0, 5.0]), HELD),
+        (cube([20.0, 20.0, 5.005]), HELD),
+        (cube([20.0, 20.0, 4.995]), HELD),
+        (cube([20.0, 20.0, 3.0]), HELD),
+        (cube([45.0, 20.0, 5.0]), HELD),
+        (cube([45.0, 20.0, 3.0]), HELD),
+        (ball(10.0, [20.0, 20.0, 10.0]), HELD),
+        (ball(10.0, [20.0, 20.0, 8.0]), HELD),
         // Over it, and beside it.
-        (&cube, [20.0, 20.0, 6.0], LOOSE),
-        (&cube, [50.0, 20.0, 3.0], LOOSE),
-        (&cube, [60.0, 20.0, 3.0], LOOSE),
-        (&ball, [55.0, 20.0, 7.0], LOOSE),
+        (cube([20.0, 20.0, 6.0]), LOOSE),
+        (cube([50.0, 20.0, 3.0]), LOOSE),
+        (cube([60.0, 20.0, 3.0]), LOOSE),
+        (ball(10.0, [55.0, 20.0, 7.0]), LOOSE),
     ] {
-        let found = standing(&[base, (mesh, at(place))]);
-        assert_eq!(found, [BED, expected], "{place:?}");
-        // The same in one mesh.
-        let one = together(&[plate.clone(), moved(mesh, place)]);
-        let mut found = standing(&[(&one, Transform::IDENTITY)]);
-        found.sort_unstable();
-        assert_eq!(found, [BED, expected], "{place:?} in one mesh");
+        assert_standing(&[plate.clone(), other], &[BED, expected]);
     }
     // Two that start at the same height can't hold each other up.
-    let two = [(&cube, at([0.0, 0.0, 5.0])), (&cube, at([5.0, 3.0, 5.0]))];
-    assert_eq!(standing(&two), [LOOSE; 2]);
-    // A table on four legs that aren't at its corners.
-    let legs = [[5.0, 5.0], [40.0, 5.0], [5.0, 40.0], [40.0, 40.0]];
-    let legs = legs.map(|[x, y]| block([x, y, 0.0], [2.0, 2.0, 30.0]));
-    let table = [
-        (&plate, at([0.0, 0.0, 30.0])),
-        (&together(&legs), at([0.0; 3])),
-    ];
-    assert_eq!(standing(&table), [STANDS, BED, BED, BED, BED]);
+    assert_standing(&[cube([0.0, 0.0, 5.0]), cube([5.0, 3.0, 5.0])], &[LOOSE; 2]);
     // The inside of a hollow isn't a loose piece.
     let hollow = [block([0.0; 3], [20.0; 3]), block([5.0; 3], [10.0; 3])];
     let hollow = Mesh::combine(Combine::Subtract, &hollow).unwrap();
     let mut found = standing(&[(&hollow, Transform::IDENTITY)]);
     found.sort_unstable();
-    assert_eq!(found, [BED, STANDS]);
+    assert_eq!(found, [BED, HELD]);
+}
+
+#[test]
+fn a_table_is_held_by_its_legs_and_the_rest_of_it_hangs() {
+    let leg = |[x, y]: [f64; 2], tall: f64| block([x, y, 0.0], [2.0, 2.0, tall]);
+    let legs = [[5.0, 5.0], [40.0, 5.0], [5.0, 40.0], [40.0, 40.0]];
+    let top = block([0.0, 0.0, 30.0], [50.0, 50.0, 5.0]);
+    // They end right below it, or go into it.
+    for tall in [30.0, 31.0, 34.0] {
+        let mut parts = vec![top.clone()];
+        parts.extend(legs.map(|place| leg(place, tall)));
+        assert_standing(&parts, &[HELD, BED, BED, BED, BED]);
+    }
+    // One post in the middle that goes in a little.
+    let post = block([20.0, 20.0, 0.0], [10.0, 10.0, 31.0]);
+    let parts = [(&top, Transform::IDENTITY), (&post, Transform::IDENTITY)];
+    let report = look(&parts);
+    assert!(report.parts[0].pieces[0].held);
+    assert_hangs(&report.parts[0], &[(30.0, 2400.0)]);
+}
+
+/// Letters on a sign meet hundreds of its triangles, long before the last one's turn.
+#[test]
+fn many_pieces_on_one_plate_are_all_held() {
+    let mut sign = vec![block([0.0; 3], [200.0, 30.0, 3.1])];
+    for x in 0..14 {
+        for y in 0..4 {
+            let at = [5.0 + 13.0 * f64::from(x), 3.0 + 6.0 * f64::from(y), 0.0];
+            let stud = cylinder(5.0, 4.0, 48);
+            sign.push(moved(&stud, [at[0], at[1], 3.1]));
+        }
+    }
+    let base = sign.remove(0);
+    let letters = together(&sign);
+    let report = look(&[
+        (&base, Transform::IDENTITY),
+        (&letters, Transform::IDENTITY),
+    ]);
+    assert_eq!(report.pairs.len(), 1);
+    assert!(report.pairs[0].overlap.is_none());
+    let pieces = &report.parts[1].pieces;
+    assert_eq!(pieces.len(), 56);
+    assert!(pieces.iter().all(|piece| piece.held), "{pieces:?}");
+}
+
+#[test]
+fn something_around_or_beside_it_doesnt_hold_a_piece_up() {
+    let cube = |at: Point, size: f64| block(at, [size; 3]);
+    // In a hollow, high above its floor, and on its floor.
+    let shell = [cube([0.0; 3], 40.0), cube([5.0; 3], 30.0)];
+    let shell = Mesh::combine(Combine::Subtract, &shell).unwrap();
+    for (up, expected) in [(15.0, LOOSE), (5.0, HELD)] {
+        let inner = cube([15.0, 15.0, up], 10.0);
+        let one = together(&[shell.clone(), inner.clone()]);
+        let mut found = standing(&[(&one, Transform::IDENTITY)]);
+        found.sort_unstable();
+        let mut all = [BED, HELD, expected];
+        all.sort_unstable();
+        assert_eq!(found, all, "{up} in one mesh");
+        let apart = [(&shell, Transform::IDENTITY), (&inner, Transform::IDENTITY)];
+        assert_eq!(standing(&apart).last(), Some(&expected), "{up}");
+    }
+    // Above one that isn't closed on top, wherever the triangle is missing or turned.
+    let below = cube([0.0; 3], 20.0);
+    let corners: Vec<_> = below.vertices().iter().map(|v| v.map(f64::from)).collect();
+    for triangle in 0..12 {
+        let mut missing = below.triangles().to_vec();
+        missing.remove(triangle);
+        let mut turned = below.triangles().to_vec();
+        turned[triangle].reverse();
+        for triangles in [missing, turned] {
+            let below = Mesh::new(&corners, &triangles).unwrap();
+            assert_standing(&[below, cube([4.0, 4.0, 40.0], 12.0)], &[BED, LOOSE]);
+        }
+    }
+    // A round arm that's stuck in a body at one end. Nothing is under the rest of it.
+    let body = block([0.0; 3], [20.0, 20.0, 60.0]);
+    let arm = cylinder(8.0, 40.0, 24).placed(&turned(1, 1)).unwrap();
+    assert_standing(&[body, moved(&arm, [17.0, 10.0, 45.0])], &[BED, LOOSE]);
+    // A round rod on two blocks is held at both ends.
+    let blocks = [0.0, 30.0].map(|x| block([x, 0.0, 0.0], [10.0, 20.0, 15.0]));
+    let rod = moved(&arm, [0.0, 10.0, 19.0]);
+    let [one, other] = blocks;
+    assert_standing(&[one, other, rod], &[BED, BED, HELD]);
+}
+
+/// Blocks at random on a grid of 5 mm. Whether one is held up is easy to tell from the numbers.
+#[test]
+fn blocks_are_held_when_the_numbers_say_so() {
+    let mut numbers = Numbers(47);
+    let mut seen = [0; 2];
+    for round in 0..250 {
+        let blocks: Vec<(Point, Point)> = (0..5)
+            .map(|_| {
+                let low = [(); 3].map(|()| 5.0 * numbers.below(7) as f64);
+                (low, [(); 3].map(|()| 5.0 + 5.0 * numbers.below(4) as f64))
+            })
+            .collect();
+        let holds = |(low, size): &(Point, Point), (above, wide): &(Point, Point)| {
+            let over = |axis: usize| {
+                low[axis] < above[axis] + wide[axis] && above[axis] < low[axis] + size[axis]
+            };
+            over(0) && over(1) && low[2] < above[2] && low[2] + size[2] >= above[2]
+        };
+        let expected: Vec<_> = blocks
+            .iter()
+            .map(|block| {
+                let raised = block.0[2] > 0.0;
+                (
+                    raised,
+                    raised && blocks.iter().any(|other| holds(other, block)),
+                )
+            })
+            .collect();
+        let meshes: Vec<_> = blocks
+            .iter()
+            .map(|(low, size)| block(*low, *size))
+            .collect();
+        let parts: Vec<_> = meshes.iter().map(|m| (m, Transform::IDENTITY)).collect();
+        assert_eq!(standing(&parts), expected, "round {round}: {blocks:?}");
+        for (_, held) in expected.iter().filter(|(raised, _)| *raised) {
+            seen[usize::from(*held)] += 1;
+        }
+    }
+    assert!(seen.iter().all(|count| *count > 200), "{seen:?}");
+}
+
+#[test]
+fn a_loose_piece_says_how_far_down_the_next_thing_is() {
+    let cube = |at: Point| block(at, [10.0; 3]);
+    let below = |parts: &[(&Mesh, Transform)]| {
+        let report = look(parts);
+        let below = report.parts.last().unwrap().pieces[0].below;
+        below.map(|height| (height * 1e4).round() / 1e4)
+    };
+    let (low, high) = (cube([0.0; 3]), cube([5.0, 5.0, 11.0]));
+    let apart = [(&low, Transform::IDENTITY), (&high, Transform::IDENTITY)];
+    assert_eq!(below(&apart), Some(10.0));
+    let away = [(&low, at([50.0, 0.0, 0.0])), (&high, Transform::IDENTITY)];
+    assert_eq!(below(&away), None);
+    let round = ball(10.0, [5.0, 5.0, 30.0]);
+    let apart = [(&low, Transform::IDENTITY), (&round, Transform::IDENTITY)];
+    assert_eq!(below(&apart), Some(10.0));
+}
+
+/// Whatever height it's at, also exactly that of a cut.
+#[test]
+fn what_hangs_down_is_found_at_every_height() {
+    for tall in [50.0, 100.0] {
+        let post = block([0.0; 3], [5.0, 5.0, tall]);
+        let beam = block([0.0, 0.0, tall - 6.0], [40.0, 5.0, 6.0]);
+        let base = block([0.0; 3], [50.0, 10.0, 2.0]);
+        let mut down = 6.0;
+        while down < tall - 8.0 {
+            let rod = block([30.0, 0.5, down], [4.0, 4.0, tall - 3.0 - down]);
+            let whole = [base.clone(), post.clone(), beam.clone(), rod];
+            let whole = join(&whole);
+            let settings = Settings {
+                cuts: 24,
+                ..Settings::default()
+            };
+            let parts = [(&whole, Transform::IDENTITY)];
+            let Ok(report) = inspect(&parts, &settings, &|| Ok::<_, Infallible>(()));
+            let sections = report.parts[0].sections.as_ref().unwrap();
+            let [start] = &sections.starts[..] else {
+                panic!("{down} of {tall}: {:?}", sections.starts);
+            };
+            assert!((start.lowest[2] - down).abs() < 1e-3, "{down}: {start:?}");
+            down += 1.0;
+        }
+    }
+}
+
+#[test]
+fn a_face_that_nearly_is_level_hangs_too() {
+    let tee = tee();
+    let tilted = |degrees: f64| {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let rows = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, cos, -sin, 0.0],
+            [0.0, sin, cos, 0.0],
+        ];
+        Transform::new(rows).unwrap()
+    };
+    // Saved at an odd angle, and turned back by hand.
+    let saved = tee.placed(&tilted(35.2644)).unwrap();
+    let report = look(&[(&saved, tilted(-35.26))]).parts.remove(0);
+    let mut heights: Vec<_> = report.overhangs.iter().map(|o| o.height.round()).collect();
+    heights.sort_by(f64::total_cmp);
+    assert_eq!(heights, [20.0, 20.0], "{report:?}");
+    // One that clearly slopes isn't level.
+    let report = look(&[(&tee, tilted(2.0))]).parts.remove(0);
+    assert_eq!(report.overhangs, []);
 }
 
 /// Numbers that look random, but are the same every time.

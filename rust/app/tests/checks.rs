@@ -21,6 +21,14 @@ fn check_again(window: &mut Window) {
     });
 }
 
+/// Picks a part in the list, which may have scrolled away.
+fn pick(window: &mut Window, part: &str) {
+    let row = window.get_by_role_and_label(Role::Button, part);
+    row.scroll_to_me();
+    window.run_steps(8);
+    press(window, part);
+}
+
 fn number(window: &Window, name: &str) -> f64 {
     let number = window.get_by_role_and_label(Role::SpinButton, name);
     number.accesskit_node().numeric_value().unwrap()
@@ -233,11 +241,41 @@ fn a_part_that_stands_on_another_one_is_fine() {
     click(&mut window, "Group");
     check_again(&mut window);
     window.get_by_label("Nothing found. That's no promise that it prints well.");
+    // A millimetre higher it's in the air. The bed is no place for it.
+    click(&mut window, "Ungroup");
+    pick(&mut window, "base copy");
+    set_number(&mut window, "Position Z", "6");
+    check_again(&mut window);
+    window.get_by_label("base copy starts 6.00 mm above the bed.");
+    window.get_by_label("There's a gap of 1.00 mm under it. Move it down onto what's there.");
+    // Beside the other one, there's only the bed.
+    set_number(&mut window, "Position X", &(x + 60.0).to_string());
+    check_again(&mut window);
+    window.get_by_label("Nothing is under it. Drop to bed puts it down.");
+}
+
+#[test]
+fn a_whole_group_in_the_air_can_be_put_down() {
+    let (_folder, mut window) = with_shape("block", &block([0.0; 3], [10.0; 3]));
+    press(&mut window, "block");
+    click(&mut window, "Copy");
+    for name in ["block", "block copy"] {
+        pick(&mut window, name);
+        set_number(&mut window, "Position Z", "10");
+    }
+    check(&mut window);
+    let advice = "Nothing is under it. Drop to bed puts it down.";
+    assert_eq!(window.query_all_by_label(advice).count(), 2);
+    window.key_combination_modifiers(eframe::egui::Modifiers::COMMAND, &[eframe::egui::Key::A]);
+    window.run_steps(3);
+    click(&mut window, "Group");
+    check_again(&mut window);
+    assert_eq!(window.query_all_by_label(advice).count(), 2);
 }
 
 #[test]
 fn a_part_without_an_inside_says_why() {
-    let unknown = "so its walls and what hangs can't be checked.";
+    let unknown = "so its walls, overlaps and what hangs can't be checked.";
     for (model, name, why) in [
         ("cube-open.stl", "cube-open", "isn't closed"),
         (

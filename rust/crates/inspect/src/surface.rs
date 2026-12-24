@@ -3,7 +3,7 @@
 
 use crate::{
     boxes::Boxes,
-    distance::{depth, gap},
+    distance::{depth, gap, only_meet_at},
     groups::Groups,
     relation::{Relation, Triangle, relation},
 };
@@ -125,7 +125,10 @@ pub struct Placed {
 impl Placed {
     pub fn new(mesh: &Mesh, place: &Transform) -> Self {
         let place = |corners: [[f32; 3]; 3]| corners.map(|c| place.apply(c.map(f64::from)));
-        let triangles: Vec<_> = mesh.corners().map(place).collect();
+        Self::with(mesh.corners().map(place).collect())
+    }
+
+    pub fn with(triangles: Vec<Triangle>) -> Self {
         Self {
             boxes: Boxes::new(&triangles),
             triangles,
@@ -214,31 +217,55 @@ pub fn within<E>(
 ) -> Result<Trouble, E> {
     check()?;
     let placed = Placed::new(mesh, &Transform::IDENTITY);
-    let shares = |a: u32, b: u32| {
-        let [a, b] = [a, b].map(|triangle| mesh.triangles()[triangle as usize]);
-        a.iter().any(|corner| b.contains(corner))
+    // In a round end that's cut like a cake, every slice meets every other one in the middle.
+    // There can be millions of such pairs, and nearly all of them are easy to tell apart.
+    let only_meet = |a: u32, b: u32| {
+        let [one, other] = [a, b].map(|triangle| mesh.triangles()[triangle as usize]);
+        let mut common = (0..3).flat_map(|i| (0..3).map(move |j| (i, j)));
+        let mut common = common.by_ref().filter(|(i, j)| one[*i] == other[*j]);
+        let (Some((i, j)), None) = (common.next(), common.next()) else {
+            return false;
+        };
+        let [one, other] = [a, b].map(|triangle| &placed.triangles[triangle as usize]);
+        let ends = |triangle: &Triangle, at: usize| [1, 2].map(|step| triangle[(at + step) % 3]);
+        only_meet_at(one[i], ends(one, i), ends(other, j))
     };
     let mut search = Search::new(check);
     let end = placed.boxes.pairs(near, &mut |a, b| {
-        search.look([a.min(b), a.max(b)], || {
-            let apart = pieces[a as usize] != pieces[b as usize];
-            let [one, other] = [a, b].map(|number| &placed.triangles[number as usize]);
-            match relation(one, other) {
-                Relation::Crossing if depth(one, other) > near => Some(Kind::Crossing),
-                Relation::Crossing => (!shares(a, b)).then_some(Kind::Touching),
-                Relation::Overlap => Some(Kind::Doubled),
-                // Neighbours touch where they're connected. That's how it should be.
-                Relation::Touch(touch) => {
-                    let odd = if touch.flat { apart } else { !shares(a, b) };
-                    odd.then_some(Kind::Touching)
-                }
-                Relation::Apart => {
-                    (apart && !shares(a, b) && gap(one, other) <= near).then_some(Kind::Touching)
-                }
+        let pair = [a.min(b), a.max(b)];
+        search.look(pair, || {
+            let easy = pieces[a as usize] == pieces[b as usize] && only_meet(a, b);
+            if easy {
+                None
+            } else {
+                wrong(mesh, &placed, pieces, near, pair)
             }
         })
     });
     search.finish(end)
+}
+
+/// What's wrong with two triangles of one mesh, if anything is.
+fn wrong(mesh: &Mesh, placed: &Placed, pieces: &[u32], near: f64, pair: Pair) -> Option<Kind> {
+    let apart = pieces[pair[0] as usize] != pieces[pair[1] as usize];
+    let shares = || {
+        let [a, b] = pair.map(|triangle| mesh.triangles()[triangle as usize]);
+        a.iter().any(|corner| b.contains(corner))
+    };
+    let [one, other] = pair.map(|number| &placed.triangles[number as usize]);
+    match relation(one, other) {
+        Relation::Crossing if depth(one, other) > near => Some(Kind::Crossing),
+        Relation::Crossing => (!shares()).then_some(Kind::Touching),
+        Relation::Overlap => Some(Kind::Doubled),
+        // Neighbours touch where they're connected. That's how it should be.
+        Relation::Touch(touch) => {
+            let odd = if touch.flat { apart } else { !shares() };
+            odd.then_some(Kind::Touching)
+        }
+        Relation::Apart => {
+            (apart && !shares() && gap(one, other) <= near).then_some(Kind::Touching)
+        }
+    }
 }
 
 /// How two parts on a plate are in each other's way. The first triangle of each pair is from the
@@ -415,6 +442,50 @@ mod tests {
         // Each goes in on one side and out on the other.
         let plate = Mesh::new(&corners, &triangles).unwrap();
         assert_eq!(kinds(&plate), [Kind::Crossing; 8]);
+    }
+
+    /// Triangles between a few corners, so they share them, lie on each other and cross all the time.
+    #[test]
+    fn its_short_cuts_change_nothing() {
+        let mut state = 9u64;
+        let mut number = |limit: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((state >> 33) % limit) as u32
+        };
+        let mut seen = [0; 3];
+        for round in 0..400 {
+            let deep = if round % 3 == 0 { 1 } else { 4 };
+            let corner = |_| [number(5), number(5), number(deep)].map(|v| f64::from(v) / 7.0);
+            let corners: Vec<_> = (0..14).map(corner).collect();
+            let triangle = |_| [(); 3].map(|()| number(14));
+            let triangles: Vec<_> = (0..16).map(triangle).collect();
+            let Ok(mesh) = Mesh::new(&corners, &triangles) else {
+                continue;
+            };
+            let pieces = numbered(&mesh.pieces());
+            let placed = Placed::new(&mesh, &Transform::IDENTITY);
+            let mut expected = Trouble::default();
+            for b in 0..mesh.triangles().len() as u32 {
+                for a in 0..b {
+                    match wrong(&mesh, &placed, &pieces, NEAR, [a, b]) {
+                        None => {}
+                        Some(Kind::Crossing) => expected.crossing.push([a, b]),
+                        Some(Kind::Doubled) => expected.doubled.push([a, b]),
+                        Some(Kind::Touching) => expected.touching.push([a, b]),
+                    }
+                }
+            }
+            let expected = expected.sorted();
+            let lists = [&expected.crossing, &expected.doubled, &expected.touching];
+            for (seen, list) in seen.iter_mut().zip(lists) {
+                *seen += list.len();
+            }
+            let Ok(found) = look(&mesh, NEVER);
+            assert_eq!(found, expected, "round {round}");
+        }
+        assert!(seen.iter().all(|count| *count > 1000), "{seen:?}");
     }
 
     #[test]
