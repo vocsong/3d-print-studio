@@ -1,19 +1,23 @@
 //! Everything about one plate, in one report.
 
 use crate::{
-    overhang::{self, Overhang, overhangs},
+    distance::{depth, facing, from_triangle, gap, middle},
+    inside::{next_below, turns},
+    overhang::{self, Overhang, level, overhangs},
     relation::{Point, Relation, Triangle, relation},
     sections::{Body, CUTS, Sections, sections},
     surface::{NEAR, Placed, Trouble, between, numbered, within},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, ops::ControlFlow};
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, HashMap},
+    ops::ControlFlow,
+};
 use studio_mesh::{Bounds, Mesh, Transform};
 
 /// Room for rounding, for what's exactly as high as the first layer.
 const SAME: f64 = 1e-6;
-/// How many of a piece's lowest corners are looked at.
-const LOWEST: usize = 8;
 
 /// What it's going to be printed with, in millimetres.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -47,8 +51,11 @@ pub struct Piece {
     pub bounds: Bounds,
     /// It starts above the first layer.
     pub raised: bool,
-    /// It's raised, but stands on something that starts lower, or in it.
-    pub rests: bool,
+    /// It's raised, but something that starts lower holds it up.
+    pub held: bool,
+    /// How high the next thing below it goes, if it's raised and nothing holds it up. `None` if
+    /// there's only the bed.
+    pub below: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -88,6 +95,11 @@ struct Part<'a> {
     placed: Placed,
     /// Which piece each triangle is in.
     pieces: Vec<u32>,
+    /// Which pieces aren't closed, so there's no telling what's inside them.
+    open: Vec<bool>,
+    /// It has an outside.
+    solid: bool,
+    /// Kept only if another part is near.
     body: Option<Body>,
 }
 
@@ -100,40 +112,66 @@ pub fn inspect<E>(
     let floor = settings.first_layer + SAME;
     let mut report = Report::default();
     let mut all = Vec::new();
+    let mut groups = Vec::new();
     for (mesh, place) in parts {
         check()?;
-        let groups = mesh.pieces();
-        let pieces = groups.iter().map(|triangles| {
+        let own = mesh.pieces();
+        let pieces = own.iter().map(|triangles| {
             let bounds = mesh.placed_bounds_of(triangles, place);
             Piece {
                 triangles: triangles.len(),
                 bounds,
                 raised: bounds.min[2] > floor,
-                rests: false,
+                held: false,
+                below: None,
             }
         });
-        let part = Part {
+        report.parts.push(PartReport {
+            pieces: pieces.collect(),
+            trouble: Trouble::default(),
+            sections: None,
+            overhangs: Vec::new(),
+        });
+        groups.push(own);
+    }
+    let whole = |part: &PartReport| {
+        let bounds = part.pieces.iter().map(|piece| piece.bounds);
+        bounds.reduce(|a, b| a.with(&b))
+    };
+    let bounds: Vec<_> = report.parts.iter().map(whole).collect();
+    let near = |one: usize, other: usize| match (&bounds[one], &bounds[other]) {
+        (Some(one), Some(other)) => Body::is_near(one, other),
+        _ => false,
+    };
+
+    for (number, ((mesh, place), groups)) in parts.iter().zip(groups).enumerate() {
+        check()?;
+        let mut part = Part {
             mesh,
             place,
             placed: Placed::new(mesh, place),
             pieces: numbered(&groups),
-            body: Body::new(mesh, place),
+            open: vec![false; groups.len()],
+            solid: false,
+            body: None,
         };
-        // The search works on the shape as it's stored, before it's stretched.
-        let near = NEAR / place.volume_factor().cbrt();
-        let mut sections = match &part.body {
-            Some(body) => sections(body, settings.line, settings.cuts, check)?,
-            None => None,
-        };
-        if let Some(sections) = &mut sections {
+        for triangle in mesh.unclosed() {
+            part.open[part.pieces[triangle as usize] as usize] = true;
+        }
+        let known = &mut report.parts[number];
+        if let Some(body) = Body::new(mesh, place) {
+            known.sections = sections(&body, settings.line, settings.cuts, check)?;
+            part.solid = true;
+            // They take a lot of memory.
+            let neighbours = (0..parts.len()).any(|other| other != number && near(number, other));
+            part.body = neighbours.then_some(body);
+        }
+        if let Some(sections) = &mut known.sections {
             part.find_homes(sections);
         }
-        report.parts.push(PartReport {
-            pieces: pieces.collect(),
-            trouble: within(mesh, &part.pieces, near, check)?,
-            sections,
-            overhangs: Vec::new(),
-        });
+        // The search works on the shape as it's stored, before it's stretched.
+        let near = NEAR / place.volume_factor().cbrt();
+        known.trouble = within(mesh, &part.pieces, near, check)?;
         all.push(part);
     }
 
@@ -149,6 +187,8 @@ pub fn inspect<E>(
             let trouble = between(&one.placed, &other.placed, check)?;
             let overlap = match (&one.body, &other.body) {
                 (Some(one), Some(other)) => one.shared(other, check)?,
+                // They aren't near each other.
+                _ if one.solid && other.solid => None,
                 // Without an inside, only what goes through counts.
                 _ => one.crossing(other, &trouble),
             };
@@ -162,7 +202,7 @@ pub fn inspect<E>(
         }
     }
     report.pairs.sort_by_key(|pair| pair.parts);
-    find_rests(&all, &mut report, check)?;
+    find_support(&all, &mut report, check)?;
     Ok(report)
 }
 
@@ -173,7 +213,7 @@ impl Part<'_> {
             place: self.place,
             placed: &self.placed,
             pieces: &self.pieces,
-            solid: self.body.is_some(),
+            solid: self.solid,
         }
     }
 
@@ -223,108 +263,184 @@ impl Part<'_> {
             start.piece = homes[&key(&start.lowest)];
         }
     }
-
-    /// The pieces that a place is inside of.
-    fn around(&self, [x, y, z]: Point) -> Vec<usize> {
-        // A little aside, or the line down could follow a side of a triangle.
-        let (x, y) = (x + 1.37e-6, y + 0.83e-6);
-        let mut turns: HashMap<u32, i32> = HashMap::new();
-        let low = [x, y, f64::NEG_INFINITY];
-        let _ = self.placed.boxes.meeting(low, [x, y, z], &mut |number| {
-            let triangle = &self.placed.triangles[number as usize];
-            let [a, b, c] = triangle.map(|corner| [corner[0] - x, corner[1] - y]);
-            let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
-            let shares = [cross(b, c), cross(c, a), cross(a, b)];
-            let whole: f64 = shares.iter().sum();
-            if whole != 0.0 && shares.iter().all(|share| share * whole.signum() > 0.0) {
-                let there = (0..3).map(|i| shares[i] / whole * triangle[i][2]);
-                if there.sum::<f64>() < z {
-                    let up = (whole > 0.0) != self.place.mirrors();
-                    *turns.entry(self.pieces[number as usize]).or_default() +=
-                        if up { -1 } else { 1 };
-                }
-            }
-            ControlFlow::<()>::Continue(())
-        });
-        let inside = turns.into_iter().filter(|(_, turns)| *turns > 0);
-        inside.map(|(piece, _)| piece as usize).collect()
-    }
 }
 
-/// Finds the raised pieces that stand on something that starts lower, or in it.
-fn find_rests<E>(
+/// Finds out for each raised piece whether something lower holds it up, and if not, what's below it.
+fn find_support<E>(
     parts: &[Part<'_>],
     report: &mut Report,
     check: &dyn Fn() -> Result<(), E>,
 ) -> Result<(), E> {
-    let bottom = |report: &Report, (part, piece): (usize, usize)| {
-        report.parts[part].pieces[piece].bounds.min[2]
-    };
-    let mut resting: Vec<(usize, usize)> = Vec::new();
-    let own = report.parts.iter().enumerate();
-    let own = own.map(|(part, report)| ([part, part], &report.trouble));
-    let pairs = report.pairs.iter().map(|pair| (pair.parts, &pair.trouble));
-    for ([one, other], trouble) in own.chain(pairs) {
-        check()?;
-        for [a, b] in trouble.pairs() {
-            for (upper, lower) in [((one, *a), (other, *b)), ((other, *b), (one, *a))] {
-                let home = |(part, triangle): (usize, u32)| {
-                    (part, parts[part].pieces[triangle as usize] as usize)
-                };
-                let corners = |(part, triangle): (usize, u32)| {
-                    &parts[part].placed.triangles[triangle as usize]
-                };
-                let height = bottom(report, home(upper));
-                if bottom(report, home(lower)) < height - NEAR
-                    && stands(corners(upper), corners(lower), height)
-                {
-                    resting.push(home(upper));
-                }
+    let bottoms = report.parts.iter().map(|part| {
+        let bottoms = part.pieces.iter().map(|piece| piece.bounds.min[2]);
+        bottoms.collect::<Vec<_>>()
+    });
+    let bottoms: Vec<_> = bottoms.collect();
+    for (own, part) in parts.iter().enumerate() {
+        // The triangles that go all the way down, for each raised piece.
+        let mut lowest: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for ((number, triangle), piece) in (0..).zip(&part.placed.triangles).zip(&part.pieces) {
+            let bottom = bottoms[own][*piece as usize];
+            let raised = report.parts[own].pieces[*piece as usize].raised;
+            if raised && triangle.iter().any(|corner| corner[2] <= bottom + NEAR) {
+                lowest.entry(*piece).or_default().push(number);
             }
         }
-    }
-    for (part, piece) in resting {
-        let piece = &mut report.parts[part].pieces[piece];
-        piece.rests = piece.raised;
-    }
-
-    for (part, own) in parts.iter().enumerate() {
-        let mut lowest: HashMap<usize, Vec<Point>> = HashMap::new();
-        for (triangle, piece) in own.placed.triangles.iter().zip(&own.pieces) {
-            let known = &report.parts[part].pieces[*piece as usize];
-            if !known.raised || known.rests {
-                continue;
-            }
-            for corner in triangle {
-                if corner[2] <= known.bounds.min[2] + NEAR {
-                    let corners = lowest.entry(*piece as usize).or_default();
-                    if corners.len() < LOWEST && !corners.contains(corner) {
-                        corners.push(*corner);
-                    }
-                }
-            }
-        }
-        for (piece, corners) in lowest {
+        for (piece, triangles) in lowest {
             check()?;
-            let height = bottom(report, (part, piece));
-            let inside = corners.into_iter().any(|corner| {
-                parts.iter().enumerate().any(|(other, around)| {
-                    around.around(corner).into_iter().any(|home| {
-                        (other, home) != (part, piece)
-                            && bottom(report, (other, home)) < height - NEAR
-                    })
-                })
-            });
-            report.parts[part].pieces[piece].rests = inside;
+            let support = Support {
+                parts,
+                bottoms: &bottoms,
+                own,
+                piece,
+                triangles: triangles
+                    .iter()
+                    .map(|number| part.placed.triangles[*number as usize])
+                    .collect(),
+            };
+            let held = support.is_held(check)?;
+            let piece = &mut report.parts[own].pieces[piece as usize];
+            (piece.held, piece.below) = (held, None);
+            if !held {
+                piece.below = support.next_below();
+            }
         }
     }
     Ok(())
 }
 
-/// Whether one of two triangles that touch is at the bottom of its piece, which is this high, and
-/// on the other one rather than beside it.
-fn stands(upper: &Triangle, lower: &Triangle, height: f64) -> bool {
-    let flat = |triangle: &Triangle| triangle.map(|[x, y, _]| [x, y, 0.0]);
-    upper.iter().any(|corner| corner[2] <= height + NEAR)
-        && relation(&flat(upper), &flat(lower)) == Relation::Overlap
+/// What may hold up a piece.
+struct Support<'a> {
+    parts: &'a [Part<'a>],
+    /// How low each piece of each part goes.
+    bottoms: &'a [Vec<f64>],
+    /// The piece it's about, and the part that has it.
+    own: usize,
+    piece: u32,
+    /// Its triangles that go all the way down.
+    triangles: Vec<Triangle>,
+}
+
+impl Support<'_> {
+    fn bottom(&self) -> f64 {
+        self.bottoms[self.own][self.piece as usize]
+    }
+
+    /// Whether this piece is another one, and starts lower.
+    fn is_lower(&self, part: usize, piece: u32) -> bool {
+        let itself = (part, piece) == (self.own, self.piece);
+        !itself && self.bottoms[part][piece as usize] < self.bottom() - NEAR
+    }
+
+    /// Whether anything does. A level face only has to rest on something somewhere: if the rest of
+    /// it hangs, that's found as such. An edge or a point needs something everywhere, or a long arm
+    /// would count as held by what it's stuck in.
+    fn is_held<E>(&self, check: &dyn Fn() -> Result<(), E>) -> Result<bool, E> {
+        let all = || self.triangles.iter();
+        let flat: Vec<_> = all().filter(|triangle| level(triangle).is_some()).collect();
+        if flat.is_empty() {
+            for corner in self.corners() {
+                check()?;
+                if !self.holds(corner) {
+                    return Ok(false);
+                }
+            }
+            return Ok(true);
+        }
+        for (number, face) in flat.iter().enumerate() {
+            if number.is_multiple_of(64) {
+                check()?;
+            }
+            if self.rests(face) {
+                return Ok(true);
+            }
+        }
+        // If it's inside something altogether, no surface comes near.
+        Ok(some(&flat).any(|face| self.is_inside(middle(face))))
+    }
+
+    /// Its lowest corners.
+    fn corners(&self) -> Vec<Point> {
+        let mut corners: Vec<Point> = self.triangles.iter().flatten().copied().collect();
+        corners.retain(|corner| corner[2] <= self.bottom() + NEAR);
+        corners.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+        corners.dedup();
+        some(&corners).copied().collect()
+    }
+
+    /// Calls `visit` with every triangle of lower pieces near this box.
+    fn near(&self, low: Point, high: Point, mut visit: impl FnMut(&Part<'_>, u32) -> bool) -> bool {
+        let (low, high) = (low.map(|v| v - NEAR), high.map(|v| v + NEAR));
+        self.parts.iter().enumerate().any(|(number, part)| {
+            let found = part.placed.boxes.meeting(low, high, &mut |triangle| {
+                let lower = self.is_lower(number, part.pieces[triangle as usize]);
+                if lower && visit(part, triangle) {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            });
+            found.is_break()
+        })
+    }
+
+    /// Whether a level face at the bottom lies on something lower, or something comes up into it.
+    fn rests(&self, face: &Triangle) -> bool {
+        let bound = |pick: fn(f64, f64) -> f64| {
+            [0, 1, 2].map(|axis| face.iter().map(|c| c[axis]).reduce(pick).unwrap_or(0.0))
+        };
+        let flat = |triangle: &Triangle| triangle.map(|[x, y, _]| [x, y, 0.0]);
+        self.near(bound(f64::min), bound(f64::max), |part, number| {
+            let other = &part.placed.triangles[number as usize];
+            match relation(face, other) {
+                Relation::Crossing if depth(face, other) > NEAR => true,
+                Relation::Apart if gap(face, other) > NEAR => false,
+                // Beside it isn't below it.
+                _ => relation(&flat(face), &flat(other)) == Relation::Overlap,
+            }
+        })
+    }
+
+    /// Whether a corner at the bottom stands on something lower, or is in it.
+    fn holds(&self, corner: Point) -> bool {
+        const UPRIGHT: f64 = 0.02;
+        let on = self.near(corner, corner, |part, number| {
+            let other = &part.placed.triangles[number as usize];
+            let lies = facing(other).is_some_and(|facing| facing[2].abs() > UPRIGHT);
+            lies && from_triangle(corner, other) <= NEAR
+        });
+        on || self.is_inside(corner)
+    }
+
+    fn is_inside(&self, place: Point) -> bool {
+        self.parts.iter().enumerate().any(|(number, part)| {
+            let counts = |triangle: u32| {
+                let piece = part.pieces[triangle as usize];
+                self.is_lower(number, piece) && !part.open[piece as usize]
+            };
+            turns(&part.placed, part.place.mirrors(), place, counts) > 0
+        })
+    }
+
+    /// How high the next thing below goes.
+    fn next_below(&self) -> Option<f64> {
+        let flat = self.triangles.iter().filter(|face| level(face).is_some());
+        let flat: Vec<Point> = flat.map(middle).collect();
+        let corners = self.corners();
+        let places = some(&flat).chain(&corners);
+        let found = places.flat_map(|place| {
+            self.parts.iter().enumerate().filter_map(|(number, part)| {
+                next_below(&part.placed, *place, |triangle| {
+                    (number, part.pieces[triangle as usize]) != (self.own, self.piece)
+                })
+            })
+        });
+        found.reduce(f64::max)
+    }
+}
+
+/// Not more than are needed to get an idea, spread over all of them.
+fn some<T>(all: &[T]) -> impl Iterator<Item = &T> {
+    const LOOKS: usize = 64;
+    all.iter().step_by(all.len().div_ceil(LOOKS).max(1))
 }

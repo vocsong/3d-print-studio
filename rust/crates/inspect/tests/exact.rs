@@ -385,6 +385,198 @@ fn every_place_on_a_part_with_a_hole_across_it_is_exact() {
     assert!(kinds.iter().all(|kind| *kind > 60), "{kinds:?}");
 }
 
+/// Numbers that look random, but are the same every time.
+struct Numbers(u64);
+
+impl Numbers {
+    fn below(&mut self, limit: u64) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((self.0 >> 33) % limit) as f64
+    }
+
+    /// A block or a rod, with a few of each added or taken away, and maybe rounded corners.
+    fn solid(&mut self) -> Option<Solid> {
+        let base = [
+            30.0 + self.below(20),
+            30.0 + self.below(20),
+            8.0 + self.below(20),
+        ];
+        let mut solid = if self.below(3) == 0.0 {
+            Solid::cylinder([20.0, 20.0, 0.0], [0.0, 0.0, base[2]], base[0] / 2.0).ok()?
+        } else {
+            let block = Solid::cuboid(base).ok()?;
+            let round = 2.0 + self.below(6);
+            if self.below(2) == 0.0 {
+                block.fillet_upright_edges(round).ok()?
+            } else {
+                block
+            }
+        };
+        for _ in 0..1 + self.below(4) as usize {
+            let axis = self.below(3) as usize;
+            let mut start = [0, 1, 2].map(|i| self.below(base[i] as u64 + 1));
+            start[axis] -= self.below(20);
+            let mut along = [0.0; 3];
+            along[axis] = 15.0 + self.below(60);
+            let tool = match self.below(6) as u32 {
+                0..4 => Solid::cylinder(start, along, 1.5 + self.below(28) / 2.0),
+                4 => Solid::sphere(3.0 + self.below(8)).and_then(|ball| {
+                    let [x, y, z] = start;
+                    ball.placed(&[[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, z]])
+                }),
+                _ => {
+                    let size = [0, 1, 2].map(|_| 3.0 + self.below(15));
+                    Solid::cuboid(size).and_then(|block| {
+                        let [x, y, z] = start;
+                        block.placed(&[[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, z]])
+                    })
+                }
+            };
+            let tool = tool.ok()?;
+            solid = if self.below(3) == 0.0 {
+                let mut joined = Solid::join(&[solid, tool]).ok()?;
+                if joined.len() > 1 {
+                    return None;
+                }
+                joined.remove(0)
+            } else {
+                solid.cut(&tool).ok()?
+            };
+        }
+        Some(solid)
+    }
+}
+
+/// The CAD shape knows what each triangle is a part of. So what the triangles alone say can be
+/// checked: they may know less, but nothing else.
+#[test]
+fn triangles_never_say_something_that_isnt_so() {
+    let mut numbers = Numbers(number_from("STUDIO_SEED", 61));
+    let (mut round, mut flat, mut unknown) = (0, 0, [0; 3]);
+    let mut wrong: Vec<String> = Vec::new();
+    for shape in 0..number_from("STUDIO_SHAPES", 60) {
+        let Some(solid) = numbers.solid() else {
+            continue;
+        };
+        let Ok(mesh) = mesh_of(&solid) else { continue };
+        let surface = Surface::new(Arc::new(mesh));
+        let count = surface.mesh().triangles().len() as u32;
+        for triangle in (numbers.below(7) as u32..count).step_by((count / 25).max(1) as usize) {
+            let corners = surface.corners(triangle, &Transform::IDENTITY);
+            let Some(exact) = solid.side_of(corners).filter(|_| !is_sliver(corners)) else {
+                continue;
+            };
+            let rough = side(&surface, triangle, &Transform::IDENTITY).map(|found| found.side);
+            let at = facing(corners).1;
+            let what =
+                format!("shape {shape}, triangle {triangle} at {at:.3}: {rough:?} is {exact:?}");
+            let near = |area: f64| (area - exact.area).abs() < 0.03 * exact.area + 0.5;
+            match (rough, exact.form) {
+                (None, form) => {
+                    let kind = match form {
+                        studio_cad::SideForm::Round { .. } => 0,
+                        studio_cad::SideForm::Flat { .. } => 1,
+                        studio_cad::SideForm::Other => 2,
+                    };
+                    unknown[kind] += 1;
+                }
+                (
+                    Some(Side {
+                        form:
+                            Form::Round {
+                                radius,
+                                whole,
+                                hollow,
+                                ..
+                            },
+                        area,
+                    }),
+                    studio_cad::SideForm::Round {
+                        radius: real,
+                        whole: all,
+                        hollow: hole,
+                        ..
+                    },
+                ) => {
+                    // A sliver that nearly closes it can be too thin to be sure about. Then it isn't
+                    // called whole.
+                    let same = (radius - real).abs() < 0.02 && hollow == hole && (all || !whole);
+                    // Where something cuts a hole in two, the pieces can still touch.
+                    let pieces = || near(area + exact.area - all_of(&solid, &surface, &exact));
+                    if !same || !near(area) && !pieces() {
+                        wrong.push(what);
+                    }
+                    round += 1;
+                }
+                (
+                    Some(Side {
+                        form: Form::Flat { facing, .. },
+                        area,
+                    }),
+                    studio_cad::SideForm::Flat { facing: real },
+                ) => {
+                    let same = DVec3::from(facing).dot(DVec3::from(real));
+                    if same <= 0.9999 || !near(area) {
+                        wrong.push(what);
+                    }
+                    flat += 1;
+                }
+                _ => wrong.push(what),
+            }
+        }
+    }
+    println!("{round} round, {flat} flat, {unknown:?} unknown");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let silent = unknown[0] + unknown[1];
+    assert!(
+        round > 200 && flat > 300 && silent * 10 < round + flat,
+        "{round} {flat} {unknown:?}"
+    );
+}
+
+/// The area of everything that's on the same cylinder as a round side.
+fn all_of(solid: &Solid, surface: &Surface, side: &studio_cad::Side) -> f64 {
+    let cylinder = |side: &studio_cad::Side| match side.form {
+        studio_cad::SideForm::Round {
+            axis, on, radius, ..
+        } => Some((DVec3::from(axis), DVec3::from(on), radius)),
+        _ => None,
+    };
+    let (axis, on, radius) = cylinder(side).unwrap();
+    let mut areas: Vec<f64> = Vec::new();
+    for triangle in 0..surface.mesh().triangles().len() as u32 {
+        let found = solid.side_of(surface.corners(triangle, &Transform::IDENTITY));
+        let Some((found, (_, there, other))) =
+            found.and_then(|side| Some((side, cylinder(&side)?)))
+        else {
+            continue;
+        };
+        let away = (there - on).reject_from_normalized(axis).length();
+        let known = areas.iter().any(|area| (area - found.area).abs() < 1e-6);
+        if away < 1e-6 && (other - radius).abs() < 1e-6 && !known {
+            areas.push(found.area);
+        }
+    }
+    areas.iter().sum()
+}
+
+/// Whether a triangle is so narrow that nobody could click on it. Such a piece of a flat side can
+/// be on the circle of the rounded edge next to it.
+fn is_sliver(corners: [[f64; 3]; 3]) -> bool {
+    let [a, b, c] = corners.map(DVec3::from);
+    let longest = a.distance(b).max(b.distance(c)).max(c.distance(a));
+    (b - a).cross(c - a).length() < 0.1 * longest
+}
+
+/// To look further than usual, set `STUDIO_SEED` and `STUDIO_SHAPES` to other numbers.
+fn number_from(name: &str, usual: u64) -> u64 {
+    let set = std::env::var(name).ok();
+    set.and_then(|set| set.parse().ok()).unwrap_or(usual)
+}
+
 #[test]
 fn what_has_no_exact_numbers_says_why() {
     let library = Library::new();

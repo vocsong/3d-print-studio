@@ -2,10 +2,11 @@
 //! under it. Also what two parts have in common.
 
 use crate::{
-    boxes::Boxes,
     distance::{facing, from_triangle, middle},
     groups::Groups,
+    inside::turns,
     relation::{Point, Triangle},
+    surface::Placed,
 };
 use clipper2_rust::{
     ClipType, EndType, FillRule, JoinType, PathD, PathsD, Point as FlatPoint, PolyTreeD,
@@ -29,6 +30,11 @@ const SPARE: f64 = 0.002;
 const PAD: f64 = 0.001;
 /// Room for rounding, for what reaches a cut.
 const REACH: f64 = 0.001;
+/// To see what starts between two cuts, it looks this much further on both sides. Otherwise
+/// something that starts exactly at the height of a cut would belong to neither.
+const FURTHER: f64 = 0.01;
+/// What leans is somewhere else that much further. This is as far as it can be, in millimetres.
+const LEANS: f64 = 0.2;
 /// Two parts go into each other if a ball this wide, in millimetres, fits in what they have in
 /// common. A round shape is made of flat sides, so a pin that fits its hole exactly still sticks
 /// out here and there, and that's no more than this.
@@ -81,6 +87,11 @@ pub struct Body {
 }
 
 impl Body {
+    /// Both parts have to be this near each other for anything to be in both.
+    pub fn is_near(one: &Bounds, other: &Bounds) -> bool {
+        (0..3).all(|axis| one.min[axis] <= other.max[axis] && other.min[axis] <= one.max[axis])
+    }
+
     /// `None` if it isn't closed, or some of its faces look the wrong way. Then there's no telling
     /// what's inside.
     pub fn new(mesh: &Mesh, place: &Transform) -> Option<Self> {
@@ -111,15 +122,14 @@ impl Body {
         };
         let lumps = Lumps::new(&corners, &triangles);
         let placed = |triangle: &[u32; 3]| triangle.map(|corner| lumps.corners[corner as usize]);
-        let faces: Vec<Triangle> = triangles.iter().map(placed).collect();
-        let boxes = Boxes::new(&faces);
+        let faces = Placed::with(triangles.iter().map(placed).collect());
         let mut shared: BTreeMap<usize, Bounds> = BTreeMap::new();
-        for (number, (face, corners)) in faces.iter().zip(&triangles).enumerate() {
+        for (number, (face, corners)) in faces.triangles.iter().zip(&triangles).enumerate() {
             if number.is_multiple_of(1024) {
                 check()?;
             }
             let lump = lumps.of[corners[0] as usize];
-            if !shared.contains_key(&lump) && has_room(face, &faces, &boxes) {
+            if !shared.contains_key(&lump) && has_room(face, &faces) {
                 shared.insert(lump, lumps.bounds[&lump]);
             }
         }
@@ -129,8 +139,8 @@ impl Body {
     /// What begins between two cuts, out of what the upper one shows in these places.
     fn starts(&self, from: f64, to: f64, spots: &[Spot]) -> Vec<Start> {
         let up = [0.0, 0.0, 1.0];
-        let between = self.solid.split(up, from);
-        let between = between.and_then(|(above, _)| above.split(up, to));
+        let between = self.solid.split(up, from - FURTHER);
+        let between = between.and_then(|(above, _)| above.split(up, to + FURTHER));
         let Ok((corners, triangles)) = between.and_then(|(_, below)| below.mesh()) else {
             return Vec::new();
         };
@@ -151,7 +161,7 @@ impl Body {
         }
         let holds = |top: &Bounds, spot: &Spot| {
             (0..2).all(|axis| {
-                top.min[axis] - REACH <= spot.low[axis] && spot.high[axis] <= top.max[axis] + REACH
+                top.min[axis] - LEANS <= spot.low[axis] && spot.high[axis] <= top.max[axis] + LEANS
             })
         };
         let size = |bounds: &Bounds| bounds.size()[0] * bounds.size()[1];
@@ -162,8 +172,9 @@ impl Body {
             let Some((lump, _)) = nearest else {
                 continue;
             };
-            let bounds = lumps.bounds[lump];
-            if bounds.min[2] > from + REACH {
+            let mut bounds = lumps.bounds[lump];
+            if bounds.min[2] > from - FURTHER + REACH {
+                bounds.max[2] = to.max(bounds.min[2]);
                 let start = Start {
                     lowest: lowest[lump],
                     bounds,
@@ -217,22 +228,23 @@ impl Lumps {
 }
 
 /// Whether a ball of [`THICK`] fits in a closed shape so that it touches this face in the middle.
-fn has_room(face: &Triangle, faces: &[Triangle], boxes: &Boxes) -> bool {
+fn has_room(face: &Triangle, faces: &Placed) -> bool {
     let Some(facing) = facing(face) else {
         return false;
     };
     let (middle, radius) = (middle(face), THICK / 2.0);
     let ball: Point = std::array::from_fn(|axis| middle[axis] - facing[axis] * radius);
     let (low, high) = (ball.map(|v| v - radius), ball.map(|v| v + radius));
-    let blocked = boxes.meeting(low, high, &mut |number| {
+    let blocked = faces.boxes.meeting(low, high, &mut |number| {
         // The face itself is exactly as far as the ball reaches.
-        if from_triangle(ball, &faces[number as usize]) < radius * 0.98 {
+        if from_triangle(ball, &faces.triangles[number as usize]) < radius * 0.98 {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
         }
     });
-    blocked.is_continue()
+    // If the shape is so thin that its other side is right behind this face, the ball is beyond it.
+    blocked.is_continue() && turns(faces, false, ball, |_| true) > 0
 }
 
 /// One area with its holes.
