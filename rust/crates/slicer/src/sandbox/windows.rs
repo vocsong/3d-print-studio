@@ -277,7 +277,13 @@ fn surroundings(stage: &Path, windows: &Path) -> io::Result<BTreeMap<&'static st
 /// Lets the program use `stage`, and marks everything there as not to be trusted.
 fn open_stage(stage: &Path, sid: &str, windows: &Path) -> io::Result<()> {
     let grant = format!("*{sid}:(OI)(CI)M");
-    for change in [["/grant", &grant], ["/setintegritylevel", "(OI)(CI)L"]] {
+    for change in [
+        // Its owner. Only they may set the mark below, and on a second drive not even they may unless
+        // it says so.
+        ["/grant", "*S-1-3-4:(OI)(CI)F"],
+        ["/grant", &grant],
+        ["/setintegritylevel", "(OI)(CI)L"],
+    ] {
         let status = Command::new(windows.join("System32").join("icacls.exe"))
             .arg(stage)
             .args(change)
@@ -291,7 +297,9 @@ fn open_stage(stage: &Path, sid: &str, windows: &Path) -> io::Result<()> {
             .stderr(Stdio::null())
             .status()?;
         if !status.success() {
-            return Err(io::Error::other("the folder couldn't be prepared"));
+            return Err(io::Error::other(
+                "the folder couldn't be prepared, which needs a drive with the NTFS format",
+            ));
         }
     }
     Ok(())
