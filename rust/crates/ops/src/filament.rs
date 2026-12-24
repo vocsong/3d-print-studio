@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use studio_core::{Changes, Error, JobId, Owned, Record, RecordId, Store};
 use studio_printer::{
     link::{Doing, Tray},
-    records::{PRINTER, PrintRecord, PrinterRecord},
+    records::{Kind, PRINTER, PrintRecord, PrinterRecord},
 };
 use studio_slicer::{SliceRequest, Summary, slice_request, slice_result};
 
@@ -131,6 +131,8 @@ pub struct Used {
     pub electricity: Option<f64>,
     /// The user said that it was printed, because no printer did.
     pub by_hand: bool,
+    /// Only the simulator printed it, so this is what it would have taken. It doesn't count.
+    pub simulated: bool,
 }
 
 impl Used {
@@ -192,14 +194,24 @@ pub fn used(store: &Store) -> Result<Vec<Owned<Used>>, Error> {
     store.every_record(USED)
 }
 
-fn take(
-    changes: &Changes<'_>,
-    owner: Option<RecordId>,
+/// What a print is made of.
+struct Taken {
     slice: JobId,
+    /// How much of it was printed, from 0 to 1.
     share: f64,
     spool: Option<RecordId>,
     at: f64,
-) -> Result<(), Error> {
+    simulated: bool,
+}
+
+fn take(changes: &Changes<'_>, owner: Option<RecordId>, taken: Taken) -> Result<(), Error> {
+    let Taken {
+        slice,
+        share,
+        spool,
+        at,
+        simulated,
+    } = taken;
     let job = changes.job(slice)?;
     let (SliceRequest { name, .. }, slice) = (slice_request(&job)?, slice_result(&job)?);
     let Summary { grams, seconds, .. } = slice.summary;
@@ -207,7 +219,7 @@ fn take(
     let mut spool = spool
         .map(|id| changes.record::<Spool>(SPOOL, id))
         .transpose()?;
-    if let Some(spool) = &mut spool {
+    if let Some(spool) = spool.as_mut().filter(|_| !simulated) {
         spool.body.left = (spool.body.left - grams).max(0.0);
         changes.set_record(SPOOL, spool.id, &spool.body)?;
     }
@@ -225,6 +237,7 @@ fn take(
         filament,
         electricity,
         by_hand: owner.is_none(),
+        simulated,
     };
     changes.add_record(USED, owner, &used)?;
     Ok(())
@@ -250,6 +263,7 @@ pub fn print_ended(
         _ => 1.0,
     };
     let known = changes.record::<PrinterRecord>(PRINTER, printer)?;
+    let simulated = known.body.kind == Kind::Simulator;
     let known = known.body.spools.trays;
     let place = print.body.trays.first();
     let mut trays = known.iter().flatten();
@@ -259,8 +273,14 @@ pub fn print_ended(
         let mut spools = spools.iter();
         spools.find(|spool| spool.body.is_in(printer, tray))
     });
-    let (slice, spool) = (JobId(print.body.slice), spool.map(|spool| spool.id));
-    take(changes, Some(print.id), slice, share, spool, seen.at)
+    let taken = Taken {
+        slice: JobId(print.body.slice),
+        share,
+        spool: spool.map(|spool| spool.id),
+        at: seen.at,
+        simulated,
+    };
+    take(changes, Some(print.id), taken)
 }
 
 /// Notes that this slice was printed, although Studio didn't send it anywhere. `print` is a print from
@@ -277,13 +297,20 @@ pub fn printed_elsewhere(
     {
         return Err(refuse("Studio knows already what that print was."));
     }
-    take(changes, print, slice, 1.0, spool, at)
+    let taken = Taken {
+        slice,
+        share: 1.0,
+        spool,
+        at,
+        simulated: false,
+    };
+    take(changes, print, taken)
 }
 
 /// Takes such a note back, and gives the filament back to its spool.
 pub fn forget_used(changes: &Changes<'_>, id: RecordId) -> Result<(), Error> {
     let used = changes.record::<Used>(USED, id)?.body;
-    if let Some(id) = used.spool.map(RecordId)
+    if let Some(id) = used.spool.map(RecordId).filter(|_| !used.simulated)
         && let Ok(mut spool) = changes.record::<Spool>(SPOOL, id)
     {
         spool.body.left = (spool.body.left + used.grams).min(MOST_GRAMS);
@@ -316,12 +343,14 @@ impl Together {
 }
 
 /// Adds up what ended at `since` or later, in seconds since 1970: all of it, and for each material.
+/// What was only simulated doesn't count.
 pub fn add_up<'a>(
     all: impl IntoIterator<Item = &'a Used>,
     since: f64,
 ) -> (Together, BTreeMap<String, Together>) {
     let (mut whole, mut each) = (Together::default(), BTreeMap::<String, Together>::new());
-    for used in all.into_iter().filter(|used| used.at >= since) {
+    let counts = |used: &&Used| used.at >= since && !used.simulated;
+    for used in all.into_iter().filter(counts) {
         whole.add(used);
         each.entry(used.material.clone()).or_default().add(used);
     }
