@@ -175,9 +175,6 @@ impl One {
             }
             State::Done(Exported { notes }) => {
                 ui.label(format!("{name} is saved."));
-                for note in notes {
-                    ui.weak(note);
-                }
                 let mut keep = true;
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("Show in folder").clicked() {
@@ -187,6 +184,10 @@ impl One {
                 });
                 if let Some(problem) = &self.problem {
                     ui.colored_label(theme::ERROR, format!("The folder didn't open. {problem}"));
+                }
+                // Below the buttons, because there can be more than fits in a small window.
+                for note in notes {
+                    ui.weak(note);
                 }
                 keep
             }

@@ -674,7 +674,7 @@ impl eframe::App for StudioApp {
             .inner_margin(Margin::symmetric(14, 20));
         Panel::left("sections")
             .resizable(false)
-            .exact_size(168.0)
+            .exact_size(184.0)
             .frame(side)
             .show(ui, |ui| {
                 ui.label(RichText::new(TITLE).strong().size(17.0));
@@ -688,6 +688,7 @@ impl eframe::App for StudioApp {
                         search_now = true;
                     }
                     ui.add_space(6.0);
+                    ui.spacing_mut().item_spacing.y = 2.0;
                     let here = matches!(self.page, Page::Library);
                     if ui.selectable_label(here, "Library").clicked() {
                         go = Some(Go::Library);
