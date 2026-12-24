@@ -10,6 +10,7 @@ mod library;
 mod print;
 mod printers;
 mod project;
+mod reach;
 mod shapes;
 mod slices;
 mod text;
@@ -17,6 +18,7 @@ mod theme;
 mod view;
 
 pub use engine::{Engine, Slicer, Wake};
+pub use reach::{LookAt, Reach};
 
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};

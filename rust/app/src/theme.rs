@@ -104,11 +104,21 @@ pub fn chip(ui: &mut Ui, text: &str) {
 
 /// A label above a text box, joined so screen readers say the label.
 pub fn field(ui: &mut Ui, label: &str, text: &mut String, limit: usize) -> Response {
+    text_box(ui, label, text, limit, false)
+}
+
+/// The same for something that nobody should read over the user's shoulder.
+pub fn secret_field(ui: &mut Ui, label: &str, text: &mut String, limit: usize) -> Response {
+    text_box(ui, label, text, limit, true)
+}
+
+fn text_box(ui: &mut Ui, label: &str, text: &mut String, limit: usize, secret: bool) -> Response {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 3.0;
         let label = ui.small(label);
         ui.add(
             egui::TextEdit::singleline(text)
+                .password(secret)
                 .char_limit(limit)
                 .desired_width(f32::INFINITY)
                 .margin(Margin::symmetric(8, 7)),

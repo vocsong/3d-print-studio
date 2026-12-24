@@ -171,7 +171,9 @@ impl fmt::Display for Obstacle {
             }
             Self::NotNow => "That isn't the next step.",
             Self::Gone => "That printer isn't there any more.",
-            Self::Serial => "A serial number has letters and digits only. It's on the printer's screen.",
+            Self::Serial => {
+                "A serial number has letters and digits only. It's on the printer's screen."
+            }
             Self::KnownPrinter => "Studio has this printer already.",
             Self::Address => {
                 "Fill in the printer's address in your own network, such as 192.168.1.20."

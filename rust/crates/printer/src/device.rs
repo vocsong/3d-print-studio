@@ -5,11 +5,11 @@ use crate::{
     link::{Abilities, Action, Answer, Contact, Doing, Look, Mark, Place, Receipt, Tray, Trouble},
     obstacle::Obstacle,
     records::{
-        CARE, CareRecord, CareStep, CheckedSpool, ELSEWHERE, ElsewhereRecord, Facts, Kind, ORDER,
-        OrderRecord, OrderSent, Outcome, PRINT, PRINTER, PrintRecord, PrinterRecord, Seen, Spools,
-        Stage,
+        Address, CARE, CareRecord, CareStep, CheckedSpool, ELSEWHERE, ElsewhereRecord, Facts, Kind,
+        ORDER, OrderRecord, OrderSent, Outcome, PRINT, PRINTER, PrintRecord, PrinterRecord, Seen,
+        Spools, Stage,
     },
-    simulator,
+    report, simulator,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;

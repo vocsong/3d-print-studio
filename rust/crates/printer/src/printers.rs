@@ -6,9 +6,10 @@ use crate::{
     device::{Basis, Device},
     link::{Action, Answer, Change, Declined, Doing, Link, Mark, Picture, Place, Start},
     obstacle::Obstacle,
+    p2s,
     records::{
-        CareRecord, CareStep, CheckedSpool, ELSEWHERE, ElsewhereRecord, Facts, Kind, OrderRecord,
-        PRINT, PRINTER, PrintRecord, PrinterRecord, Spools, Stage, Verdict,
+        Address, CareRecord, CareStep, CheckedSpool, ELSEWHERE, ElsewhereRecord, Facts, Kind,
+        OrderRecord, PRINT, PRINTER, PrintRecord, PrinterRecord, Spools, Stage, Verdict,
     },
 };
 use std::{
@@ -22,7 +23,7 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-use studio_core::{AssetId, Error, JobId, Record, RecordId, Store};
+use studio_core::{AssetId, Error, JobId, Record, RecordId, Secret, Secrets, Store};
 use studio_slicer::slice_result;
 
 /// How often to look for news.

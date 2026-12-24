@@ -7,7 +7,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
-use studio_core::{JobId, RecordId, Store};
+use studio_core::{JobId, MemorySecrets, RecordId, Store};
 use studio_printer::{
     Basis, Clock, Obstacle, Printers, View,
     link::{
@@ -156,8 +156,9 @@ impl Shop {
                 before_order: before_order.clone(),
             }) as Box<dyn Link>
         });
+        let keys = Arc::new(MemorySecrets::default());
         let printers =
-            Printers::open_without_threads(store.clone(), connect, clock, Arc::new(|| {}));
+            Printers::open_without_threads(store.clone(), keys, connect, clock, Arc::new(|| {}));
         (self.store, self.printers) = (Some(store), Some(printers.unwrap()));
     }
 

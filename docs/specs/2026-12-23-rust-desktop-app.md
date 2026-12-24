@@ -151,6 +151,8 @@ History lists every import and every slice, with a way back to it. A slice that 
 
 Printers follow the Python version's rules, and one of them comes before all others: an order that may have reached a printer is never sent again. Studio notes that it's about to send one before it does. If it isn't clear afterwards what became of it, because an answer got lost or the computer went off, everything else for that printer waits until the printer shows the print or somebody has looked. A print only starts after somebody said that the plate is clear and the spool is the right one, and any change at the printer in the meantime asks again. Studio lists everything that's in the way at once; Python stops at the first thing. The spools for a waiting print can be changed, where Python needs a new entry. If a print ends while Studio isn't looking, it says so; in Python such a print goes on forever. The simulated printer lets time pass, so its prints end by themselves.
 
+A P2S can only be watched, as in the Python version, and that hasn't been tried with a real one. Studio has no code that could send it a file or an order. It connects to a private address only, and to nothing but the one certificate that the user confirmed; the access code isn't sent before that's certain. In the Python version the user types that certificate's fingerprint. Here Studio reads it from the printer, shows it with the serial number that's in it, and waits until the user says that it's their printer. The access code is kept in the system's password store and nowhere else.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs
@@ -161,7 +163,7 @@ Printers follow the Python version's rules, and one of them comes before all oth
 - [x] S8 Measurement and checks
 - [x] S9 Slicing and Prepare
 - [x] S10 Preview and history
-- [ ] S11 Printer
+- [x] S11 Printer
 - [ ] S12 Model search and AI
 - [ ] S13 Backup and diagnostics
 - [ ] S14 Installers
