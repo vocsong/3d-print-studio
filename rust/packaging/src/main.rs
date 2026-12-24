@@ -103,15 +103,18 @@ fn system() -> Result<String, Problem> {
         .to_owned())
 }
 
-/// Where the CAD library was unpacked while Studio was built. Its licence is there.
-fn find_cad(target: &Path) -> Result<PathBuf, Problem> {
+/// Where the licence of the CAD library is. The library was unpacked while Studio was built, and it
+/// looks different for each system.
+fn find_cad_licence(target: &Path) -> Result<PathBuf, Problem> {
     for folder in fs::read_dir(target)? {
         let folder = folder?.path();
-        if folder.join("LICENSE_LGPL_21.txt").is_file() {
-            return Ok(folder);
+        for place in [folder.join("share/doc/opencascade"), folder] {
+            if place.join("LICENSE_LGPL_21.txt").is_file() {
+                return Ok(place);
+            }
         }
     }
-    Err(format!("the CAD library isn't in {}", target.display()).into())
+    Err(format!("the CAD library's licence isn't in {}", target.display()).into())
 }
 
 fn package(arguments: &[String]) -> Result<(), Problem> {
@@ -141,7 +144,7 @@ fn package(arguments: &[String]) -> Result<(), Problem> {
         .join("release")
         .join(format!("vocs-3d-studio{ending}"));
     let notices = out.join("Notices.txt");
-    let count = notices::write(&root, &system()?, &find_cad(&target)?, &notices)?;
+    let count = notices::write(&root, &system()?, &find_cad_licence(&target)?, &notices)?;
     println!("the notices name {count} packages");
 
     let build = Build {
