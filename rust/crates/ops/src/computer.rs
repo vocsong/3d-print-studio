@@ -115,12 +115,9 @@ mod tests {
     #[test]
     fn it_knows_this_computer() {
         let said = computer();
-        let system = if cfg!(windows) {
-            "Windows 1"
-        } else {
-            "macOS 1"
-        };
-        assert!(said.starts_with(system), "{said}");
+        let system = if cfg!(windows) { "Windows " } else { "macOS " };
+        let version = said.strip_prefix(system).expect(&said);
+        assert!(version.starts_with(|c: char| c.is_ascii_digit()), "{said}");
         for part in [env::consts::ARCH, " processors", " GB of memory"] {
             assert!(said.contains(part), "{said}");
         }
