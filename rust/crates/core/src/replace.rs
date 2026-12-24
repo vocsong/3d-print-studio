@@ -4,7 +4,7 @@
 //! library. That happens the next time it opens, in steps that can each be done again, so it doesn't
 //! matter if the computer goes off in between. The old library is kept.
 
-use crate::{Error, Store, assets, create_private_dir, jobs};
+use crate::{Error, Store, assets, create_private_dir, jobs, unused::Kept};
 use rusqlite::Connection;
 use std::{
     fs::{self, File},
@@ -214,16 +214,17 @@ impl NewLibrary {
 }
 
 /// What belongs to a copy of the database.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Copied {
-    /// Fingerprint and size of every stored file, each once.
+    /// Fingerprint and size of every stored file, each once. None is deleted as long as this is there.
     pub files: Vec<(String, u64)>,
     pub projects: u64,
     /// When the copy was made, such as `2026-12-24T10:20:30Z`.
     pub now: String,
+    pub(crate) _kept: Kept,
 }
 
-fn files(db: &Connection) -> Result<Vec<(String, u64)>, Error> {
+pub(crate) fn files(db: &Connection) -> Result<Vec<(String, u64)>, Error> {
     let mut query = db.prepare("SELECT DISTINCT sha256, size FROM assets ORDER BY sha256")?;
     let files = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(files.collect::<Result<_, _>>()?)
@@ -342,10 +343,12 @@ impl Store {
             [],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
+        let (files, kept) = self.kept_files(&db)?;
         Ok(Copied {
-            files: files(&db)?,
+            files,
             projects,
             now,
+            _kept: kept,
         })
     }
 
