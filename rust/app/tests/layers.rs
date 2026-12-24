@@ -5,37 +5,14 @@ mod common;
 use common::*;
 use eframe::egui::{Key, accesskit::Role};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use std::{fs, path::Path};
+use std::fs;
 use studio_core::Store;
-use studio_slicer::{SLICE, SliceRequest, made_up_slice, queue_slice, save_slice};
-
-/// Slices the first plate of the only project, without a slicer: ten layers of a block and of a
-/// frame, whatever is on the plate.
-fn slice(folder: &Path) {
-    let store = Store::open(folder).unwrap();
-    let project = store.projects().unwrap().remove(0);
-    let request = SliceRequest {
-        project: project.id.0,
-        revision: project.current_revision,
-        plate: "1".to_owned(),
-        profile: "made-up-pla".to_owned(),
-        hash: String::new(),
-        accepted: false,
-        name: format!("Plate 1 of {}", project.title),
-    };
-    queue_slice(&store, &request).unwrap();
-    let job = store
-        .run_next_job(SLICE, |_| made_up_slice(&store), save_slice)
-        .unwrap()
-        .unwrap();
-    assert_eq!(job.error, None);
-}
 
 /// A window with a cube whose plate was sliced last time.
 fn sliced() -> (tempfile::TempDir, Window, Picked) {
     let (folder, window, _) = with_model("cube-binary.stl");
     drop(window);
-    slice(folder.path());
+    slice_plate(&Store::open(folder.path()).unwrap());
     let (mut window, picked) = open(folder.path());
     window.run_steps(3);
     click(&mut window, "Open cube-binary");

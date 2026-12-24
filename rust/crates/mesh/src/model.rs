@@ -238,12 +238,19 @@ pub(crate) fn is_visible(c: char) -> bool {
     matches!(c, '"' | '\'' | '\\') || format!("x{c}").escape_debug().count() == 2
 }
 
+/// A space that isn't the usual one. Line breaks and tabs aren't spaces here.
+fn is_odd_space(c: char) -> bool {
+    c != ' ' && c.is_whitespace() && !c.is_control() && !matches!(c, '\u{2028}' | '\u{2029}')
+}
+
 /// A name from a file, without anything invisible, or `default` if nothing is left.
 pub fn clean_name(name: Option<&str>, default: &str) -> String {
     let name: String = name
         .unwrap_or_default()
         .chars()
         .take(160)
+        // Such as the space that keeps two words on one line.
+        .map(|c| if is_odd_space(c) { ' ' } else { c })
         .filter(|c| is_visible(*c))
         .collect();
     match name.trim() {

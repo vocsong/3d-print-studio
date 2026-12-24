@@ -25,6 +25,17 @@ use studio_mesh::{
 /// gets this far, and with larger numbers there wouldn't be a next one.
 pub const MAX_NUMBER: u32 = 1_000_000_000;
 
+/// Names of parts in a sentence, such as "Cube", "Cube and Lid" or "Cube, Lid and 5 more parts".
+pub fn listed(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [one, other] => format!("{one} and {other}"),
+        [one, other, third] => format!("{one}, {other} and {third}"),
+        [one, other, rest @ ..] => format!("{one}, {other} and {} more parts", rest.len()),
+    }
+}
+
 /// Goes up when the saved form changes, so an older Studio won't misread a newer scene.
 pub const FORMAT: u32 = 1;
 pub const MAX_FILAMENTS: usize = 256;
@@ -178,6 +189,14 @@ impl fmt::Display for BadScene {
 impl std::error::Error for BadScene {}
 
 impl<F> Scene<F> {
+    /// The numbers of everything that has one.
+    fn numbers(&self) -> impl Iterator<Item = u32> {
+        let objects = self.objects.iter();
+        let objects = objects.flat_map(|object| [Some(object.id), object.group]);
+        let filaments = self.filaments.iter().map(|filament| Some(filament.id));
+        objects.chain(filaments).flatten()
+    }
+
     /// One plate with nothing on it, and a filament to start with.
     pub fn blank() -> Self {
         Self {
@@ -221,14 +240,8 @@ impl<F> Scene<F> {
                 && objects.len() == self.objects.len(),
             "two things in it have the same number",
         )?;
-        let groups = self.objects.iter().filter_map(|object| object.group);
-        let mut numbers = objects
-            .iter()
-            .copied()
-            .chain(groups)
-            .chain(filaments.iter().copied());
         need(
-            numbers.all(|number| number <= MAX_NUMBER),
+            self.numbers().all(|number| number <= MAX_NUMBER),
             "a number in it is too large",
         )?;
         for id in self.plates.iter().flat_map(|plate| &plate.objects) {

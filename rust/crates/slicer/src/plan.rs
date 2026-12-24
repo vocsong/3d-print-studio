@@ -7,7 +7,7 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use studio_mesh::{Role, Status};
-use studio_scene::{Object, Plate, Scene};
+use studio_scene::{Object, Plate, Scene, listed};
 
 const ELSEWHERE: &str = "Export a 3MF and slice it in Bambu Studio.";
 /// Names in messages. Longer ones are cut.
@@ -91,17 +91,6 @@ fn obstacles_of<F>(part: &Object<F>) -> Vec<Obstacle> {
     .into_iter()
     .filter_map(|(wrong, obstacle)| wrong.then_some(obstacle))
     .collect()
-}
-
-/// Such as "Cube", "Cube and Lid" or "Cube, Lid and 5 more parts".
-fn listed(names: &[String]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.clone(),
-        [one, other] => format!("{one} and {other}"),
-        [one, other, third] => format!("{one}, {other} and {third}"),
-        [one, other, rest @ ..] => format!("{one}, {other} and {} more parts", rest.len()),
-    }
 }
 
 /// Everything that has to be changed before this plate can be sliced with these settings.

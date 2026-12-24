@@ -307,9 +307,9 @@ fn three_mf(model: Model, output: &mut Output) -> Result<Scene<String>, Failure>
 /// What Studio wrote about the project in this file, if it's still true, and the names of the parts
 /// whose dimensions aren't.
 ///
-/// Anyone can write notes like that, with the right fingerprint too. So they only count if
-/// everything in them that the model shows as well is the same there: which shapes there are, where
-/// they are, and whether they print.
+/// Anyone can write notes like that, with the right fingerprint too. So they only count if they say
+/// the same as the model about which shapes there are, where they are, and whether they print. Names
+/// and colours can differ. They don't change what's printed.
 fn noted(model: &Model) -> Option<(Scene<usize>, Vec<String>)> {
     let notes = model.notes.as_ref()?;
     let mut written: FileNotes = serde_json::from_slice(&notes.json).ok()?;
@@ -345,7 +345,7 @@ fn noted(model: &Model) -> Option<(Scene<usize>, Vec<String>)> {
 }
 
 /// Whether two meshes are the same shape. Another computer, or another version of Studio, can round
-/// a little differently.
+/// a little differently. Where cuts nearly meet, that can also make a few tiny triangles more or less.
 fn same_shape(one: &Mesh, other: &Mesh) -> bool {
     /// In millimetres.
     const ROOM: f64 = 0.01;
@@ -353,7 +353,8 @@ fn same_shape(one: &Mesh, other: &Mesh) -> bool {
         return true;
     }
     let volumes = [one, other].map(|mesh| mesh.report().volume.unwrap_or(0.0));
-    if one.triangles().len() != other.triangles().len()
+    let [count, others] = [one, other].map(|mesh| mesh.triangles().len());
+    if count.abs_diff(others) > 8 + count / 50
         || (volumes[0] - volumes[1]).abs() > volumes[0] * 1e-4
     {
         return false;
@@ -508,4 +509,60 @@ fn several(model: Model, output: &mut Output) -> Result<Scene<String>, Failure> 
             unread_parts: model.unread_parts,
         }],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use studio_scene::Base;
+
+    /// Cuts that nearly meet can come out a little differently on another computer: with a corner
+    /// more, right next to another one.
+    #[test]
+    fn a_tiny_triangle_more_is_still_the_same_shape() {
+        let recipe = Recipe {
+            base: Base::Block {
+                width: 20.0,
+                depth: 10.0,
+                height: 5.0,
+            },
+            edges: None,
+            holes: Vec::new(),
+        };
+        let block = build(&recipe).unwrap();
+        // Moves along an edge from its start, and splits the two triangles that share it.
+        let split = |away: f64| {
+            let mut corners: Vec<[f64; 3]> = block
+                .vertices()
+                .iter()
+                .map(|corner| corner.map(f64::from))
+                .collect();
+            let mut triangles = block.triangles().to_vec();
+            let [from, to, _] = triangles[0];
+            let ends = [from, to].map(|corner| corners[corner as usize]);
+            let new = corners.len() as u32;
+            let long = (0..3).map(|axis| (ends[1][axis] - ends[0][axis]).powi(2));
+            let share = away / long.sum::<f64>().sqrt();
+            corners.push(std::array::from_fn(|axis| {
+                ends[0][axis] + (ends[1][axis] - ends[0][axis]) * share
+            }));
+            let mut all = Vec::new();
+            for corners in triangles.drain(..) {
+                let turns = [0, 1, 2].map(|start| [0, 1, 2].map(|n| corners[(start + n) % 3]));
+                let shared =
+                    |[a, b, _]: &[u32; 3]| [*a, *b] == [from, to] || [*a, *b] == [to, from];
+                match turns.into_iter().find(shared) {
+                    Some([a, b, c]) => all.extend([[a, new, c], [new, b, c]]),
+                    None => all.push(corners),
+                }
+            }
+            Mesh::new(&corners, &all).unwrap()
+        };
+        let near = split(0.002);
+        assert_eq!(near.triangles().len(), block.triangles().len() + 2);
+        assert!(near.report().watertight);
+        assert!(same_shape(&block, &near) && same_shape(&near, &block));
+        // Half a millimetre further there would be something to see.
+        assert!(!same_shape(&block, &split(0.5)));
+    }
 }

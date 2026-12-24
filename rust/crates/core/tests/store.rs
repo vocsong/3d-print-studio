@@ -1,7 +1,8 @@
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 use studio_core::{
-    Error, JobState, MemorySecrets, ProjectId, Secret, SecretError, Secrets, Store, SystemSecrets,
+    AssetId, Error, JobState, MemorySecrets, ProjectId, Secret, SecretError, Secrets, Store,
+    SystemSecrets,
 };
 use tempfile::{TempDir, tempdir};
 
@@ -597,6 +598,28 @@ fn undo_takes_no_longer_after_thousands_of_changes() {
 }
 
 /// Slicing can take minutes, and an import shouldn't have to wait for that.
+#[test]
+fn files_of_one_kind_are_listed_newest_first() {
+    let (_folder, store) = new_store();
+    let add = |name: &str, kind: &str| {
+        let staged = store.stage(&mut name.as_bytes(), name, kind).unwrap();
+        store.save(|c| c.add_asset(&staged)).unwrap()
+    };
+    let first = add("a.gcode", "print-file");
+    add("model.stl", "original");
+    let (second, third) = (add("b.gcode", "print-file"), add("c.gcode", "print-file"));
+    let ids = |limit: u32| -> Vec<AssetId> {
+        let files = store.recent_assets("print-file", limit).unwrap();
+        files.iter().map(|file| file.id).collect()
+    };
+    assert_eq!(ids(10), [third, second, first]);
+    assert_eq!(ids(2), [third, second]);
+    assert_eq!(store.recent_assets("slice", 10).unwrap(), []);
+    let file = &store.recent_assets("print-file", 1).unwrap()[0];
+    assert_eq!((&file.filename[..], file.size), ("c.gcode", 7));
+    assert!(file.created_at.ends_with('Z') && file.created_at.len() == 24);
+}
+
 #[test]
 fn different_kinds_of_jobs_do_not_wait_for_each_other() {
     let (_folder, store) = new_store();

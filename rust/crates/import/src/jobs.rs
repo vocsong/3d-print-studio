@@ -51,6 +51,13 @@ pub fn queue_import(
     unit: Unit,
     into: Option<Place>,
 ) -> Result<JobId, Error> {
+    if is_sliced(file_name) {
+        return Err(Error::Job(
+            "This file is already sliced, so there's no model in it to work on. You can keep it \
+             under History, with the print files."
+                .to_owned(),
+        ));
+    }
     let format = Format::of(file_name).ok_or_else(unsupported)?;
     let limit = format.max_bytes();
     let staged = store.stage(&mut file.take(limit + 1), file_name, "original")?;
@@ -68,6 +75,12 @@ pub fn queue_import(
         };
         changes.queue_job(IMPORT, &serde_json::to_value(payload)?)
     })
+}
+
+/// Whether a file has instructions for a printer in it, going by its name.
+pub fn is_sliced(file_name: &str) -> bool {
+    let name = file_name.to_lowercase();
+    name.ends_with(".gcode") || name.ends_with(".gcode.3mf")
 }
 
 fn unsupported() -> Error {
