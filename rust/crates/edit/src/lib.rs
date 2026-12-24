@@ -4,6 +4,7 @@
 
 mod build;
 mod letters;
+mod pack;
 mod paint;
 mod patch;
 mod picture;
@@ -91,9 +92,19 @@ pub enum Edit {
         objects: Vec<u32>,
         at: [f64; 2],
     },
-    /// Puts everything on the plate in rows, starting at the front left corner of the bed.
+    /// Puts everything on the plate in rows, starting at the front left corner of the bed. Studio had
+    /// this first, so there are versions that were made with it.
     Arrange {
         plate: String,
+        bed: [f64; 2],
+        gap: f64,
+        margin: f64,
+    },
+    /// Puts everything on the plate close together, turned where that helps. Groups stay as they are.
+    /// What doesn't fit goes on new plates. Without a plate, it's about all of them, and each gets
+    /// parts of one filament.
+    Pack {
+        plate: Option<String>,
         bed: [f64; 2],
         gap: f64,
         margin: f64,
@@ -422,6 +433,12 @@ impl<F: Clone> Editor<'_, F> {
                 gap,
                 margin,
             } => self.arrange(plate, *bed, *gap, *margin),
+            Edit::Pack {
+                plate,
+                bed,
+                gap,
+                margin,
+            } => self.pack(plate.as_deref(), *bed, *gap, *margin),
             Edit::Duplicate { objects, by, plate } => {
                 self.duplicate(objects, *by, plate.as_deref())
             }
@@ -621,11 +638,20 @@ impl Edit {
         }
     }
 
-    /// The plates it does something to everything on.
-    fn whole_plates(&self) -> Vec<&str> {
+    /// The plates of this scene that it does something to everything on.
+    fn whole_plates<'a, F>(&'a self, scene: &'a Scene<F>) -> Vec<&'a str> {
         match self {
-            Self::Several { edits } => edits.iter().flat_map(Self::whole_plates).collect(),
-            Self::Arrange { plate, .. } => vec![plate],
+            Self::Several { edits } => {
+                let edits = edits.iter();
+                edits.flat_map(|edit| edit.whole_plates(scene)).collect()
+            }
+            Self::Arrange { plate, .. }
+            | Self::Pack {
+                plate: Some(plate), ..
+            } => vec![plate],
+            Self::Pack { plate: None, .. } => {
+                scene.plates.iter().map(|plate| &plate.id[..]).collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -667,6 +693,7 @@ impl Edit {
                 put.onto.into_iter().collect()
             }
             Self::Arrange { .. }
+            | Self::Pack { .. }
             | Self::AddPlate
             | Self::RenamePlate { .. }
             | Self::RemovePlate { .. }
@@ -693,7 +720,10 @@ impl Edit {
             Self::Place { .. } => "Placed an object".to_owned(),
             Self::DropToBed { objects, .. } => format!("Dropped {} to the bed", count(objects)),
             Self::Centre { objects, .. } => format!("Centred {}", count(objects)),
-            Self::Arrange { .. } => "Arranged a plate".to_owned(),
+            Self::Arrange { .. } | Self::Pack { plate: Some(_), .. } => {
+                "Arranged a plate".to_owned()
+            }
+            Self::Pack { plate: None, .. } => "Arranged all plates".to_owned(),
             Self::Duplicate { objects, .. } => format!("Copied {}", count(objects)),
             Self::Delete { objects } => format!("Deleted {}", count(objects)),
             Self::Rename { name, .. } => format!("Renamed an object to {name}"),

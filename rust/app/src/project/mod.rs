@@ -21,6 +21,7 @@ use crate::{
     imports::Imports,
     library::put_back,
     shapes::Shapes,
+    text::plural,
     theme::{self, chip, field, main_button},
     view::{Colours, Drag, Item, Layer, Pointed, Skin, View},
 };
@@ -39,7 +40,7 @@ use studio_edit::{Edit, File, Preview, Saved};
 use studio_export::Export;
 use studio_import::Place;
 use studio_mesh::Mesh;
-use studio_scene::{Object, Plate, Scene};
+use studio_scene::{Object, Plate, Scene, listed};
 use tool::{Context, Start, Tool};
 
 const SIDE: f32 = 292.0;
@@ -85,6 +86,8 @@ pub struct ProjectPage {
     /// Something to do with a finished slice.
     next: Option<Go>,
     problem: Option<String>,
+    /// What the user may not have expected from the last change.
+    note: Option<String>,
     form: Form,
     dialog: Option<Dialog>,
 }
@@ -171,6 +174,7 @@ impl ProjectPage {
             save_sliced: None,
             next: None,
             problem: None,
+            note: None,
             form: Form::default(),
             dialog: None,
         }
@@ -494,7 +498,7 @@ impl ProjectPage {
             return;
         };
         let (id, now) = (self.id, loaded.project.current_revision);
-        self.problem = None;
+        (self.problem, self.note) = (None, None);
         let jump = is_jump(loaded, &act);
         let result = match act {
             Act::Draft(edit) => {
@@ -549,6 +553,23 @@ impl ProjectPage {
                     self.plate.clone_from(&plate.id);
                 }
                 self.selected.clear();
+            }
+            Edit::Pack { plate: Some(_), .. } => {
+                let old: Vec<_> = loaded.scene.plates.iter().map(|plate| &plate.id).collect();
+                let plates = scene.plates.iter().enumerate();
+                let new = plates.filter(|(_, plate)| !old.contains(&&plate.id));
+                let names: Vec<_> = new.map(|(at, plate)| plate_name(plate, at)).collect();
+                if !names.is_empty() {
+                    self.note = Some(format!("What didn't fit is on {}.", listed(&names)));
+                }
+            }
+            Edit::Pack { plate: None, .. } => {
+                let used = scene
+                    .plates
+                    .iter()
+                    .filter(|plate| !plate.objects.is_empty());
+                let used = plural(used.count(), "plate");
+                self.note = Some(format!("Everything is on {used} now."));
             }
             _ => {}
         }
@@ -641,16 +662,19 @@ impl ProjectPage {
 
     fn show_problem(&mut self, ui: &mut Ui) {
         theme::sometimes(ui, |ui| {
-            let Some(problem) = &self.problem else {
-                return;
-            };
-            let mut done = false;
-            ui.horizontal_wrapped(|ui| {
-                ui.colored_label(theme::ERROR, problem);
-                done = ui.button("Dismiss").clicked();
-            });
-            if done {
-                self.problem = None;
+            for (said, colour) in [
+                (&mut self.problem, theme::ERROR),
+                (&mut self.note, theme::TEXT),
+            ] {
+                let Some(text) = said else { continue };
+                let mut done = false;
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(colour, &*text);
+                    done = ui.button("Dismiss").clicked();
+                });
+                if done {
+                    *said = None;
+                }
             }
         });
     }
@@ -684,8 +708,15 @@ impl ProjectPage {
                 }
                 return;
             }
-            if ui.button("Arrange").clicked() {
-                todo = Some(Do::Act(Act::Do(self.arrange())));
+            let about = "Puts everything close together, turned where that helps. What doesn't fit goes \
+                         on a new plate.";
+            if ui.button("Arrange").on_hover_text(about).clicked() {
+                todo = Some(Do::Act(Act::Do(self.arrange(false))));
+            }
+            let about = "Shares everything out again, with one filament on each plate, because that's \
+                         what can be sliced.";
+            if self.has_more(scene) && ui.button("Arrange all").on_hover_text(about).clicked() {
+                todo = Some(Do::Act(Act::Do(self.arrange(true))));
             }
             if ui.button("Check").clicked() {
                 todo = Some(Do::Check);

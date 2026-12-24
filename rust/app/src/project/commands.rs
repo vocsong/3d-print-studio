@@ -10,8 +10,10 @@ use crate::{
     view::LookFrom,
 };
 use eframe::egui::{Key, Modifiers, Ui};
+use std::collections::BTreeSet;
 use studio_edit::Edit;
 use studio_inspect::Settings;
+use studio_scene::Scene;
 
 pub enum Do {
     Act(Act),
@@ -68,11 +70,12 @@ impl ProjectPage {
         let plate = find_plate(scene, &self.plate);
         if !plate.objects.is_empty() {
             add("Slice", commands::SLICE, Do::Slice);
-            add(
-                "Arrange",
-                commands::ARRANGE,
-                Do::Act(Act::Do(self.arrange())),
-            );
+            let arrange = Do::Act(Act::Do(self.arrange(false)));
+            add("Arrange", commands::ARRANGE, arrange);
+            if self.has_more(scene) {
+                let arrange = Do::Act(Act::Do(self.arrange(true)));
+                add("Arrange all plates, one filament on each", NONE, arrange);
+            }
             add("Check", commands::CHECK, Do::Check);
             if self.view.is_some() {
                 add("Measure", commands::MEASURE, Do::Measure);
@@ -158,13 +161,26 @@ impl ProjectPage {
         }
     }
 
-    pub(super) fn arrange(&self) -> Edit {
-        Edit::Arrange {
-            plate: self.plate.clone(),
+    /// Only what's on this plate, or everything there is.
+    pub(super) fn arrange(&self, all: bool) -> Edit {
+        Edit::Pack {
+            plate: (!all).then(|| self.plate.clone()),
             bed: [BED; 2],
             gap: GAP,
             margin: MARGIN,
         }
+    }
+
+    /// Whether arranging everything would be more than arranging this plate.
+    pub(super) fn has_more(&self, scene: &Scene<i64>) -> bool {
+        let plates = scene.plates.iter();
+        let used = plates.filter(|plate| !plate.objects.is_empty()).count();
+        let mut filaments = BTreeSet::new();
+        for object in scene.objects.iter().filter(|object| object.printable) {
+            filaments.insert(object.filament);
+            filaments.extend(object.face_filaments.values().map(|id| Some(*id)));
+        }
+        used > 1 || filaments.len() > 1
     }
 
     /// Does what doesn't change the project, and gives back what does, and what needs a file.

@@ -42,7 +42,7 @@ impl EditRequest {
     /// The library files the helper needs. Each goes in its folder under [`input_name`].
     pub fn files(&self) -> BTreeSet<i64> {
         let mut chosen = self.edit.objects();
-        for plate in self.edit.whole_plates() {
+        for plate in self.edit.whole_plates(&self.scene) {
             let mut plates = self.scene.plates.iter();
             if let Some(plate) = plates.find(|known| known.id == plate) {
                 chosen.extend(&plate.objects);
