@@ -31,6 +31,12 @@ Slicing doesn't work on a Mac yet.
 
 Studio asks where your library should be. It has your models, every version of them, and your print files, so pick a drive with room. You can move it later under **Settings**.
 
+## Open files with Studio
+
+Double-click a Studio project or a backup. For a model, right-click it and choose **Open with**: Studio is in that list, and other programs stay the usual ones for models unless you change that. If Studio is running, the file opens there.
+
+You can also drop files on the window. In the library, each one becomes a project. On a project, they go on the plate you're looking at.
+
 ## Update
 
 Install the new version over the old one. Your library stays, and Studio updates it when it opens. An older version can't open it after that, so make a backup under **Settings** first.

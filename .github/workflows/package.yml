@@ -8,6 +8,8 @@ on:
       - .github/workflows/package.yml
       - rust/app/build.rs
       - rust/app/icon/**
+      - rust/app/src/mac.rs
+      - rust/app/src/main.rs
       - rust/packaging/**
 permissions:
   contents: read

@@ -12,7 +12,7 @@ use std::{
     mem,
     path::PathBuf,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{Receiver, Sender, TryRecvError, channel},
     },
@@ -61,7 +61,11 @@ struct NewFile {
     unit: Unit,
     into: Option<Place>,
     origin: Option<Origin>,
+    ticket: Ticket,
 }
+
+/// Has the number of an import, once its file is in the library.
+pub type Ticket = Arc<OnceLock<JobId>>;
 
 pub struct Engine {
     pub store: Arc<Store>,
@@ -275,6 +279,7 @@ impl Engine {
                         unit,
                         into,
                         origin,
+                        ticket,
                     } = new;
                     let (name, file): (_, Result<Box<dyn Read>, Error>) = match source {
                         Source::Path(path) => {
@@ -293,7 +298,8 @@ impl Engine {
                         queue_import(&store, &mut *file, &name, unit, into, origin)
                     });
                     match queued {
-                        Ok(_) => {
+                        Ok(job) => {
+                            let _ = ticket.set(job);
                             shared.changed();
                             let _ = jobs.send(());
                         }
@@ -385,7 +391,14 @@ impl Engine {
 
     /// Copies a file into the library and reads it in the background. It becomes a new project
     /// unless it's meant for one. `origin` stays with it.
-    pub fn import(&self, path: PathBuf, unit: Unit, into: Option<Place>, origin: Option<Origin>) {
+    pub fn import(
+        &self,
+        path: PathBuf,
+        unit: Unit,
+        into: Option<Place>,
+        origin: Option<Origin>,
+    ) -> Ticket {
+        let ticket = Ticket::default();
         if let Some(files) = &self.files {
             // This fails only if the thread is gone, and that only happens while closing.
             let _ = files.send(NewFile {
@@ -393,8 +406,10 @@ impl Engine {
                 unit,
                 into,
                 origin,
+                ticket: ticket.clone(),
             });
         }
+        ticket
     }
 
     /// Makes a new project of a model that's in the library already.
@@ -405,6 +420,7 @@ impl Engine {
                 unit: Unit::Millimetre,
                 into: None,
                 origin: Some(origin),
+                ticket: Ticket::default(),
             });
         }
     }

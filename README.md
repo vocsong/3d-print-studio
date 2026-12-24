@@ -6,7 +6,7 @@ One app for 3D printing: find models, change them, slice them, and keep track of
 
 ## What it does
 
-- **Library.** Import STL, STEP, 3MF, GLB and glTF files. Studio keeps the original and every version of your changes, so you can always go back. Projects have collections and tags, and can be searched.
+- **Library.** Import STL, STEP, 3MF, GLB and glTF files, or drop them on the window. Studio keeps the original and every version of your changes, so you can always go back. Projects have collections and tags, and can be searched.
 - **Edit.** Move, turn, resize, copy and arrange parts on plates. Make parts from dimensions, text or a picture. Cut, drill, join, repair and simplify them. Give parts filaments, and paint them with a brush or from the picture that came with a model.
 - **Check and measure.** **Check** finds overlapping parts, walls thinner than a printed line, and faces that hang in the air. **Measure** tells distances, hole widths and areas, exactly for CAD shapes.
 - **Slice.** Turns a plate into a file for the printer, with how long it takes, what it needs and what it costs. Then you can look at it layer by layer in 3D.

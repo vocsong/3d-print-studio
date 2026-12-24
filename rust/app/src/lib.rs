@@ -9,6 +9,7 @@ mod engine;
 mod exports;
 mod history;
 mod imports;
+mod inbox;
 mod layers;
 mod library;
 mod print;
@@ -23,6 +24,7 @@ mod theme;
 mod view;
 
 pub use engine::{Engine, Slicer, Wake};
+pub use inbox::Inbox;
 pub use reach::{LookAt, Reach};
 
 use arrival::{Arrival, Next};
@@ -32,6 +34,7 @@ use discover::DiscoverPage;
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
 use history::HistoryPage;
+use inbox::{Target, dropped, is_backup, show_target};
 use layers::LayersPage;
 use print::{Done, PrintDialog};
 use printers::PrintersPage;
@@ -148,6 +151,7 @@ pub struct StudioApp {
     /// Since when it has been waiting to open the library again.
     waiting: Option<Instant>,
     choose_file: ChooseFile,
+    inbox: Inbox,
     library: library::LibraryPage,
     imports: imports::Imports,
     exports: exports::Exports,
@@ -178,8 +182,10 @@ impl StudioApp {
         places: Places,
         open: OpenLibrary,
         choose_file: ChooseFile,
+        inbox: Inbox,
     ) -> Self {
         theme::apply(&context.egui_ctx);
+        inbox.wake(&context.egui_ctx);
         let mut app = Self {
             engine: Err(String::new()),
             places,
@@ -188,6 +194,7 @@ impl StudioApp {
             moving: None,
             waiting: None,
             choose_file,
+            inbox,
             library: library::LibraryPage::default(),
             imports: imports::Imports::default(),
             exports: exports::Exports::default(),
@@ -273,6 +280,38 @@ impl StudioApp {
         }
     }
 
+    /// Takes files from outside, once there's a library.
+    fn take_opened(&mut self, context: &egui::Context) {
+        let Ok(engine) = &self.engine else { return };
+        let Some(files) = self.inbox.take() else {
+            return;
+        };
+        show_window(context);
+        if !matches!(self.closing, Closing::Now) {
+            // The user goes on with Studio.
+            self.closing = Closing::No;
+        }
+        for file in files {
+            if is_backup(&file) {
+                self.backups.offer(file);
+            } else {
+                self.imports.open(engine, file);
+            }
+        }
+    }
+
+    /// Where files would go that are dropped now.
+    fn target(&self) -> Target {
+        match &self.page {
+            _ if self.print.is_some() => Target::Nowhere,
+            Page::Project(project) => match project.takes_files() {
+                Some((place, name)) => Target::Plate(place, name),
+                None => Target::Nowhere,
+            },
+            _ => Target::Library,
+        }
+    }
+
     /// Whether closing the window would ask the user something. It changes while the app runs.
     pub fn asks(&self) -> Arc<AtomicBool> {
         self.asks.clone()
@@ -344,6 +383,7 @@ impl StudioApp {
     }
 
     fn go(&mut self, to: Go) {
+        self.imports.stop_following();
         let new = |id| Box::new(ProjectPage::new(id, self.graphics.clone()));
         let page = match to {
             Go::StartOver => {
@@ -414,10 +454,16 @@ impl eframe::App for StudioApp {
         } else if let Some((closing, work)) = self.closing() {
             closing.go_on(context, work);
         }
+        self.take_opened(context);
         self.note_whether_it_asks();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let dropped = dropped(ui.ctx());
+        if self.engine.is_err() && !dropped.is_empty() {
+            // They wait until there's a library.
+            self.inbox.add(dropped.clone());
+        }
         if self.waiting.is_some() {
             self.open_again();
         }
@@ -448,6 +494,19 @@ impl eframe::App for StudioApp {
             }
         };
         self.problems.extend(engine.take_problems());
+        let target = self.target();
+        show_target(ui.ctx(), &target);
+        for file in dropped {
+            match &target {
+                Target::Nowhere => {}
+                _ if is_backup(&file) => self.backups.offer(file),
+                Target::Library => self.imports.take(engine, file, None, None, false),
+                Target::Plate(place, _) => {
+                    let place = Some(place.clone());
+                    self.imports.take(engine, file, place, None, false);
+                }
+            }
+        }
 
         let mut go = None;
         let side = Frame::new()
@@ -491,6 +550,8 @@ impl eframe::App for StudioApp {
                     _ => None,
                 };
                 let here = project.map(|project| project.id);
+                let busy = project.is_some_and(|project| project.is_busy());
+                let free = !busy && self.print.is_none();
                 let slicing = project.and_then(|project| project.slicing());
                 let (imports, exports) = (&mut self.imports, &mut self.exports);
                 let (slices, backups) = (&mut self.slices, &mut self.backups);
@@ -501,7 +562,7 @@ impl eframe::App for StudioApp {
                     let over = backups.show(ui, engine);
                     exports.show(ui);
                     let slice = slices.show(ui, engine, slicing);
-                    imports.show(ui, engine, here).or(slice).or(over)
+                    imports.show(ui, engine, here, free).or(slice).or(over)
                 });
                 go = next.inner.or(go.take());
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {

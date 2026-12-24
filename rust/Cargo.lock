@@ -3633,6 +3633,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 name = "studio-app"
 version = "1.0.0"
 dependencies = [
+ "block2 0.6.2",
  "eframe",
  "egui_kittest",
  "egui_system_font_provider",
@@ -3640,6 +3641,7 @@ dependencies = [
  "image",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "rfd",
  "rusqlite",
  "serde",
@@ -3659,6 +3661,7 @@ dependencies = [
  "studio-slicer",
  "studio-worker",
  "tempfile",
+ "windows-sys 0.61.2",
  "winresource",
 ]
 

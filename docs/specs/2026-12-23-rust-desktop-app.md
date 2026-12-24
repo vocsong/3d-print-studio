@@ -80,6 +80,8 @@ New printability warnings are left out on purpose: repo rules require a separate
 
 A project is deleted in two steps, because there's no undo for the second one. **Put it in the bin** takes it out of the library and changes nothing about it, so it can go back as it was. From the bin it can be deleted for good, with all its versions and files and what was sliced from it. That only happens as a whole, and not while something is being imported or sliced for it or a print of it is waiting or going on. Before a file goes, Studio looks whether any other project names it. What was printed stays in the history. Print files from elsewhere can be deleted there, and **Settings** offers to delete what was sliced or couldn't be imported more than 30 days ago.
 
+A model can be opened from outside, by a double-click or by dropping it on the window. The setup program and the disk image tell the system about it: Studio's own files open with it, and for models it's one of the choices. Only one Studio can use a library, but Windows starts a new one for every file. So Studio takes the library before it has a window, and one that comes too late passes its files on to the one that's there, with a note in the folder where the system keeps what apps save, and ends. On a Mac the system does that itself. What's opened shows its project once it's read, unless the user went somewhere else in the meantime or is in the middle of something. Files that are dropped on a project go on the plate that's shown. **Package Studio** opens a file the way a double-click does, on both systems.
+
 ## Test seams
 
 | Seam | Catches | Misses |

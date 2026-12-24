@@ -6,6 +6,7 @@ mod computer;
 mod discard;
 mod log;
 mod pack;
+mod pass_on;
 mod places;
 mod project;
 mod report;

@@ -28,6 +28,13 @@ use std::{
 type Problem = Box<dyn std::error::Error>;
 
 const NAME: &str = "Vocs 3D Studio";
+/// Files that only Studio has: what their names end with, and what people call them.
+const OWN_FILES: [(&str, &str); 2] = [
+    ("studio-project", "Studio project"),
+    ("studio-backup", "Studio backup"),
+];
+/// Models, which other programs open too.
+const MODELS: [&str; 6] = ["stl", "3mf", "step", "stp", "glb", "gltf"];
 
 /// What's being put together.
 struct Build {

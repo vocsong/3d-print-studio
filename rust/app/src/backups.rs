@@ -145,9 +145,18 @@ impl Backups {
 
     /// Lets the user pick a backup, and asks whether it's the right one.
     pub fn choose(&mut self, choose_file: &mut ChooseFile) {
-        let Some(path) = choose_file(Choose::Backup) else {
+        if let Some(path) = choose_file(Choose::Backup) {
+            self.offer(path);
+        }
+    }
+
+    /// Asks whether this is the right backup.
+    pub fn offer(&mut self, path: PathBuf) {
+        if self.is_busy() {
+            let text = "Studio is busy with your library. Open the backup again after that.";
+            self.ended = Some(Err(text.to_owned()));
             return;
-        };
+        }
         self.ended = None;
         match look_at_backup(&path) {
             Ok(facts) => self.asking = Some(Asking::Restore(path, facts)),

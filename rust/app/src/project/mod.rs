@@ -204,6 +204,25 @@ impl ProjectPage {
         !readable || self.tool.as_mut().is_none_or(Tool::may_leave)
     }
 
+    /// Whether something is open on this page that the user is in the middle of.
+    pub fn is_busy(&self) -> bool {
+        self.tool.is_some() || self.dialog.is_some()
+    }
+
+    /// Where files go that are dropped on this page, and what that place is called.
+    pub fn takes_files(&self) -> Option<(Place, String)> {
+        let Some(Ok(loaded)) = self.loaded.as_ref().filter(|_| !self.is_busy()) else {
+            return None;
+        };
+        let place = Place {
+            project: self.id.0,
+            plate: self.plate.clone(),
+        };
+        let plates = &loaded.scene.plates;
+        let at = plates.iter().position(|plate| plate.id == self.plate)?;
+        Some((place, plate_name(&plates[at], at)))
+    }
+
     /// Whether closing it would lose work.
     pub fn has_unsaved(&self) -> bool {
         self.tool.as_ref().is_some_and(Tool::has_unsaved)
