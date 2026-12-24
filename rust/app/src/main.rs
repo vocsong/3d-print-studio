@@ -1,6 +1,9 @@
 // Release builds on Windows shouldn't open a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "macos")]
+mod mac;
+
 use eframe::egui;
 use serde_json::Value;
 use std::{
@@ -57,9 +60,13 @@ impl eframe::App for WindowCheck<'_> {
         self.frames.set(self.frames.get() + 1);
         if self.frames.get() < CHECK_FRAMES {
             ui.ctx().request_repaint();
-        } else {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
         }
+        // On a Mac this only gets to the end if quitting asks the window first.
+        #[cfg(target_os = "macos")]
+        mac::quit();
+        #[cfg(not(target_os = "macos"))]
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
 
@@ -111,6 +118,8 @@ fn show_window(check: bool) -> eframe::Result {
             TITLE,
             options,
             Box::new(|context| {
+                #[cfg(target_os = "macos")]
+                mac::ask_before_quitting(&context.egui_ctx, Arc::new(true.into()));
                 Ok(Box::new(WindowCheck {
                     app: open(context, Some(folder.clone()), None),
                     frames: &frames,
@@ -140,6 +149,8 @@ fn show_window(check: bool) -> eframe::Result {
         options,
         Box::new(|context| {
             let app = open(context, folder, log.clone());
+            #[cfg(target_os = "macos")]
+            mac::ask_before_quitting(&context.egui_ctx, app.asks());
             Ok(Box::new(Noted { app, log }))
         }),
     )

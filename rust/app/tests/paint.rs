@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use eframe::egui::{self, accesskit::Role};
 use egui_kittest::kittest::Queryable as _;
+use std::sync::atomic::Ordering;
 use studio_scene::Force;
 
 fn ready(window: &mut Window) {
@@ -437,27 +438,6 @@ fn strokes_can_be_taken_back_done_again_and_dropped() {
     assert!(window.query_by_label("Apply").is_none());
 }
 
-/// Draws once, and gives back what the app wants the system to do with the window.
-fn step(window: &mut Window) -> Vec<egui::ViewportCommand> {
-    window.run_steps(1);
-    let output = &window.output().viewport_output[&egui::ViewportId::ROOT];
-    output.commands.clone()
-}
-
-/// What the system does when somebody closes the window.
-fn close(window: &mut Window, minimized: bool) -> Vec<egui::ViewportCommand> {
-    let viewports = &mut window.input_mut().viewports;
-    let info = viewports.entry(egui::ViewportId::ROOT).or_default();
-    info.events.push(egui::ViewportEvent::Close);
-    info.minimized = Some(minimized);
-    let commands = step(window);
-    let viewports = &mut window.input_mut().viewports;
-    let info = viewports.entry(egui::ViewportId::ROOT).or_default();
-    info.minimized = Some(false);
-    window.run_steps(2);
-    commands
-}
-
 #[test]
 fn unsaved_paint_is_not_lost_by_closing_the_window() {
     use egui::ViewportCommand as Command;
@@ -466,6 +446,8 @@ fn unsaved_paint_is_not_lost_by_closing_the_window() {
     click(&mut window, "From above");
     start_painting(&mut window);
     assert_eq!(close(&mut window, false), [], "there's nothing to lose yet");
+    let asks = window.state().asks();
+    assert!(!asks.load(Ordering::Acquire));
     let paint = |window: &mut Window| {
         let at = middle(window) - egui::vec2(85.0, 0.0);
         let along = egui::vec2(60.0, 0.0);
@@ -475,6 +457,7 @@ fn unsaved_paint_is_not_lost_by_closing_the_window() {
     let gone = "isn't saved yet";
     paint(&mut window);
     assert_eq!(close(&mut window, false), [Command::CancelClose]);
+    assert!(asks.load(Ordering::Acquire));
     window.get_by_label_contains(gone);
     click(&mut window, "Keep working");
     assert!(window.query_by_label_contains(gone).is_none() && painted(&window) > 0);

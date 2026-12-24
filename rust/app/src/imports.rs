@@ -84,6 +84,31 @@ impl Imports {
         }
     }
 
+    /// Notices what's done.
+    pub fn receive(&mut self) {
+        for project in &mut self.projects {
+            if let State::Reading(work) = &project.state
+                && let Some(answer) = work.answer()
+            {
+                project.state = answer.map_or_else(State::Failed, State::Here);
+            }
+        }
+    }
+
+    /// Other files are jobs, and those aren't counted here.
+    pub fn going_on(&self) -> impl Iterator<Item = String> {
+        let reading = self.projects.iter();
+        let reading = reading.filter(|one| matches!(one.state, State::Reading(_)));
+        reading.map(|one| format!("Reading {}", one.name))
+    }
+
+    pub fn failures(&self) -> usize {
+        let failed = self.projects.iter();
+        failed
+            .filter(|one| matches!(one.state, State::Failed(_)))
+            .count()
+    }
+
     /// Shows imports that are waiting, running or have just ended. `here` is the open project. This
     /// goes in the sidebar, because these come and go and would push a page around.
     pub(crate) fn show(
@@ -105,6 +130,7 @@ impl Imports {
             ui.colored_label(theme::ERROR, problem);
         }
         let mut go = None;
+        self.receive();
         self.projects.retain_mut(|project| {
             let card = theme::card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -163,12 +189,7 @@ impl Imports {
 
 impl Coming {
     /// Returns false once the user has seen it.
-    fn show(&mut self, ui: &mut Ui, go: &mut Option<Go>) -> bool {
-        if let State::Reading(work) = &self.state
-            && let Some(answer) = work.answer()
-        {
-            self.state = answer.map_or_else(State::Failed, State::Here);
-        }
+    fn show(&self, ui: &mut Ui, go: &mut Option<Go>) -> bool {
         let name = &self.name;
         match &self.state {
             State::Reading(_) => {

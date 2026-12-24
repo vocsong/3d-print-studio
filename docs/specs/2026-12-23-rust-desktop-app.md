@@ -23,7 +23,7 @@ These replace rows 3 and 4 of the plan's confirmed requirements (browser applica
 - OCCT (CAD) and Bambu Studio (slicing) remain C++. There is no realistic Rust replacement for either.
 - No separate login. The computer account protects the app.
 - Secrets go in the macOS Keychain or Windows Credential Manager, never in plain text.
-- Closing the window keeps jobs running in the tray. Quitting stops them, and they recover safely on the next start.
+- Closing the window while something is going on asks whether Studio should close once that's done, close now, or stay open. What's stopped recovers safely on the next start. (Until 2026-12-24 this said that jobs go on in the tray. Asking is clearer, and nothing runs that the user can't see.)
 - Only one running copy may use a data folder at a time.
 - Core logic never depends on the UI, so remote access can be added later without a rewrite.
 - Physical printing and paid AI calls stay disabled until the owner approves testing them.
@@ -169,6 +169,8 @@ A project can also move on its own. One file has all its versions with the times
 When something is stopped before it's finished, its files can stay behind although nothing uses them. **Settings** counts those and deletes them when asked. Python only lists them, because another program could be about to use one; here Studio knows which files are waited for. Folders for unfinished work are emptied at every start, so nothing has to be cleaned there. On 2026-12-24 a backup, a restore and the moving of a project were ended at each of their steps, and what was there afterwards was always all of it or nothing.
 
 **Make a report** tells what somebody who helps has to know: versions, graphics, room on the drive, and how many projects, files, jobs and prints there are. It has no names, places, addresses or keys, and isn't sent anywhere. A small log next to the library says for 30 days when Studio opened, closed and crashed. Only words that are fixed in the program get in it, because anything else could say too much.
+
+When the window is closed while Studio is importing, slicing or writing a file, it says what's going on and asks. **Close when it's done** minimizes the window, and it closes by itself at the end. If something goes wrong by then, it comes back instead, because nobody would hear about it otherwise. On a Mac, quitting from the menu, the Dock or the system would end the app without asking about unsaved work. There Studio closes its window first, if that would ask something.
 
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate

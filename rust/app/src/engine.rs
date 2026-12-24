@@ -23,7 +23,7 @@ use studio_core::{
 };
 use studio_edit::{Edit, Preview, Saved, record, suggest::TASK};
 use studio_export::{Export, Exported, export, export_file};
-use studio_import::{IMPORT, Place, import, queue_import, save_import};
+use studio_import::{IMPORT, Place, import, import_request, queue_import, save_import};
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
 use studio_ops::{Log, Seen, open_project, report, save_project};
@@ -35,7 +35,9 @@ use studio_providers::{
     web::Web,
 };
 use studio_scene::{Object, Origin, Plate, Scene};
-use studio_slicer::{SLICE, SliceRequest, find_slicer, queue_slice, save_slice, slice};
+use studio_slicer::{
+    SLICE, SliceRequest, find_slicer, queue_slice, save_slice, slice, slice_request,
+};
 use studio_worker::Worker;
 
 /// Enough to notice every import that's waiting or has just ended.
@@ -341,6 +343,34 @@ impl Engine {
     /// Whether the job is from this session, or was still going when it began.
     pub fn is_news(&self, job: JobId) -> bool {
         job.0 > self.last_old_job || self.unfinished.contains(&job)
+    }
+
+    /// What it's importing and slicing, in words, and what's waiting for that.
+    pub fn going_on(&self) -> Result<Vec<String>, Error> {
+        let mut all = Vec::new();
+        for job in self.store.recent_jobs(RECENT_JOBS)? {
+            if job.cancel_requested || !matches!(job.state, JobState::Queued | JobState::Running) {
+                continue;
+            }
+            match &job.kind[..] {
+                IMPORT => {
+                    let request = import_request(&self.store, &job)?;
+                    all.push(format!("Importing {}", request.file_name));
+                }
+                SLICE => all.push(format!("Slicing {}", slice_request(&job)?.name)),
+                _ => {}
+            }
+        }
+        // The oldest is the one that's going on.
+        all.reverse();
+        Ok(all)
+    }
+
+    /// How many of the last imports and slices went wrong.
+    pub fn failures(&self) -> Result<usize, Error> {
+        let jobs = self.store.recent_jobs(RECENT_JOBS)?;
+        let failed = jobs.iter().filter(|job| job.state == JobState::Failed);
+        Ok(failed.count())
     }
 
     /// Goes up whenever saved data may have changed, so the window knows to read it again.
