@@ -234,6 +234,45 @@ fn a_cube_is_sliced_as_in_python() {
     }
 }
 
+/// A ring with nearly as many triangles as a plate can have.
+fn fine_ring() -> Mesh {
+    const AROUND: usize = 998;
+    const ACROSS: usize = 500;
+    let corner = |n: usize| {
+        let turn = |step: usize, steps: usize| std::f64::consts::TAU * step as f64 / steps as f64;
+        let (a, b) = (turn(n / ACROSS, AROUND), turn(n % ACROSS, ACROSS));
+        let out = 30.0 + 10.0 * b.cos();
+        [out * a.cos(), out * a.sin(), 10.0 + 10.0 * b.sin()]
+    };
+    let at = |i: usize, j: usize| (i % AROUND * ACROSS + j % ACROSS) as u32;
+    let triangles = (0..AROUND * ACROSS).flat_map(|n| {
+        let (i, j) = (n / ACROSS, n % ACROSS);
+        let [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+        [[a, b, c], [a, c, d]]
+    });
+    let corners: Vec<_> = (0..AROUND * ACROSS).map(corner).collect();
+    Mesh::new(&corners, &triangles.collect::<Vec<_>>()).unwrap()
+}
+
+#[test]
+#[ignore = "needs Bambu Studio 2.9.1"]
+fn the_most_detailed_plate_is_sliced() {
+    let ring = fine_ring();
+    assert_eq!(ring.triangles().len(), 998_000);
+    let library = Library::new();
+    let place = at(STRAIGHT, [128.0, 128.0, 0.0]);
+    let project = library.project(vec![("Ring", ring, place)], "PLA");
+    let started = std::time::Instant::now();
+    let sliced = library.slice(&library.request(project, "PLA"));
+    println!("slicing took {:.0?}", started.elapsed());
+    let (slice, file) = sliced.unwrap();
+    println!("{:?}", slice.summary);
+    assert_eq!((slice.summary.layers, slice.summary.parts), (100, 1));
+    // 2 × π² × 30 × 10² mm³ is 59 cm³, and most of its inside is empty.
+    assert!((15.0..60.0).contains(&slice.summary.grams));
+    assert_eq!(open_slice(&file).unwrap().path.layers.len(), 100);
+}
+
 #[test]
 #[ignore = "needs Bambu Studio 2.9.1"]
 fn several_parts_are_sliced_where_they_are() {
