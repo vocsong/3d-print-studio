@@ -3,7 +3,10 @@
 //! printer: heating, homing and what happens before the first and after the last layer are left out.
 
 use crate::engine::ROOM;
-use std::{collections::BTreeSet, f64::consts::PI, f64::consts::TAU};
+use std::{
+    collections::{BTreeSet, HashMap},
+    f64::consts::{PI, TAU},
+};
 
 pub const MAX_BYTES: usize = 256 * 1024 * 1024;
 const MAX_LINES: usize = 12_000_000;
@@ -14,11 +17,15 @@ const MAX_SEGMENTS: usize = 12_000_000;
 const ROUNDING: f64 = 0.005;
 /// Arcs are shown as straight pieces that turn by this much at most.
 const STEP: f64 = PI / 12.0;
+/// Until the slicer says how wide its lines are.
+const USUAL_WIDTH: f64 = 0.42;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Toolpath {
     /// What the moves are for. The first one is travelling.
     pub features: Vec<String>,
+    /// Moves of one kind only differ in where they go.
+    pub kinds: Vec<Kind>,
     pub layers: Vec<Layer>,
     /// The slicer's own numbers for the parts.
     pub objects: BTreeSet<u32>,
@@ -40,11 +47,26 @@ pub struct Layer {
 pub struct Segment {
     pub from: [f32; 3],
     pub to: [f32; 3],
+    /// A position in [`Toolpath::kinds`].
+    pub kind: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Kind {
     /// A position in [`Toolpath::features`].
     pub feature: u8,
     /// Which filament it prints with, counted from 1. `None` while travelling.
     pub filament: Option<u8>,
     pub object: Option<u32>,
+    /// Of the printed line, in millimetres. Zero while travelling.
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Toolpath {
+    pub fn kind(&self, segment: &Segment) -> &Kind {
+        &self.kinds[segment.kind as usize]
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,6 +252,11 @@ struct Reader {
     e: f64,
     feature: Option<String>,
     object: Option<u32>,
+    /// What the slicer said last about its lines.
+    width: f64,
+    height: f64,
+    /// Where each kind is in [`Toolpath::kinds`].
+    kinds: HashMap<(u8, Option<u32>, u32, u32), u32>,
 }
 
 /// `version` is the slicer's, such as `02.09.01.70`. `parts` is how many parts were given to it.
@@ -255,6 +282,9 @@ pub fn read(bytes: &[u8], version: &str, parts: usize) -> Result<Toolpath> {
         e: 0.0,
         feature: None,
         object: None,
+        width: USUAL_WIDTH,
+        height: 0.0,
+        kinds: HashMap::new(),
     };
     for (count, line) in bytes.split(|byte| *byte == b'\n').enumerate() {
         need(
@@ -365,6 +395,7 @@ impl Reader {
             let height = number(height.trim(), 0.001, 1.0).ok_or(BadPath::Unknown(LAYERS))?;
             let layer = self.layer.as_mut().filter(|layer| layer.z.is_some());
             let layer = layer.ok_or(BadPath::Unknown(LAYERS))?;
+            self.height = height;
             if layer.height.is_none() {
                 layer.height = Some(height);
                 if let Some(layer) = self.found.layers.last_mut() {
@@ -374,6 +405,9 @@ impl Reader {
                 // Bridges, for one, say how thick their lines are.
                 need(self.feature.is_some(), LAYERS)?;
             }
+        } else if let Some(width) = comment.strip_prefix("LINE_WIDTH:") {
+            let width = number(width.trim(), 0.01, 2.5);
+            self.width = width.ok_or(BadPath::Unknown("a printed line has no proper width"))?;
         } else if let Some(feature) = comment.strip_prefix("FEATURE:") {
             let feature = feature.trim();
             let plain = !feature.is_empty()
@@ -519,6 +553,14 @@ impl Reader {
         if self.found.segments > MAX_SEGMENTS {
             return Err(BadPath::TooLong);
         }
+        let printed = |size: f64| if deposits { size as f32 } else { 0.0 };
+        let kind = self.kind(Kind {
+            feature: feature as u8,
+            filament: deposits.then_some(1),
+            object: self.object,
+            width: printed(self.width),
+            height: printed(self.height),
+        });
         let Some(layer) = self.found.layers.last_mut() else {
             return Ok(());
         };
@@ -527,13 +569,25 @@ impl Reader {
             layer.segments.push(Segment {
                 from: from.map(|part| part as f32),
                 to: to.map(|part| part as f32),
-                feature: feature as u8,
-                filament: deposits.then_some(1),
-                object: self.object,
+                kind,
             });
             from = to;
         }
         Ok(())
+    }
+
+    fn kind(&mut self, kind: Kind) -> u32 {
+        let key = (
+            kind.feature,
+            kind.object,
+            kind.width.to_bits(),
+            kind.height.to_bits(),
+        );
+        let kinds = &mut self.found.kinds;
+        *self.kinds.entry(key).or_insert_with(|| {
+            kinds.push(kind);
+            kinds.len() as u32 - 1
+        })
     }
 }
 
@@ -563,17 +617,29 @@ mod tests {
         assert_eq!(found.features, ["Travel", "Outer wall"]);
         let layer = &found.layers[0];
         assert_eq!((layer.z, layer.height, found.layers.len()), (0.2, 0.2, 1));
-        let first = Segment {
-            from: [10.0, 10.0, 0.2],
-            to: [20.0, 10.0, 0.2],
+        let first = &layer.segments[0];
+        assert_eq!(
+            (first.from, first.to),
+            ([10.0, 10.0, 0.2], [20.0, 10.0, 0.2])
+        );
+        let printed = Kind {
             feature: 1,
             filament: Some(1),
             object: Some(8),
+            width: 0.42,
+            height: 0.2,
         };
-        assert_eq!(layer.segments[0], first);
-        let last = layer.segments[24];
-        assert_eq!((last.feature, last.filament), (0, None));
-        assert_eq!(last.to, [20.0, 10.0, 0.6]);
+        assert_eq!(found.kind(first), &printed);
+        let last = &layer.segments[24];
+        let travel = Kind {
+            feature: 0,
+            filament: None,
+            width: 0.0,
+            height: 0.0,
+            ..printed
+        };
+        assert_eq!(found.kind(last), &travel);
+        assert_eq!((last.to, found.kinds.len()), ([20.0, 10.0, 0.6], 2));
         // Halfway around, on the other side of the circle and halfway up.
         let half = layer.segments[12].to;
         assert!(
@@ -609,6 +675,10 @@ mod tests {
             ("total layer number: 1", "total layer number: 2"),
             ("; Z_HEIGHT: 0.2", ""),
             ("; LAYER_HEIGHT: 0.2", ""),
+            (
+                "; LAYER_HEIGHT: 0.2",
+                "; LAYER_HEIGHT: 0.2\n; LINE_WIDTH: wide",
+            ),
             ("; FEATURE: Outer wall", ""),
             ("; FEATURE: Outer wall", "; FEATURE: Custom"),
             ("T65535", ""),
@@ -646,12 +716,22 @@ mod tests {
                 format!("; CHANGE_LAYER\n; Z_HEIGHT: {second}\n; LAYER_HEIGHT: 0.2\n{moves}");
             smallest(&more).replace("number: 1", "number: 2")
         };
-        let line = "G1 Z.4\n; FEATURE: Bridge\n; LAYER_HEIGHT: 0.4\nG1 X30 E.2";
+        let line = "G1 Z.4\n; FEATURE: Bridge\n; LINE_WIDTH: 0.399323\n; LAYER_HEIGHT: 0.4\n\
+                    G1 X30 E.2\n; FEATURE: Outer wall\n; LAYER_HEIGHT: 0.2\nG1 X40 E.2";
         let good = read(two("0.4", line).as_bytes(), VERSION, 1).unwrap();
         assert_eq!(good.layers.len(), 2);
         // The thickness of a bridge's lines isn't the layer's.
         assert_eq!((good.layers[1].z, good.layers[1].height), (0.4, 0.2));
         assert_eq!(good.features, ["Travel", "Outer wall", "Bridge"]);
+        let lines = good.layers[1].segments.iter().map(|line| {
+            let kind = good.kind(line);
+            (kind.feature, kind.width, kind.height)
+        });
+        // The width goes on until there's another one.
+        assert_eq!(
+            lines.collect::<Vec<_>>(),
+            [(0, 0.0, 0.0), (2, 0.399323, 0.4), (1, 0.399323, 0.2)]
+        );
         for (second, moves) in [("0.2", line), ("0.1", line), ("0.4", ""), ("0.4", "G1 Z.4")] {
             assert!(read(two(second, moves).as_bytes(), VERSION, 1).is_err());
         }

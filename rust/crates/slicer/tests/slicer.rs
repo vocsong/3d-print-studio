@@ -6,8 +6,8 @@ use studio_core::{AssetId, JobState, ProjectId, Store};
 use studio_mesh::{Mesh, Role, Transform};
 use studio_scene::{Base, LostPaint, Object, Recipe, Scene};
 use studio_slicer::{
-    Brim, Engine, Facts, SLICE, Slice, SliceRequest, open_slice, queue_slice, save_slice, slice,
-    slice_result,
+    Brim, Engine, Facts, Opened, SLICE, Slice, SliceRequest, open_slice, queue_slice, save_slice,
+    slice, slice_result,
 };
 use studio_worker::{Limits, Worker};
 
@@ -214,11 +214,22 @@ fn a_cube_is_sliced_as_in_python() {
             slice.notes,
             ["default_colour", "tool_put_away", "unused_support_kind"]
         );
-        let path = open_slice(&file).unwrap();
+        let Opened { path, parts } = open_slice(&file).unwrap();
         println!("{material}: {} moves, {summary:?}", path.segments);
+        assert!(parts.values().eq(["Cube"]));
         near(path.segments as f64, f64::from(moves), 200.0);
         assert_eq!(path.layers.len(), 100);
         assert_eq!(path.layers[99].z, 20.0);
+        // The slicer says how wide and how thick its lines are.
+        for kind in path.kinds.iter().filter(|kind| kind.filament.is_some()) {
+            let usual = (0.35..0.55).contains(&kind.width) && [0.2, 0.4].contains(&kind.height);
+            assert!(usual || (kind.height - 0.2).abs() < 1e-5, "{kind:?}");
+        }
+        assert_eq!(path.layers_with("Bottom surface"), [[0, 0]]);
+        assert_eq!(path.layers_with("Top surface"), [[99, 99]]);
+        assert_eq!(path.layers_with("Outer wall"), [[0, 99]]);
+        let air = path.in_the_air(|| Ok::<_, ()>(())).unwrap();
+        assert_eq!((air.layers.len(), air.unclear.len()), (0, 0));
     }
 }
 
@@ -250,14 +261,27 @@ fn several_parts_are_sliced_where_they_are() {
     let (slice, file) = library.slice(&request).unwrap();
     assert_eq!((slice.summary.parts, slice.summary.layers), (3, 60));
     near(slice.summary.bounds.max[0], 256.0, 1e-3);
-    let path = open_slice(&file).unwrap();
+    let opened = open_slice(&file).unwrap();
+    let path = &opened.path;
     assert_eq!(path.objects.len(), 3);
-    let printed = path.layers[0]
-        .segments
+    let mut ends = BTreeMap::new();
+    for segment in &path.layers[0].segments {
+        let kind = path.kind(segment);
+        if kind.filament.is_some() {
+            let end: &mut f32 = ends.entry(kind.object.unwrap()).or_default();
+            *end = end.max(segment.to[0]);
+        }
+    }
+    let ends: BTreeMap<_, _> = ends
         .iter()
-        .filter(|s| s.filament.is_some());
-    let furthest = printed.map(|segment| segment.to[0]).fold(0.0, f32::max);
-    assert!((254.0..256.0).contains(&furthest), "{furthest}");
+        .map(|(number, end)| (&opened.parts[number][..], end.round()))
+        .collect();
+    let expected = [
+        ("Mirrored", 256.0),
+        ("One \"quoted\" & <odd>", 10.0),
+        ("立方体", 110.0),
+    ];
+    assert_eq!(ends, BTreeMap::from(expected));
 
     // Whatever changes in the file, it never shows other moves. The library notices any change.
     let mut refused = 0;
@@ -266,7 +290,7 @@ fn several_parts_are_sliced_where_they_are() {
         changed[place] ^= 0x20;
         match open_slice(&changed) {
             Err(_) => refused += 1,
-            Ok(other) => assert_eq!(other, path, "at {place}"),
+            Ok(other) => assert_eq!(other, opened, "at {place}"),
         }
     }
     assert!(refused > 30, "{refused}");

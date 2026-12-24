@@ -3,6 +3,7 @@
 use super::{
     Colours, Item, Skin,
     camera::{BED, Camera},
+    moves::{Look, Moves, MovesPainter, PIECE},
     pick::as_matrix,
     skins::Skins,
 };
@@ -17,10 +18,10 @@ use glam::{DMat4, DVec3, Mat4};
 use std::{rc::Rc, sync::Arc};
 use studio_mesh::{Bounds, Mesh};
 
-const COLOUR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub const COLOUR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// Smooths edges. Every graphics card supports four.
-const SAMPLES: u32 = 4;
+pub const SAMPLES: u32 = 4;
 /// Three numbers for the place, then four bytes for the direction.
 const CORNER_BYTES: u64 = 16;
 /// The colour. If the last byte is zero, a picture shows instead.
@@ -46,6 +47,8 @@ pub struct Painter {
     /// One slot for each part, plus the last for lines.
     settings: Settings,
     outlines: Vec<Corners>,
+    /// A sliced plate, if that's what is shown.
+    moves: Option<MovesPainter>,
     picture: Option<Picture>,
     drawn: Option<Drawn>,
 }
@@ -75,11 +78,11 @@ struct OnCard {
     group: wgpu::BindGroup,
 }
 
-struct Settings {
-    buffer: wgpu::Buffer,
-    group: wgpu::BindGroup,
+pub struct Settings {
+    pub buffer: wgpu::Buffer,
+    pub group: wgpu::BindGroup,
     /// Bytes from one slot to the next.
-    step: u64,
+    pub step: u64,
 }
 
 struct Picture {
@@ -196,7 +199,11 @@ fn paint(colours: &Colours, triangles: usize) -> Vec<u8> {
 impl Painter {
     pub fn new(state: RenderState) -> Self {
         let device = &state.device;
-        let shader = device.create_shader_module(wgpu::include_wgsl!("scene.wgsl"));
+        let source = concat!(include_str!("light.wgsl"), include_str!("scene.wgsl"));
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("scene"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("part"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -288,7 +295,7 @@ impl Painter {
         let lines = wgpu::PrimitiveTopology::LineList;
         let lines = pipeline("line_corner", "line", lines, &plain, &buffers[..2]);
         let bed = bed_lines().upload(device);
-        let settings = settings(device, &layout, 1);
+        let settings = settings(device, &layout, 1, PART_BYTES);
         Self {
             surfaces,
             pictured,
@@ -299,10 +306,31 @@ impl Painter {
             parts: Vec::new(),
             settings,
             outlines: Vec::new(),
+            moves: None,
             picture: None,
             drawn: None,
             state,
         }
+    }
+
+    /// Shows a sliced plate, or changes what of it is shown.
+    pub fn show_moves(&mut self, moves: &Moves, look: Look) {
+        let changed = match &mut self.moves {
+            Some(painter) => painter.set(moves, look),
+            None => {
+                self.moves = Some(MovesPainter::new(&self.state.device, moves, look, PIECE));
+                true
+            }
+        };
+        if changed {
+            self.drawn = None;
+        }
+    }
+
+    #[cfg(test)]
+    pub fn show_moves_in_pieces(&mut self, moves: &Moves, look: Look, piece: usize) {
+        let painter = MovesPainter::new(&self.state.device, moves, look, piece);
+        (self.moves, self.drawn) = (Some(painter), None);
     }
 
     /// Replaces everything on the bed.
@@ -353,7 +381,8 @@ impl Painter {
         });
         self.parts = parts.collect();
         if self.parts.len() != old.len() {
-            self.settings = settings(device, &self.layout, self.parts.len() as u64 + 1);
+            let slots = self.parts.len() as u64 + 1;
+            self.settings = settings(device, &self.layout, slots, PART_BYTES);
         }
         self.drawn = None;
     }
@@ -457,6 +486,10 @@ impl Painter {
             write(slot, part.world, if chosen { 0.12 } else { 0.0 });
         }
         write(self.parts.len(), DMat4::IDENTITY, 0.0);
+        if let Some(moves) = &self.moves {
+            let aspect = f64::from(size[0]) / f64::from(size[1]);
+            moves.write_settings(&self.state.queue, camera, aspect);
+        }
     }
 
     fn paint(&self, picture: &Picture) {
@@ -502,6 +535,9 @@ impl Painter {
                 }
                 set(&mut pass, &self.settings, slot, &part.corners);
             }
+            if let Some(moves) = &self.moves {
+                moves.paint(&mut pass);
+            }
         }
         self.state.queue.submit([encoder.finish()]);
     }
@@ -527,24 +563,30 @@ fn upload(device: &wgpu::Device, bytes: &[u8]) -> Rc<wgpu::Buffer> {
     )
 }
 
-fn settings(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, slots: u64) -> Settings {
+/// Room for `slots` times `size` bytes.
+pub fn settings(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    slots: u64,
+    size: u64,
+) -> Settings {
     let align = u64::from(device.limits().min_uniform_buffer_offset_alignment);
-    let step = PART_BYTES.next_multiple_of(align);
+    let step = size.next_multiple_of(align);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("parts"),
+        label: Some("settings"),
         size: step * slots,
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
     let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("parts"),
+        label: Some("settings"),
         layout,
         entries: &[wgpu::BindGroupEntry {
             binding: 0,
             resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                 buffer: &buffer,
                 offset: 0,
-                size: wgpu::BufferSize::new(PART_BYTES),
+                size: wgpu::BufferSize::new(size),
             }),
         }],
     });

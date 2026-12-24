@@ -49,6 +49,9 @@ pub struct Job {
     pub error: Option<String>,
     pub cancel_requested: bool,
     pub attempts: i64,
+    pub created_at: String,
+    /// When it was queued, started or ended last.
+    pub updated_at: String,
 }
 
 /// What a job sees while it works.
@@ -73,7 +76,8 @@ impl RunningJob<'_> {
     }
 }
 
-const COLUMNS: &str = "id, kind, state, payload, result, error, cancel_requested, attempts";
+const COLUMNS: &str = "id, kind, state, payload, result, error, cancel_requested, attempts, \
+                       created_at, updated_at";
 
 fn read_job(row: &Row<'_>) -> rusqlite::Result<Job> {
     Ok(Job {
@@ -95,6 +99,8 @@ fn read_job(row: &Row<'_>) -> rusqlite::Result<Job> {
         error: row.get(5)?,
         cancel_requested: row.get(6)?,
         attempts: row.get(7)?,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
     })
 }
 

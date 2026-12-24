@@ -10,6 +10,8 @@ mod slice;
 mod tool;
 mod versions;
 
+pub(crate) use boxes::number;
+
 use crate::{
     Choose, ChooseFile, Go,
     engine::{Engine, Working},
@@ -32,7 +34,7 @@ use form::Form;
 use measure::Measure;
 use slice::Slicing;
 use std::{collections::BTreeSet, mem, sync::Arc};
-use studio_core::{AssetId, Error, Project, ProjectId, Steps, Version};
+use studio_core::{AssetId, Error, JobId, Project, ProjectId, Steps, Version};
 use studio_edit::{Edit, File, Preview, Saved};
 use studio_export::Export;
 use studio_import::Place;
@@ -79,6 +81,8 @@ pub struct ProjectPage {
     slicing: Option<Slicing>,
     /// A sliced file that the user wants to keep, and what to call it.
     save_sliced: Option<(AssetId, String)>,
+    /// A finished slice to look at.
+    layers: Option<JobId>,
     problem: Option<String>,
     form: Form,
     dialog: Option<Dialog>,
@@ -161,6 +165,7 @@ impl ProjectPage {
             measure: None,
             slicing: None,
             save_sliced: None,
+            layers: None,
             problem: None,
             form: Form::default(),
             dialog: None,
@@ -272,7 +277,7 @@ impl ProjectPage {
             self.open(start, choose_file);
             ui.ctx().request_repaint();
         }
-        go
+        go.or(self.layers.take().map(Go::Layers))
     }
 
     fn open(&mut self, start: Start, choose_file: &mut ChooseFile) {
@@ -713,6 +718,10 @@ impl ProjectPage {
             }
             Some(slice::Wish::Save(file)) => {
                 self.save_sliced = Some((file, slicing.file_name(loaded)));
+                self.slicing = Some(slicing);
+            }
+            Some(slice::Wish::Layers(job)) => {
+                self.layers = Some(job);
                 self.slicing = Some(slicing);
             }
         }

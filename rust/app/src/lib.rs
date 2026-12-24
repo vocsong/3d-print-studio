@@ -4,6 +4,7 @@
 mod engine;
 mod exports;
 mod imports;
+mod layers;
 mod library;
 mod project;
 mod shapes;
@@ -16,9 +17,10 @@ pub use engine::{Engine, Slicer, Wake};
 
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
+use layers::LayersPage;
 use project::ProjectPage;
-use std::path::PathBuf;
-use studio_core::{Error, ProjectId};
+use std::{mem, path::PathBuf};
+use studio_core::{Error, JobId, ProjectId};
 
 pub const TITLE: &str = "Vocs 3D Studio";
 
@@ -43,6 +45,16 @@ enum Go {
     Project(ProjectId),
     /// A plate of a project, with its slicing card open.
     Slicing(ProjectId, String),
+    /// What this job sliced, layer by layer.
+    Layers(JobId),
+    /// To the page before the layers.
+    Back,
+}
+
+enum Page {
+    Library,
+    Project(Box<ProjectPage>),
+    Layers(Box<LayersPage>),
 }
 
 /// What the user wanted when a page asked whether unsaved work may be lost.
@@ -59,7 +71,9 @@ pub struct StudioApp {
     imports: imports::Imports,
     exports: exports::Exports,
     slices: slices::Slices,
-    project: Option<ProjectPage>,
+    page: Page,
+    /// The page that the layers were opened from. It stays the way it was.
+    before: Option<Page>,
     leaving: Option<Leaving>,
     problems: Vec<String>,
     /// For drawing in 3D. Some computers can't.
@@ -80,7 +94,8 @@ impl StudioApp {
             imports: imports::Imports::default(),
             exports: exports::Exports::default(),
             slices: slices::Slices::default(),
-            project: None,
+            page: Page::Library,
+            before: None,
             leaving: None,
             problems: Vec::new(),
             graphics: context.wgpu_render_state.clone(),
@@ -89,7 +104,35 @@ impl StudioApp {
 
     /// Whether the open page can close without losing work. If not, it asks the user about that.
     fn may_leave(&mut self) -> bool {
-        self.project.as_mut().is_none_or(ProjectPage::may_leave)
+        match &mut self.page {
+            Page::Project(project) => project.may_leave(),
+            Page::Library | Page::Layers(_) => true,
+        }
+    }
+
+    fn go(&mut self, to: Go) {
+        let new = |id| Box::new(ProjectPage::new(id, self.graphics.clone()));
+        let page = match to {
+            Go::Library => Page::Library,
+            Go::Project(id) => Page::Project(new(id)),
+            Go::Slicing(id, plate) => {
+                let mut page = match mem::replace(&mut self.page, Page::Library) {
+                    Page::Project(page) if page.id == id => page,
+                    _ => new(id),
+                };
+                page.show_slicing(&plate);
+                Page::Project(page)
+            }
+            Go::Layers(job) => {
+                let page = LayersPage::new(job, self.graphics.clone());
+                let page = Page::Layers(Box::new(page));
+                let before = mem::replace(&mut self.page, page);
+                self.before = Some(before);
+                return;
+            }
+            Go::Back => self.before.take().unwrap_or(Page::Library),
+        };
+        (self.page, self.before) = (page, None);
     }
 }
 
@@ -138,7 +181,7 @@ impl eframe::App for StudioApp {
             .show(ui, |ui| {
                 ui.label(RichText::new(TITLE).strong().size(17.0));
                 ui.add_space(18.0);
-                let here = self.project.is_none();
+                let here = matches!(self.page, Page::Library);
                 let wide = egui::Layout::top_down_justified(egui::Align::Min);
                 let library = ui
                     .with_layout(wide, |ui| ui.selectable_label(here, "Library"))
@@ -147,8 +190,12 @@ impl eframe::App for StudioApp {
                     go = Some(Go::Library);
                 }
                 ui.add_space(12.0);
-                let here = self.project.as_ref().map(|project| project.id);
-                let slicing = self.project.as_ref().and_then(ProjectPage::slicing);
+                let project = match &self.page {
+                    Page::Project(project) => Some(project),
+                    Page::Library | Page::Layers(_) => None,
+                };
+                let here = project.map(|project| project.id);
+                let slicing = project.and_then(|project| project.slicing());
                 let (imports, exports) = (&mut self.imports, &mut self.exports);
                 let slices = &mut self.slices;
                 let news = ScrollArea::vertical().max_height(ui.available_height() - 70.0);
@@ -181,10 +228,12 @@ impl eframe::App for StudioApp {
                 });
             });
             let (imports, choose) = (&mut self.imports, &mut self.choose_file);
-            let next = match &mut self.project {
-                // Turning the wheel over the 3D view zooms, so this page doesn't scroll.
-                Some(project) => project.show(ui, engine, imports, &mut self.exports, choose),
-                None => {
+            let exports = &mut self.exports;
+            let next = match &mut self.page {
+                // Turning the wheel over the 3D view zooms, so these pages don't scroll.
+                Page::Project(project) => project.show(ui, engine, imports, exports, choose),
+                Page::Layers(layers) => layers.show(ui, engine, exports, choose),
+                Page::Library => {
                     let library = &mut self.library;
                     let page = ScrollArea::vertical().auto_shrink(false);
                     page.show(ui, |ui| library.show(ui, engine, imports, choose))
@@ -197,7 +246,11 @@ impl eframe::App for StudioApp {
             self.leaving = go.take().map(Leaving::Page);
             ui.ctx().request_repaint();
         }
-        match self.project.as_mut().map(ProjectPage::answered) {
+        let project = match &mut self.page {
+            Page::Project(project) => Some(project),
+            Page::Library | Page::Layers(_) => None,
+        };
+        match project.map(|project| project.answered()) {
             // It's still asking.
             Some(None) => {}
             Some(Some(true)) => match self.leaving.take() {
@@ -209,20 +262,8 @@ impl eframe::App for StudioApp {
             },
             Some(Some(false)) | None => self.leaving = None,
         }
-        match go {
-            Some(Go::Library) => self.project = None,
-            Some(Go::Project(id)) => {
-                self.project = Some(ProjectPage::new(id, self.graphics.clone()))
-            }
-            Some(Go::Slicing(id, plate)) => {
-                let mut page = match self.project.take().filter(|page| page.id == id) {
-                    Some(page) => page,
-                    None => ProjectPage::new(id, self.graphics.clone()),
-                };
-                page.show_slicing(&plate);
-                self.project = Some(page);
-            }
-            None => {}
+        if let Some(to) = go {
+            self.go(to);
         }
     }
 }

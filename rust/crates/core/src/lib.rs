@@ -9,6 +9,7 @@ mod jobs;
 mod library;
 mod projects;
 mod secrets;
+mod settings;
 
 pub use assets::{Asset, MAX_ASSET_BYTES, StagedAsset};
 pub use error::Error;
@@ -33,6 +34,10 @@ use std::{
 const MIGRATIONS: &[(&str, &str)] = &[
     ("001_core", include_str!("../migrations/001_core.sql")),
     ("002_library", include_str!("../migrations/002_library.sql")),
+    (
+        "003_settings",
+        include_str!("../migrations/003_settings.sql"),
+    ),
 ];
 
 macro_rules! ids {

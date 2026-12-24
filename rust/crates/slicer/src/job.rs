@@ -2,8 +2,8 @@
 //! stays clear what was sliced.
 
 use crate::{
-    archive::{Given, Summary, check},
-    engine::{Engine, Names},
+    archive::{Given, Opened, Summary, check, open_slice},
+    engine::{Engine, Names, Profile},
     hash, input,
     plan::{left_out, obstacles, parts},
     run,
@@ -72,6 +72,22 @@ pub struct UsedProfile {
     pub sources: std::collections::BTreeMap<String, String>,
 }
 
+impl UsedProfile {
+    pub(crate) fn new(profile: &Profile) -> Self {
+        Self {
+            id: profile.id.clone(),
+            label: profile.label.clone(),
+            material: profile.material.clone(),
+            bed: profile.bed.clone(),
+            nozzle: profile.nozzle,
+            layer: profile.layer,
+            presets: profile.presets.clone(),
+            hash: profile.hash.clone(),
+            sources: profile.sources.clone(),
+        }
+    }
+}
+
 /// What came out of it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -125,8 +141,8 @@ pub fn slice_result(job: &Job) -> Result<Slice<i64>, Error> {
 
 /// A finished slice that isn't saved yet.
 pub struct Sliced {
-    slice: Slice<String>,
-    file: StagedAsset,
+    pub(crate) slice: Slice<String>,
+    pub(crate) file: StagedAsset,
 }
 
 /// Removes what a run leaves behind, even if it was stopped halfway.
@@ -150,11 +166,16 @@ impl Drop for Traces {
     }
 }
 
-fn refused(failure: Failure) -> Error {
+pub(crate) fn refused(failure: Failure) -> Error {
     match failure {
         Failure::Refused(reason) => Error::Job(reason),
         Failure::Io(error) => error.into(),
     }
+}
+
+/// Opens a sliced file from the library. If anything in it changed since it was saved, that fails.
+pub fn read_slice(store: &Store, file: AssetId) -> Result<Opened, Error> {
+    open_slice(&store.read_asset(file)?).map_err(refused)
 }
 
 /// Looks for the slicer. `folder` is where Bambu Studio is, if that isn't the usual place.
@@ -345,17 +366,7 @@ pub fn work(request: Value, folder: &Path, output: &mut Output) -> Result<Value,
     let slice = Slice {
         file: output.put(&file, "gcode")?,
         summary,
-        profile: UsedProfile {
-            id: profile.id.clone(),
-            label: profile.label.clone(),
-            material: profile.material.clone(),
-            bed: profile.bed.clone(),
-            nozzle: profile.nozzle,
-            layer: profile.layer,
-            presets: profile.presets.clone(),
-            hash: profile.hash.clone(),
-            sources: profile.sources.clone(),
-        },
+        profile: UsedProfile::new(profile),
         version: engine.version.clone(),
         variant: engine.variant.clone(),
         notes,

@@ -165,7 +165,17 @@ fn a_plate_is_sliced_and_the_file_is_kept() {
     wait_for(&mut window, " is saved.");
     let kept = place.path().join("Plate 1 of cube-binary.gcode.3mf");
     let kept = std::fs::read(kept).unwrap();
-    assert_eq!(studio_slicer::open_slice(&kept).unwrap().layers.len(), 100);
+    let opened = studio_slicer::open_slice(&kept).unwrap();
+    assert_eq!(opened.path.layers.len(), 100);
+
+    click(&mut window, "See the layers");
+    wait_until(&mut window, |window| says(window, "Layer 100 of 100"));
+    shot(&mut window, "sliced-layers");
+    click(&mut window, "Next layer with Bridge");
+    shot(&mut window, "sliced-layers-bridge");
+    click(&mut window, "From above");
+    shot(&mut window, "sliced-layers-above");
+    click(&mut window, "Back");
 
     // Moving the part makes it out of date. Moving it back doesn't change what was sliced.
     let stale = "The plate changed since this was sliced.";
