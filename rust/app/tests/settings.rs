@@ -5,7 +5,6 @@ mod common;
 use common::*;
 use egui_kittest::kittest::Queryable as _;
 use std::fs;
-use studio_app::Engine;
 use studio_core::Store;
 
 #[test]
@@ -72,7 +71,7 @@ fn the_slicer_can_be_somewhere_else() {
     let elsewhere = tempfile::tempdir().unwrap();
     let start = |folder: &std::path::Path| {
         open_with(folder, |store, worker, wake| {
-            Engine::start(store, worker, None, wake)
+            studio_app::Engine::start(store, worker, None, wake)
         })
     };
     let (mut window, picked) = start(folder.path());
