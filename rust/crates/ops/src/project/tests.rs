@@ -11,9 +11,11 @@ fn fine() -> Result<(), Error> {
     Ok(())
 }
 
-fn library() -> (Store, TempDir) {
+/// In this order, because the folder can only be deleted once the library is closed.
+fn library() -> (TempDir, Store) {
     let folder = tempdir().unwrap();
-    (Store::open(folder.path()).unwrap(), folder)
+    let store = Store::open(folder.path()).unwrap();
+    (folder, store)
 }
 
 fn cube(size: f64) -> Mesh {
@@ -158,7 +160,7 @@ fn told(store: &Store, id: ProjectId) -> Value {
 
 #[test]
 fn a_project_moves_with_all_its_versions() {
-    let ((mine, _a), (other, _b), place) = (library(), library(), tempdir().unwrap());
+    let ((_a, mine), (_b, other), place) = (library(), library(), tempdir().unwrap());
     let id = lamp(&mine);
     // The other library has files and projects of its own, so the numbers there are different.
     lamp(&other);
@@ -185,7 +187,7 @@ fn a_project_moves_with_all_its_versions() {
 
 #[test]
 fn nobody_has_to_wait_for_the_end() {
-    let ((mine, _a), (other, _b), place) = (library(), library(), tempdir().unwrap());
+    let ((_a, mine), (_b, other), place) = (library(), library(), tempdir().unwrap());
     let id = lamp(&mine);
     let path = place.path().join("Lamp.studio-project");
     let stop = || Err(Error::Cancelled);
@@ -244,12 +246,12 @@ fn made(change: impl FnOnce(&mut Contents, &mut Files)) -> (PathBuf, TempDir) {
 }
 
 /// Opens it in an empty library. If that fails, nothing of it may be there.
-fn opened(path: &Path) -> Result<(Store, TempDir), String> {
-    let (store, folder) = library();
+fn opened(path: &Path) -> Result<(TempDir, Store), String> {
+    let (folder, store) = library();
     match open_project(&store, path, &fine) {
         Ok(id) => {
             assert_eq!(id, ProjectId(1));
-            Ok((store, folder))
+            Ok((folder, store))
         }
         Err(error) => {
             assert!(store.projects().unwrap().is_empty() && store.files().unwrap().is_empty());
@@ -273,7 +275,7 @@ fn what_a_file_says_about_its_shapes_is_not_believed() {
         object.report.triangles = 4;
         object.bounds.max = [1.0; 3];
     });
-    let (store, _folder) = opened(&path).unwrap();
+    let (_folder, store) = opened(&path).unwrap();
     let version = store.past(ProjectId(1)).unwrap().remove(0);
     let scene: Scene<i64> = serde_json::from_value(version.scene).unwrap();
     assert!(scene.objects[0].describes(&cube(10.0)));
@@ -282,7 +284,7 @@ fn what_a_file_says_about_its_shapes_is_not_believed() {
 
 #[test]
 fn a_file_that_cannot_be_right_adds_nothing() {
-    assert!(opened(&made(|_, _| {}).0).is_ok());
+    let (_folder, _store) = opened(&made(|_, _| {}).0).unwrap();
     type Change = fn(&mut Contents, &mut Files);
     let changes: [(&str, Change); 21] = [
         ("content that's missing", |_, files| drop(files.pop())),
@@ -400,7 +402,7 @@ fn a_damaged_file_adds_nothing() {
         fs::write(&bad, &good[..cut]).unwrap();
         assert!(opened(&bad).is_err(), "{cut}");
     }
-    let (store, _folder) = library();
+    let (_folder, store) = library();
     let right = open_project(&store, &path, &fine).unwrap();
     let mut count = 1;
     for at in (0..good.len()).step_by(7) {
