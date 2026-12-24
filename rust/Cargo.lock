@@ -3634,7 +3634,9 @@ dependencies = [
 name = "studio-printer"
 version = "0.1.0"
 dependencies = [
+ "rustls",
  "serde",
+ "serde_json",
  "sha2",
  "studio-core",
  "studio-slicer",

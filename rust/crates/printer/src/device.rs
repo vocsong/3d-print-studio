@@ -5,11 +5,11 @@ use crate::{
     link::{Abilities, Action, Answer, Contact, Doing, Look, Mark, Place, Receipt, Tray, Trouble},
     obstacle::Obstacle,
     records::{
-        CARE, CareRecord, CareStep, CheckedSpool, ELSEWHERE, ElsewhereRecord, Facts, Kind, ORDER,
-        OrderRecord, OrderSent, Outcome, PRINT, PRINTER, PrintRecord, PrinterRecord, Seen, Spools,
-        Stage,
+        Address, CARE, CareRecord, CareStep, CheckedSpool, ELSEWHERE, ElsewhereRecord, Facts, Kind,
+        ORDER, OrderRecord, OrderSent, Outcome, PRINT, PRINTER, PrintRecord, PrinterRecord, Seen,
+        Spools, Stage,
     },
-    simulator,
+    report, simulator,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
@@ -180,6 +180,7 @@ impl Device {
     fn model(&self) -> &'static str {
         match self.record.kind {
             Kind::Simulator => simulator::MODEL,
+            Kind::P2s(_) => report::MODEL,
         }
     }
 
@@ -216,6 +217,17 @@ impl Device {
                 Ok((look, look.doing.ok_or(Obstacle::Doing)?))
             }
         }
+    }
+
+    /// Reaches the printer in another way from now on. Nothing that was seen before counts.
+    pub fn set_address(&mut self, store: &Store, address: Address) -> Result<()> {
+        let mut record = self.record.clone();
+        record.kind = Kind::P2s(address);
+        record.connection += 1;
+        self.save_record(store, record)?;
+        (self.contact, self.abilities) = (Contact::Connecting, Abilities::default());
+        self.safety += 1;
+        Ok(())
     }
 
     /// Takes in what the printer tells now. Returns whether there's anything new to show.
@@ -993,6 +1005,7 @@ impl Device {
         let care = CareRecord {
             step: CareStep::GoOnline,
             firmware_before: firmware,
+            printed_before: self.abilities.print,
             problem: None,
             checked: false,
         };
@@ -1056,13 +1069,15 @@ impl Device {
             stop,
             ..
         } = self.abilities;
-        let all = print && pause && resume && stop;
-        if *firmware != care.firmware_before && !all {
+        // Studio only watches some printers. They have nothing else to come back.
+        if !care.printed_before {
+            return None;
+        }
+        if !(print && pause && resume && stop) {
             return Some(Obstacle::FirmwareNew(firmware.clone()));
         }
-        // A printer that Studio only watches has nothing else to come back.
         let back = look.all_trays && look.takes_files && look.takes_orders;
-        (all && !back).then_some(Obstacle::TakesNothing)
+        (!back).then_some(Obstacle::TakesNothing)
     }
 
     /// After a backup was restored, the user looked at the printer.

@@ -30,6 +30,19 @@ pub struct PrinterRecord {
 pub enum Kind {
     /// It only exists in Studio.
     Simulator,
+    /// A Bambu Lab P2S in the user's network. Studio only listens to it.
+    P2s(Address),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Address {
+    /// A private address, or a name in the user's network.
+    pub host: String,
+    /// The SHA-256 of the only certificate that counts.
+    pub fingerprint: String,
+    /// What the access code is called in the system's password store.
+    pub secret: String,
 }
 
 /// What somebody checked in person, because the printer doesn't tell.
@@ -209,6 +222,8 @@ impl OrderRecord {
 pub struct CareRecord {
     pub step: CareStep,
     pub firmware_before: String,
+    /// Studio could print with the firmware from before. Otherwise there's nothing to lose.
+    pub printed_before: bool,
     /// What the last check found. `None` if there was none, or if everything was fine.
     pub problem: Option<String>,
     /// The last check was fine.

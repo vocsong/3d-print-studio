@@ -57,6 +57,11 @@ pub enum Obstacle {
     FirmwareNew(String),
     NotNow,
     Gone,
+    Serial,
+    KnownPrinter,
+    Address,
+    Fingerprint,
+    Code,
     /// Saving failed.
     Store(String),
 }
@@ -166,6 +171,15 @@ impl fmt::Display for Obstacle {
             }
             Self::NotNow => "That isn't the next step.",
             Self::Gone => "That printer isn't there any more.",
+            Self::Serial => {
+                "A serial number has letters and digits only. It's on the printer's screen."
+            }
+            Self::KnownPrinter => "Studio has this printer already.",
+            Self::Address => {
+                "Fill in the printer's address in your own network, such as 192.168.1.20."
+            }
+            Self::Fingerprint => "A fingerprint has 64 digits and letters from A to F.",
+            Self::Code => "Fill in the access code. It's on the printer's screen.",
             Self::Store(reason) => return write!(f, "It couldn't be saved. {reason}"),
         };
         f.write_str(text)

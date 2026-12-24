@@ -1,6 +1,7 @@
 //! The printers: what they're doing, what's waiting for them, and what they printed.
 
 mod care;
+mod connection;
 mod spools;
 mod start;
 pub mod words;
@@ -11,6 +12,7 @@ use crate::{
     text::{count, plain},
     theme::{self, field, main_button, named_button},
 };
+use connection::Connection;
 use eframe::egui::{
     Align, Checkbox, ColorImage, Id, Label, Layout, Modal, ProgressBar, RichText, ScrollArea,
     TextureHandle, TextureOptions, Ui, vec2,
@@ -22,7 +24,7 @@ use studio_core::{JobId, Record, RecordId};
 use studio_printer::{
     Obstacle, View,
     link::{Action, Contact, Doing, Look, Picture, Place},
-    records::{PrintRecord, Seen, Stage, Verdict},
+    records::{Kind, PrintRecord, Seen, Stage, Verdict},
 };
 use words::{colour_of, swatch};
 
@@ -52,7 +54,14 @@ struct Camera {
 
 enum Dialog {
     Add {
+        real: bool,
         name: String,
+        serial: String,
+        connection: Connection,
+        problem: Option<String>,
+    },
+    Connection {
+        connection: Connection,
         problem: Option<String>,
     },
     Start(Start),
@@ -362,7 +371,9 @@ impl PrintersPage {
         theme::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.strong("Waiting");
-            if view.waiting.is_empty() {
+            if is_only_watched(view) {
+                ui.weak(Obstacle::CannotPrint.to_string());
+            } else if view.waiting.is_empty() {
                 ui.weak("Nothing. Slice a plate, then print it from there.");
             } else {
                 ui.weak("Nothing starts by itself. You look at the printer first.");
@@ -501,7 +512,9 @@ impl PrintersPage {
             ui.set_width(ui.available_width());
             ui.strong("Spools");
             spools::show(ui, view);
-            if view.fresh && ui.button("Fill in what's missing…").clicked() {
+            // That's only needed to print.
+            let can = view.fresh && !is_only_watched(view);
+            if can && ui.button("Fill in what's missing…").clicked() {
                 self.dialog = InPerson::new(view).map(Dialog::InPerson);
             }
         });
@@ -527,6 +540,19 @@ impl PrintersPage {
                 ui.weak(format!("{}, firmware {firmware}", look.model));
             }
             ui.weak(format!("Serial number {}", view.record.serial));
+            if let Kind::P2s(address) = &view.record.kind {
+                ui.weak(format!("At {}", address.host));
+                ui.weak(
+                    "Studio only listens to this printer. It hasn't been tried with a real P2S yet, \
+                     so look at the printer itself before you rely on what's here.",
+                );
+                if ui.button("Change the connection…").clicked() {
+                    self.dialog = Some(Dialog::Connection {
+                        connection: Connection::new(&address.host),
+                        problem: None,
+                    });
+                }
+            }
             ui.horizontal(|ui| {
                 if ui.button("Rename").clicked() {
                     self.dialog = Some(Dialog::Rename {
@@ -547,24 +573,72 @@ impl PrintersPage {
         };
         let modal = Modal::new(Id::unique("printer dialog")).frame(theme::dialog());
         let shown = modal.show(ui.ctx(), |ui| match (&mut dialog, view) {
-            (Dialog::Add { name, problem }, _) => {
+            (
+                Dialog::Add {
+                    real,
+                    name,
+                    serial,
+                    connection,
+                    problem,
+                },
+                _,
+            ) => {
                 ui.set_width(440.0);
                 ui.strong("Add a printer");
+                let before = *real;
+                ui.radio_value(real, false, "A simulator");
+                ui.radio_value(real, true, "A Bambu Lab P2S, to watch");
+                // The name goes along, unless the user made up another one.
+                if *real != before && [SIMULATOR, P2S].contains(&&name[..]) {
+                    *name = if *real { P2S } else { SIMULATOR }.to_owned();
+                }
                 field(ui, "Name", name, 120);
-                ui.weak(
-                    "This adds a simulator. It only exists in Studio, and shows how printing works \
-                     without a real printer.",
-                );
-                name_buttons(ui, "Add the simulator", problem, || {
-                    let id = engine.printers.add_simulator(name)?;
-                    self.chosen = Some(id);
+                if !*real {
+                    ui.weak(
+                        "It only exists in Studio, and shows how printing works without a real \
+                         printer.",
+                    );
+                    return buttons(ui, "Add the simulator", true, problem, || {
+                        self.chosen = Some(engine.printers.add_simulator(name)?);
+                        Ok(())
+                    });
+                }
+                field(ui, "Serial number", serial, 64);
+                connection.show(ui, engine, serial);
+                let known = connection.known().filter(|_| !serial.trim().is_empty());
+                buttons(ui, "Add the P2S", known.is_some(), problem, || {
+                    let Some(known) = known else { return Ok(()) };
+                    let (host, pin) = (&known.host, &known.fingerprint);
+                    let added = engine
+                        .printers
+                        .add_p2s(name, serial, host, pin, &known.code)?;
+                    self.chosen = Some(added);
                     Ok(())
+                })
+            }
+            (
+                Dialog::Connection {
+                    connection,
+                    problem,
+                },
+                Some(view),
+            ) => {
+                ui.set_width(440.0);
+                ui.strong(format!("How Studio gets to {}", view.record.name));
+                ui.weak("Fill in the access code again, even if it's the same.");
+                connection.show(ui, engine, &view.record.serial);
+                let known = connection.known();
+                buttons(ui, "Use this", known.is_some(), problem, || {
+                    let Some(known) = known else { return Ok(()) };
+                    let (host, pin) = (&known.host, &known.fingerprint);
+                    let printers = &engine.printers;
+                    printers.set_address(view.id, host, pin, &known.code)
                 })
             }
             (Dialog::Rename { name, problem }, Some(view)) => {
                 ui.set_width(440.0);
                 field(ui, "Name", name, 120);
-                name_buttons(ui, "Rename", problem, || {
+                buttons(ui, "Rename", true, problem, || {
                     engine.printers.rename(view.id, name)
                 })
             }
@@ -644,19 +718,32 @@ impl PrintersPage {
     }
 }
 
+/// What new printers are called at first.
+const SIMULATOR: &str = "Simulator";
+const P2S: &str = "P2S";
+
 impl Dialog {
     fn add() -> Self {
         Self::Add {
-            name: "Simulator".to_owned(),
+            real: false,
+            name: SIMULATOR.to_owned(),
+            serial: String::new(),
+            connection: Connection::default(),
             problem: None,
         }
     }
 }
 
-/// One button that does something with a name, and one that doesn't. Returns whether to close.
-fn name_buttons(
+/// Studio only listens to it, so nothing can be printed or stopped there.
+fn is_only_watched(view: &View) -> bool {
+    matches!(view.record.kind, Kind::P2s(_))
+}
+
+/// One button that does it, and one that doesn't. Returns whether to close.
+fn buttons(
     ui: &mut Ui,
     text: &str,
+    ready: bool,
     problem: &mut Option<String>,
     act: impl FnOnce() -> Result<(), Obstacle>,
 ) -> bool {
@@ -665,7 +752,8 @@ fn name_buttons(
     }
     let mut done = false;
     ui.horizontal(|ui| {
-        if main_button(ui, text).clicked() {
+        let act_now = ui.add_enabled_ui(ready, |ui| main_button(ui, text));
+        if act_now.inner.clicked() {
             match act() {
                 Ok(()) => done = true,
                 Err(why) => *problem = Some(why.to_string()),

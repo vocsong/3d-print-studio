@@ -76,13 +76,14 @@ Source: `cargo metadata --locked` for [`rust/Cargo.lock`](../rust/Cargo.lock), i
 | `base64@0.22`, `crc32fast@1`, `flate2@1`, `image@0.25` (JPEG and PNG only), `roxmltree@0.21`, `serde@1` | `MIT OR Apache-2.0` |
 | `clipper2-rust@2.0`, the outlines of level cuts | BSL-1.0 |
 | `robust@1.2`, exact geometry; `num-bigint@0.5` (dev) | `MIT OR Apache-2.0` |
+| `rustls@0.23` with `aws-lc-rs@1`, the encrypted connection to a printer | `Apache-2.0 OR ISC OR MIT`; `ISC AND (Apache-2.0 OR ISC)`. The code that `aws-lc-sys` compiles also carries MIT and BSD-3-Clause notices, which must be included when sharing a build. |
 | `rusqlite@0.44`, which compiles SQLite into the app | MIT; SQLite is public domain |
 | `cadrum@0.9.3`, copied into [`rust/vendor/cadrum`](../rust/vendor/cadrum/STUDIO.md) with changes | MIT; its `LICENSE` is kept |
 | OCCT 8.0.2, downloaded by `cadrum` at build time and linked statically | LGPL-2.1 with the OCCT exception. Before sharing a build, include the licence and exception texts and give recipients a way to relink with their own OCCT. |
 | Manifold 3.4.1, copied into [`rust/vendor/manifold`](../rust/vendor/manifold/STUDIO.md) and compiled into the app | Apache-2.0; its `LICENSE` is kept. Some files carry MIT, zlib, Sun or public-domain notices, which must be included when sharing a build. |
 | `cxx@1`, which connects both of the above to Rust | `MIT OR Apache-2.0` |
 
-All 291 packages from crates.io offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so keep those notices when packaging. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. The TLS packages (`aws-lc-sys`, `rustls`, `webpki-roots` and others) are only used by `cadrum`'s build script to download OCCT.
+All 291 packages from crates.io offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so keep those notices when packaging. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. The other TLS packages (`ring`, `webpki-roots` and others) are only used by `cadrum`'s build script to download OCCT.
 
 ## Engines, protocol references and services
 

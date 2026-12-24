@@ -1,6 +1,9 @@
 //! Slow work, kept off the window's thread: copying files in, and running jobs.
 
-use crate::shapes::{Shapes, Wanted};
+use crate::{
+    reach::{LookAt, Reach},
+    shapes::{Shapes, Wanted},
+};
 use serde_json::Value;
 use std::{
     collections::HashSet,
@@ -13,7 +16,6 @@ use std::{
         mpsc::{Receiver, Sender, TryRecvError, channel},
     },
     thread::{self, JoinHandle},
-    time::{SystemTime, UNIX_EPOCH},
 };
 use studio_core::{
     AssetId, Changes, Error, JobId, JobState, ProjectId, RecordId, RunningJob, Store,
@@ -23,9 +25,7 @@ use studio_export::{Export, Exported, export, export_file};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
-use studio_printer::{
-    Clock, Connect, Printers, link::Picture, records::Kind, simulator::Simulator,
-};
+use studio_printer::{Printers, link::Picture, p2s::Certificate};
 use studio_scene::{Object, Plate, Scene};
 use studio_slicer::{SLICE, SliceRequest, find_slicer, queue_slice, save_slice, slice};
 use studio_worker::Worker;
@@ -34,8 +34,6 @@ use studio_worker::Worker;
 pub const RECENT_JOBS: u32 = 100;
 /// How the library calls sliced files from elsewhere.
 pub const PRINT_FILE: &str = "print-file";
-/// How long the simulator takes for any print, in seconds. Long enough to pause it.
-const SIMULATED: f64 = 90.0;
 
 /// Asks the window to draw again. Called from other threads.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -43,6 +41,7 @@ pub type Wake = Arc<dyn Fn() + Send + Sync>;
 pub struct Engine {
     pub store: Arc<Store>,
     pub printers: Arc<Printers>,
+    look_at: LookAt,
     worker: Worker,
     shared: Arc<Shared>,
     /// `None` once it's closing.
@@ -76,27 +75,22 @@ enum Looking {
     Done(Slicer),
 }
 
-/// Seconds since 1970.
-fn now() -> f64 {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    now.map_or(0.0, |now| now.as_secs_f64())
-}
-
 fn open_printers(
     store: &Arc<Store>,
     shared: &Arc<Shared>,
-    connect: Connect,
-    clock: Clock,
+    reach: Reach,
 ) -> Result<Arc<Printers>, Error> {
+    let Reach {
+        connect,
+        secrets,
+        clock,
+        ..
+    } = reach;
     let shared = shared.clone();
     // Printers have news all the time, and most of it isn't saved. So this only draws again.
     let news = Arc::new(move || (shared.wake)());
-    Ok(Arc::new(Printers::open(
-        store.clone(),
-        connect,
-        clock,
-        news,
-    )?))
+    let printers = Printers::open(store.clone(), secrets, connect, clock, news)?;
+    Ok(Arc::new(printers))
 }
 
 /// Runs waiting jobs of one kind, each time it's told that there may be some.
@@ -227,19 +221,13 @@ impl Engine {
             };
             run_jobs(&store, &shared, SLICE, new_slices, make, save_slice)
         };
-        let clock: Clock = Arc::new(now);
-        let simulated = clock.clone();
-        let connect: Connect = Box::new(move |_, printer| match printer.kind {
-            Kind::Simulator => Box::new(Simulator::new(
-                &printer.serial,
-                Some(SIMULATED),
-                simulated.clone(),
-            )),
-        });
-        let printers = open_printers(&store, &shared, connect, clock)?;
+        let reach = Reach::real();
+        let look_at = reach.look_at.clone();
+        let printers = open_printers(&store, &shared, reach)?;
         Ok(Self {
             store,
             printers,
+            look_at,
             worker,
             shared,
             files: Some(files),
@@ -330,10 +318,19 @@ impl Engine {
     }
 
     /// Reaches printers in another way. The tests have their own.
-    pub fn with_printers(mut self, connect: Connect, clock: Clock) -> Result<Self, Error> {
+    pub fn with_printers(mut self, reach: Reach) -> Result<Self, Error> {
         self.printers.close();
-        self.printers = open_printers(&self.store, &self.shared, connect, clock)?;
+        self.look_at = reach.look_at.clone();
+        self.printers = open_printers(&self.store, &self.shared, reach)?;
         Ok(self)
+    }
+
+    /// Looks which certificate the printer at this address has. Nothing secret is sent.
+    pub fn look_at(&self, host: &str) -> Working<Certificate> {
+        let (look, host) = (self.look_at.clone(), host.trim().to_lowercase());
+        self.work(false, move |_, _| {
+            look(&host).map_err(|trouble| Error::Job(trouble.to_string()))
+        })
     }
 
     /// What a printer's camera sees. The answer is `None` if there's no picture.

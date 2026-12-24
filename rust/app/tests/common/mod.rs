@@ -133,14 +133,14 @@ pub fn click(window: &mut Window, label: &str) {
 }
 
 pub fn type_into(window: &mut Window, label: &str, text: &str) {
-    let find = |window: &Window| window.get_by_role_and_label(Role::TextInput, label).focus();
-    find(window);
+    // Codes have a box of their own kind, which hides them.
+    let secret = window.query_by_role_and_label(Role::PasswordInput, label);
+    let role = secret.map_or(Role::TextInput, |_| Role::PasswordInput);
+    window.get_by_role_and_label(role, label).focus();
     window.run_steps(2);
     window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
     window.run_steps(1);
-    window
-        .get_by_role_and_label(Role::TextInput, label)
-        .type_text(text);
+    window.get_by_role_and_label(role, label).type_text(text);
     window.run_steps(3);
 }
 
@@ -306,4 +306,32 @@ pub fn click_at(window: &mut Window, at: egui::Pos2) {
     window.run_steps(1);
     window.drop_at(at);
     window.run_steps(3);
+}
+
+pub fn says(window: &Window, text: &str) -> bool {
+    window.query_by_label_contains(text).is_some()
+}
+
+pub fn wait_until_it_says(window: &mut Window, text: &str) {
+    wait_until(window, |window| says(window, text));
+}
+
+/// Clicks something that may be further down.
+pub fn click_there(window: &mut Window, label: &str) {
+    window.get_by_label(label).scroll_to_me();
+    window.run_steps(8);
+    click(window, label);
+}
+
+/// Picks one of several choices.
+pub fn pick(window: &mut Window, label: &str) {
+    window
+        .get_by_role_and_label(Role::RadioButton, label)
+        .click();
+    window.run_steps(4);
+}
+
+pub fn can_click(window: &Window, label: &str) -> bool {
+    let button = window.get_by_role_and_label(Role::Button, label);
+    !button.accesskit_node().is_disabled()
 }

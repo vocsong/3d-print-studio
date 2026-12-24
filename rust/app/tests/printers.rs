@@ -4,54 +4,26 @@ mod common;
 
 use common::*;
 use eframe::egui::accesskit::Role;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::Queryable as _;
 use std::{
     sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
-use studio_app::Engine;
-use studio_core::Store;
+use studio_app::{Engine, Reach};
+use studio_core::{MemorySecrets, Store};
 use studio_printer::{
     Clock, Connect,
-    link::{Action, Doing},
+    link::{Action, Doing, Trouble},
     simulator::Simulator,
 };
 
 const PLATE: &str = "Plate 1 of cube-binary";
-
-fn says(window: &Window, text: &str) -> bool {
-    window.query_by_label_contains(text).is_some()
-}
-
-fn wait_until_it_says(window: &mut Window, text: &str) {
-    wait_until(window, |window| says(window, text));
-}
-
-/// Clicks something that may be further down.
-fn click_there(window: &mut Window, label: &str) {
-    window.get_by_label(label).scroll_to_me();
-    window.run_steps(8);
-    click(window, label);
-}
-
-/// Picks one of several choices.
-fn pick(window: &mut Window, label: &str) {
-    window
-        .get_by_role_and_label(Role::RadioButton, label)
-        .click();
-    window.run_steps(4);
-}
 
 /// What the printer is doing can be on the screen more than once.
 fn wait_until_it_is(window: &mut Window, doing: &str) {
     wait_until(window, |window| {
         window.query_all_by_label(doing).next().is_some()
     });
-}
-
-fn can_click(window: &Window, label: &str) -> bool {
-    let button = window.get_by_role_and_label(Role::Button, label);
-    !button.accesskit_node().is_disabled()
 }
 
 /// A printer whose prints only end when the test says so.
@@ -72,7 +44,13 @@ fn with_printer(folder: &std::path::Path) -> (Window, Printer) {
             Box::new(kept.get_or_insert_with(new).clone())
         });
         let nowhere = std::env::temp_dir().join("no slicer here");
-        Engine::start(store, worker, Some(nowhere), wake)?.with_printers(connect, clock)
+        let reach = Reach {
+            connect,
+            secrets: Arc::new(MemorySecrets::default()),
+            look_at: Arc::new(|_| Err(Trouble::Unreachable)),
+            clock,
+        };
+        Engine::start(store, worker, Some(nowhere), wake)?.with_printers(reach)
     });
     window.run_steps(3);
     (window, printer)
