@@ -24,8 +24,10 @@ Source: `cargo metadata --locked` for [`rust/Cargo.lock`](../rust/Cargo.lock), i
 | Manifold 3.4.1, copied into [`rust/vendor/manifold`](../rust/vendor/manifold/STUDIO.md) and compiled into the app | Apache-2.0; its `LICENSE` is kept. Some files carry MIT, zlib, Sun or public-domain notices, which must be included when sharing a build. |
 | `cxx@1`, which connects both of the above to Rust | `MIT OR Apache-2.0` |
 | `winresource@0.1` (build), which gives the program for Windows its icon | MIT |
+| `windows@0.62`, `windows-sys@0.61`, `rustix@1`, which call what the systems offer | `MIT OR Apache-2.0` |
+| `objc2@0.6`, `block2@0.6`, `objc2-app-kit@0.3`, `objc2-foundation@0.3`, `objc2-user-notifications@0.3`, the same for a Mac | MIT |
 
-All 317 packages from crates.io offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so their notices have to go along. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. `ring` and a few other packages are only used by `cadrum`'s build script to download OCCT.
+All 318 packages from crates.io offer a permissive licence. `epaint_default_fonts` also carries `OFL-1.1` and `Ubuntu-font-1.0` for its bundled fonts, and some packages carry `Unicode-3.0`, so their notices have to go along. `self_cell` is `Apache-2.0 OR GPL-2.0-only`; use it under Apache-2.0. `ring` and a few other packages are only used by `cadrum`'s build script to download OCCT.
 
 `cargo run -p studio-packaging` writes `Notices.txt`, which comes with every setup program and disk image. It has the licence texts of OCCT, Manifold, `cadrum` and every package whose code gets into the program for that system. If a package has no text and no licence that's the same for everybody, it fails.
 

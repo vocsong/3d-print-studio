@@ -82,6 +82,8 @@ A project is deleted in two steps, because there's no undo for the second one. *
 
 A model can be opened from outside, by a double-click or by dropping it on the window. The setup program and the disk image tell the system about it: Studio's own files open with it, and for models it's one of the choices. Only one Studio can use a library, but Windows starts a new one for every file. So Studio takes the library before it has a window, and one that comes too late passes its files on to the one that's there, with a note in the folder where the system keeps what apps save, and ends. On a Mac the system does that itself. What's opened shows its project once it's read, unless the user went somewhere else in the meantime or is in the middle of something. Files that are dropped on a project go on the plate that's shown. **Package Studio** opens a file the way a double-click does, on both systems.
 
+When a slice, a print or a model at Meshy ends while the user is in another program, the system shows a message, and the window's button asks for attention. The same goes for a print that pauses, and for one that may have started or not. Everything is said once, and nothing that was already so when Studio opened. A click on the message leads to Studio. Whoever doesn't want that turns it off under **Settings**. On Windows, only an installed Studio can show messages, because the setup program tells Windows whose they are.
+
 ## Test seams
 
 | Seam | Catches | Misses |

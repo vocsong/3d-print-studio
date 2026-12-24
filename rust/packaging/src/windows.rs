@@ -1,6 +1,8 @@
 //! The setup program for Windows, made with Inno Setup.
 
-use crate::{Build, MODELS, NAME, OWN_FILES, Problem, libraries::needed, run, try_it};
+use crate::{
+    Build, MODELS, NAME, OWN_FILES, Problem, libraries::needed, run, show_a_message, try_it,
+};
 use std::{
     collections::BTreeSet,
     env,
@@ -184,6 +186,11 @@ pub fn package(build: &Build, folder: bool) -> Result<PathBuf, Problem> {
     let program = stage.join(format!("{NAME}.exe"));
     fs::copy(&build.program, &program)?;
     fs::copy(&build.notices, stage.join("Notices.txt"))?;
+    // Its messages have this picture.
+    fs::copy(
+        build.root.join("app/icon/window.png"),
+        stage.join("Icon.png"),
+    )?;
     add_libraries(&program, &stage)?;
     if folder {
         return Ok(program);
@@ -275,8 +282,10 @@ pub fn install_and_remove(setup: &Path) -> Result<(), Problem> {
     if !shortcut.exists() {
         return Err("it isn't in the menu".into());
     }
-    try_it(&folder.join(format!("{NAME}.exe")))?;
+    let program = folder.join(format!("{NAME}.exe"));
+    try_it(&program)?;
     open_a_file()?;
+    show_a_message(&program)?;
     let remove = folder.join("unins000.exe");
     run(Command::new(remove).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]))?;
     // It goes on for a moment in a copy of itself, because a program can't delete itself.

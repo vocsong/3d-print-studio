@@ -7,9 +7,10 @@ mod report;
 mod slicer;
 
 use crate::{
-    ChooseFile,
+    ChooseFile, Tell,
     backups::Backups,
     engine::Engine,
+    news::show_choice,
     theme::{self, main_button, named_button, secret_field},
 };
 use chat::ChatForm;
@@ -31,6 +32,7 @@ pub struct SettingsPage {
     trouble: Option<String>,
     /// Something about the slicer's folder that didn't work.
     slicer_trouble: Option<String>,
+    news_trouble: Option<String>,
     report: ReportForm,
     about_trouble: Option<String>,
     /// Which state of the library this is from.
@@ -80,6 +82,7 @@ impl SettingsPage {
         places: &Places,
         backups: &mut Backups,
         choose_file: &mut ChooseFile,
+        tell: &mut Tell,
     ) {
         self.load(engine, places);
         ui.heading("Settings");
@@ -96,6 +99,12 @@ impl SettingsPage {
         theme::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
             slicer::show(ui, engine, choose_file, &mut self.slicer_trouble);
+        });
+        ui.add_space(10.0);
+        ui.strong("Messages");
+        theme::panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            show_choice(ui, engine, tell, &mut self.news_trouble);
         });
         ui.add_space(10.0);
         ui.strong("Searching the web");

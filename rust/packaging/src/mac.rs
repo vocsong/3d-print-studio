@@ -1,6 +1,6 @@
 //! The app for a Mac, in a disk image.
 
-use crate::{Build, MODELS, NAME, OWN_FILES, Problem, run, try_it};
+use crate::{Build, MODELS, NAME, OWN_FILES, Problem, run, show_a_message, try_it};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -184,7 +184,9 @@ pub fn install_and_remove(image: &Path) -> Result<(), Problem> {
     run(Command::new("codesign")
         .args(["--verify", "--deep", "--strict"])
         .arg(&app))?;
-    try_it(&app.join("Contents/MacOS").join(NAME))?;
+    let program = app.join("Contents/MacOS").join(NAME);
+    try_it(&program)?;
+    show_a_message(&program)?;
     let done = open_files(&app);
     let mut end = Command::new("pkill");
     let _ = end.arg("-f").arg(&app).status();

@@ -155,6 +155,65 @@ fn a_plate_is_printed_from_the_queue() {
 }
 
 #[test]
+fn what_a_printer_does_is_said_while_the_user_is_away() {
+    let (_folder, mut window, printer) = queued();
+    start(&mut window);
+    wait_until_it_is(&mut window, "Printing");
+    let set = |doing: Doing| simulator(&printer).state().look.doing = Some(doing);
+    let nothing = Vec::<String>::new();
+    // Long enough for a message that shouldn't come.
+    let wait = |window: &mut Window| {
+        for _ in 0..10 {
+            window.run_steps(1);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    wait(&mut window);
+    assert_eq!(told(&window), nothing);
+    look_away(&mut window, true);
+    set(Doing::Paused);
+    wait_until_it_is(&mut window, "Paused");
+    let paused = format!("Workshop is paused: It waits with this: {PLATE}.");
+    assert_eq!(wait_until_told(&mut window), [paused]);
+    set(Doing::Printing);
+    wait_until_it_is(&mut window, "Printing");
+    assert_eq!(told(&window), nothing);
+
+    // Whoever doesn't want that turns it off.
+    let choice = "Tell me when I'm in another program and something is done or needs me";
+    click(&mut window, "Settings");
+    click_there(&mut window, "Show me one");
+    assert_eq!(
+        told(&window),
+        ["Vocs 3D Studio: This is what it looks like."]
+    );
+    shot(&mut window, "settings-messages");
+    click_there(&mut window, choice);
+    click(&mut window, "Printers");
+    set(Doing::Paused);
+    wait_until_it_is(&mut window, "Paused");
+    wait(&mut window);
+    assert_eq!(told(&window), nothing);
+    set(Doing::Printing);
+    wait_until_it_is(&mut window, "Printing");
+    click(&mut window, "Settings");
+    click_there(&mut window, choice);
+    click(&mut window, "Printers");
+
+    // Whoever looks at Studio sees it there.
+    look_away(&mut window, false);
+    set(Doing::Paused);
+    wait_until_it_is(&mut window, "Paused");
+    wait(&mut window);
+    look_away(&mut window, true);
+    assert_eq!(told(&window), nothing);
+    set(Doing::Finished);
+    wait_until_it_says(&mut window, "Finished just now");
+    let done = format!("Workshop is done: {PLATE}");
+    assert_eq!(wait_until_told(&mut window), [done]);
+}
+
+#[test]
 fn anything_new_about_the_printer_means_looking_again() {
     let (_folder, mut window, printer) = queued();
     click(&mut window, &format!("Start… {PLATE}"));

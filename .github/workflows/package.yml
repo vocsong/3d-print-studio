@@ -10,6 +10,7 @@ on:
       - rust/app/icon/**
       - rust/app/src/mac.rs
       - rust/app/src/main.rs
+      - rust/app/src/tell.rs
       - rust/packaging/**
 permissions:
   contents: read

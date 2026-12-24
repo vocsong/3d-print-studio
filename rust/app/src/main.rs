@@ -3,6 +3,7 @@
 
 #[cfg(target_os = "macos")]
 mod mac;
+mod tell;
 
 use eframe::egui;
 use serde_json::Value;
@@ -17,7 +18,7 @@ use std::{
     thread,
     time::Duration,
 };
-use studio_app::{Choose, ChooseFile, Engine, Inbox, StudioApp, TITLE};
+use studio_app::{Choose, ChooseFile, Engine, Inbox, Outside, StudioApp, TITLE};
 use studio_core::{Error, Store};
 use studio_ops::{Log, Place, Places, closed, watch};
 use studio_worker::{Failure, Output, WORKER_FLAG, Worker, run_worker};
@@ -26,6 +27,8 @@ use studio_worker::{Failure, Output, WORKER_FLAG, Worker, run_worker};
 /// to prove the app starts on a machine.
 const CHECK_WINDOW: &str = "--check-window";
 const CHECK_FRAMES: u32 = 3;
+/// Shows a message, and looks whether the system took it. That needs an installed Studio.
+const CHECK_MESSAGE: &str = "--check-message";
 /// Keeps the library somewhere else, such as another drive.
 const DATA_FOLDER: &str = "STUDIO_DATA_FOLDER";
 /// Where Bambu Studio is, if that isn't the usual place.
@@ -76,6 +79,18 @@ fn main() -> ExitCode {
         && flag == WORKER_FLAG
     {
         return run_worker(Path::new(folder), work);
+    }
+    if arguments.first().is_some_and(|flag| flag == CHECK_MESSAGE) {
+        return match tell::check() {
+            Ok(said) => {
+                println!("{said}");
+                ExitCode::SUCCESS
+            }
+            Err(problem) => {
+                eprintln!("{problem}");
+                ExitCode::FAILURE
+            }
+        };
     }
     let check = arguments.first().is_some_and(|flag| flag == CHECK_WINDOW);
     let shown = if check {
@@ -321,5 +336,12 @@ fn open(
                 .save_file(),
         }
     });
-    StudioApp::new(context, places, engine, choose_file, inbox)
+    let window = context.egui_ctx.clone();
+    let outside = Outside {
+        choose_file,
+        // If the system shows no messages, the window's button still asks for attention.
+        tell: Box::new(move |title, text| drop(tell::tell(title, text, Some(&window)))),
+        inbox,
+    };
+    StudioApp::new(context, places, engine, outside)
 }
