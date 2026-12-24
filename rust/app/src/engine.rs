@@ -346,8 +346,7 @@ impl Engine {
         })
     }
 
-    /// Runs no more jobs by itself, so that a test can do that.
-    #[cfg(test)]
+    /// Runs no jobs by itself, now or later. The tests that do that themselves would get in its way.
     pub fn at_rest(mut self) -> Self {
         self.stop_threads();
         self

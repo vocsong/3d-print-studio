@@ -17,7 +17,7 @@ fn start(folder: &std::path::Path) -> (Window, Picked, Arc<Store>) {
     let keep = kept.clone();
     let (mut window, picked) = open_with(folder, move |store, worker, wake| {
         let nowhere = std::env::temp_dir().join("no slicer here");
-        let engine = Engine::start(store, worker, Some(nowhere), wake)?;
+        let engine = Engine::start(store, worker, Some(nowhere), wake)?.at_rest();
         *keep.lock().unwrap() = Some(engine.store.clone());
         Ok(engine)
     });
