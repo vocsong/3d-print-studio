@@ -18,6 +18,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 SetupIconFile=@ICON@
 UninstallDisplayIcon={app}\@NAME@.exe
+ChangesAssociations=yes
 Compression=lzma2/max
 SolidCompression=yes
 OutputDir=@OUT@
@@ -32,6 +33,10 @@ Source: "@STAGE@\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 [Icons]
 Name: "{autoprograms}\@NAME@"; Filename: "{app}\@NAME@.exe"
 Name: "{autodesktop}\@NAME@"; Filename: "{app}\@NAME@.exe"; Tasks: desktop
+
+[Registry]
+; `file_types` in `src/windows.rs` writes these.
+@FILE_TYPES@
 
 [Run]
 Filename: "{app}\@NAME@.exe"; Description: "{cm:LaunchProgram,@NAME@}"; Flags: nowait postinstall skipifsilent

@@ -13,7 +13,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use studio_app::{Choose, Engine, StudioApp, Wake};
+use studio_app::{Choose, Engine, Inbox, StudioApp, Wake};
 use studio_core::Store;
 use studio_ops::Places;
 use studio_reference::repository;
@@ -26,6 +26,8 @@ static TURN: Mutex<()> = Mutex::new(());
 
 pub struct Window {
     pub harness: Harness<'static, StudioApp>,
+    /// For what's opened from outside.
+    pub inbox: Inbox,
     // Last, so the window is gone before the next one opens.
     _turn: MutexGuard<'static, ()>,
 }
@@ -94,8 +96,8 @@ pub fn open_somewhere(
     places: Places,
     mut start: impl FnMut(Store, Worker, Wake) -> Result<Engine, studio_core::Error> + 'static,
 ) -> (Window, Picked) {
-    let picked = Picked::default();
-    let choice = picked.clone();
+    let (picked, inbox) = (Picked::default(), Inbox::default());
+    let (choice, own_inbox) = (picked.clone(), inbox.clone());
     let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let harness = Harness::builder()
         .with_size([1280.0, 800.0])
@@ -118,10 +120,11 @@ pub fn open_somewhere(
                     _ => Some(path),
                 }
             });
-            StudioApp::new(context, places, Box::new(engine), choose)
+            StudioApp::new(context, places, Box::new(engine), choose, inbox)
         });
     let window = Window {
         harness,
+        inbox: own_inbox,
         _turn: turn,
     };
     (window, picked)

@@ -89,6 +89,11 @@ impl Places {
         }
     }
 
+    /// The folder where this system keeps what apps save.
+    pub(crate) fn usual(&self) -> &Path {
+        &self.usual
+    }
+
     pub fn is_fixed(&self) -> bool {
         self.fixed
     }

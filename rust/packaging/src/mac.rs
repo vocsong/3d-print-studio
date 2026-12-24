@@ -1,10 +1,12 @@
 //! The app for a Mac, in a disk image.
 
-use crate::{Build, NAME, Problem, run, try_it};
+use crate::{Build, MODELS, NAME, OWN_FILES, Problem, run, try_it};
 use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
+    thread::sleep,
+    time::{Duration, Instant},
 };
 
 /// What the system knows about the app. See Apple's list of these keys.
@@ -35,8 +37,48 @@ fn about() -> String {
          <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
          \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
          <plist version=\"1.0\">\n<dict>\n{}\
-         \t<key>NSHighResolutionCapable</key>\n\t<true/>\n</dict>\n</plist>\n",
-        texts.concat()
+         {}\t<key>NSHighResolutionCapable</key>\n\t<true/>\n</dict>\n</plist>\n",
+        texts.concat(),
+        file_types()
+    )
+}
+
+/// What the system needs to know to open files with Studio. Its own files open with it. For models,
+/// it's only one of the programs under "Open With".
+fn file_types() -> String {
+    let text = |key: &str, text: &str| format!("<key>{key}</key><string>{text}</string>");
+    let list = |key: &str, all: &[&str]| {
+        let all = all.iter().map(|one| format!("<string>{one}</string>"));
+        format!("<key>{key}</key><array>{}</array>", all.collect::<String>())
+    };
+    let (mut opened, mut own) = (String::new(), String::new());
+    for (ending, name) in OWN_FILES {
+        let id = format!("org.vocs.3d-studio.{ending}");
+        opened += &format!(
+            "<dict>{}{}{}{}</dict>",
+            text("CFBundleTypeName", name),
+            text("CFBundleTypeRole", "Editor"),
+            text("LSHandlerRank", "Owner"),
+            list("LSItemContentTypes", &[&id])
+        );
+        own += &format!(
+            "<dict>{}{}{}<key>UTTypeTagSpecification</key><dict>{}</dict></dict>",
+            text("UTTypeIdentifier", &id),
+            text("UTTypeDescription", name),
+            list("UTTypeConformsTo", &["public.data"]),
+            list("public.filename-extension", &[ending])
+        );
+    }
+    opened += &format!(
+        "<dict>{}{}{}{}</dict>",
+        text("CFBundleTypeName", "3D model"),
+        text("CFBundleTypeRole", "Viewer"),
+        text("LSHandlerRank", "Alternate"),
+        list("CFBundleTypeExtensions", &MODELS)
+    );
+    format!(
+        "\t<key>CFBundleDocumentTypes</key>\n\t<array>{opened}</array>\n\
+         \t<key>UTExportedTypeDeclarations</key>\n\t<array>{own}</array>\n"
     )
 }
 
@@ -142,5 +184,44 @@ pub fn install_and_remove(image: &Path) -> Result<(), Problem> {
     run(Command::new("codesign")
         .args(["--verify", "--deep", "--strict"])
         .arg(&app))?;
-    try_it(&app.join("Contents/MacOS").join(NAME))
+    try_it(&app.join("Contents/MacOS").join(NAME))?;
+    let done = open_files(&app);
+    let mut end = Command::new("pkill");
+    let _ = end.arg("-f").arg(&app).status();
+    done
+}
+
+/// Opens files the way a double-click does: one that starts the app, and one while it runs. The
+/// system tells it about both in messages of its own.
+fn open_files(app: &Path) -> Result<(), Problem> {
+    let library = tempfile::tempdir()?;
+    let models = Path::new(env!("CARGO_MANIFEST_DIR")).join("../reference/inputs");
+    for name in ["window.step", "cube.glb"] {
+        let model = models.join(name).canonicalize()?;
+        let folder = format!("STUDIO_DATA_FOLDER={}", library.path().display());
+        let mut open = Command::new("open");
+        open.arg("-a").arg(app).args(["--env", &folder]);
+        run(open.arg(&model))?;
+        let content = fs::read(&model)?;
+        let started = Instant::now();
+        while !has(library.path(), &content) {
+            if started.elapsed() > Duration::from_secs(60) {
+                return Err(format!("{name} doesn't open with it").into());
+            }
+            sleep(Duration::from_millis(100));
+        }
+        println!("{name} opens with it");
+    }
+    Ok(())
+}
+
+/// Whether a library has a file with this content.
+fn has(library: &Path, content: &[u8]) -> bool {
+    let inside = |folder: &Path| -> Vec<_> {
+        let all = fs::read_dir(folder).into_iter().flatten().flatten();
+        all.map(|entry| entry.path()).collect()
+    };
+    let folders = inside(&library.join("assets"));
+    let mut files = folders.iter().flat_map(|folder| inside(folder));
+    files.any(|file| fs::read(file).is_ok_and(|found| found == content))
 }

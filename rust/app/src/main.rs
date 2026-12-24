@@ -8,14 +8,18 @@ use eframe::egui;
 use serde_json::Value;
 use std::{
     cell::Cell,
-    env, fs,
+    env,
+    ffi::OsString,
+    fs,
     path::{Path, PathBuf},
     process::ExitCode,
     sync::Arc,
+    thread,
+    time::Duration,
 };
-use studio_app::{Choose, ChooseFile, Engine, StudioApp, TITLE};
+use studio_app::{Choose, ChooseFile, Engine, Inbox, StudioApp, TITLE};
 use studio_core::{Error, Store};
-use studio_ops::{Log, Places, closed, watch};
+use studio_ops::{Log, Place, Places, closed, watch};
 use studio_worker::{Failure, Output, WORKER_FLAG, Worker, run_worker};
 
 /// Opens the window, waits until it has drawn, then closes it. Tests and installers use this
@@ -74,7 +78,12 @@ fn main() -> ExitCode {
         return run_worker(Path::new(folder), work);
     }
     let check = arguments.first().is_some_and(|flag| flag == CHECK_WINDOW);
-    match show_window(check) {
+    let shown = if check {
+        check_window()
+    } else {
+        show_window(files(&arguments))
+    };
+    match shown {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
@@ -96,9 +105,19 @@ fn work(kind: &str, request: Value, folder: &Path, made: &mut Output) -> Result<
     }
 }
 
-fn show_window(check: bool) -> eframe::Result {
+/// The files that Studio should open, as the system says when somebody double-clicks one.
+fn files(arguments: &[OsString]) -> Vec<PathBuf> {
+    let files = arguments
+        .iter()
+        .filter(|text| !text.to_string_lossy().starts_with("--"));
+    // Another Studio may open it, and that one is in another folder.
+    let files = files.filter_map(|file| std::path::absolute(file).ok());
+    files.collect()
+}
+
+fn options() -> eframe::NativeOptions {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../icon/window.png"));
-    let options = eframe::NativeOptions {
+    eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(icon.expect("the icon is a picture"))
             .with_inner_size([1280.0, 800.0])
@@ -106,33 +125,81 @@ fn show_window(check: bool) -> eframe::Result {
         // The app looks for them itself, so the tests do too.
         system_font_fallback: false,
         ..Default::default()
-    };
-    if check {
-        let frames = Cell::new(0);
-        // Never touches the user's library.
-        let folder = env::temp_dir().join(format!("vocs-studio-check-{}", std::process::id()));
-        let result = eframe::run_native(
-            TITLE,
-            options,
-            Box::new(|context| {
-                #[cfg(target_os = "macos")]
-                mac::ask_before_quitting(&context.egui_ctx, Arc::new(true.into()));
-                Ok(Box::new(WindowCheck {
-                    app: open(context, Places::fixed(folder.clone())),
-                    frames: &frames,
-                }))
-            }),
-        );
-        let _ = fs::remove_dir_all(&folder);
-        result?;
-        // The system may draw once more after the close request.
-        if frames.get() < CHECK_FRAMES {
-            eprintln!("window closed after {} frames", frames.get());
-            std::process::exit(1);
-        }
-        println!("window drew");
-        return Ok(());
     }
+}
+
+fn check_window() -> eframe::Result {
+    let frames = Cell::new(0);
+    // Never touches the user's library.
+    let folder = env::temp_dir().join(format!("vocs-studio-check-{}", std::process::id()));
+    #[cfg(target_os = "macos")]
+    mac::prepare(Inbox::default());
+    let result = eframe::run_native(
+        TITLE,
+        options(),
+        Box::new(|context| {
+            #[cfg(target_os = "macos")]
+            mac::ask_before_quitting(&context.egui_ctx, Arc::new(true.into()));
+            let places = Places::fixed(folder.clone());
+            Ok(Box::new(WindowCheck {
+                app: open(context, places, None, Inbox::default()),
+                frames: &frames,
+            }))
+        }),
+    );
+    let _ = fs::remove_dir_all(&folder);
+    result?;
+    // The system may draw once more after the close request.
+    if frames.get() < CHECK_FRAMES {
+        eprintln!("window closed after {} frames", frames.get());
+        std::process::exit(1);
+    }
+    println!("window drew");
+    Ok(())
+}
+
+/// Takes the library, if it's there. That happens before there's a window, because the system may
+/// start several Studios at the same moment. `None` if another one has it and takes the files.
+fn take_library(places: &Places, files: &[PathBuf]) -> Option<First> {
+    let Place::There(folder) = places.look() else {
+        return Some(None);
+    };
+    let store = Store::open(&folder);
+    if matches!(store, Err(Error::InUse)) {
+        #[cfg(windows)]
+        let_others_come_to_the_front();
+        if places.pass_on(files).unwrap_or(false) {
+            return None;
+        }
+    }
+    Some(Some((folder, store)))
+}
+
+/// A library that was opened before there was a window, and its folder.
+type First = Option<(PathBuf, Result<Store, Error>)>;
+
+/// Windows only lets the program do that which somebody has just used, or one that it allows to.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn let_others_come_to_the_front() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+    // SAFETY: it takes a number, and this one stands for every program.
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+}
+
+/// Opens what other Studios pass on, as long as this one runs.
+fn listen(places: Places, inbox: Inbox) {
+    thread::spawn(move || {
+        loop {
+            if let Some(files) = places.passed_on() {
+                inbox.add(files);
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
+    });
+}
+
+fn show_window(files: Vec<PathBuf>) -> eframe::Result {
     let given = env::var_os(DATA_FOLDER).filter(|folder| !folder.is_empty());
     let places = match (given, app_data()) {
         (Some(folder), _) => Places::fixed(folder.into()),
@@ -143,11 +210,21 @@ fn show_window(check: bool) -> eframe::Result {
         }
     };
     watch();
+    let Some(first) = take_library(&places, &files) else {
+        return Ok(());
+    };
+    let inbox = Inbox::default();
+    if !files.is_empty() {
+        inbox.add(files);
+    }
+    listen(places.clone(), inbox.clone());
+    #[cfg(target_os = "macos")]
+    mac::prepare(inbox.clone());
     eframe::run_native(
         TITLE,
-        options,
+        options(),
         Box::new(|context| {
-            let app = open(context, places);
+            let app = open(context, places, first, inbox);
             #[cfg(target_os = "macos")]
             mac::ask_before_quitting(&context.egui_ctx, app.asks());
             Ok(Box::new(Noted(app)))
@@ -175,10 +252,18 @@ fn app_data() -> Option<PathBuf> {
     folder.is_absolute().then_some(folder)
 }
 
-fn open(context: &eframe::CreationContext<'_>, places: Places) -> StudioApp {
+fn open(
+    context: &eframe::CreationContext<'_>,
+    places: Places,
+    mut first: First,
+    inbox: Inbox,
+) -> StudioApp {
     let egui = context.egui_ctx.clone();
-    let start = move |folder: &Path| {
-        let store = Store::open(folder)?;
+    let mut start = move |folder: &Path| {
+        let store = match first.take() {
+            Some((taken, store)) if taken == folder => store?,
+            _ => Store::open(folder)?,
+        };
         let context = egui.clone();
         let wake = Arc::new(move || context.request_repaint());
         let slicer = env::var_os(SLICER_FOLDER).filter(|folder| !folder.is_empty());
@@ -236,5 +321,5 @@ fn open(context: &eframe::CreationContext<'_>, places: Places) -> StudioApp {
                 .save_file(),
         }
     });
-    StudioApp::new(context, places, engine, choose_file)
+    StudioApp::new(context, places, engine, choose_file, inbox)
 }

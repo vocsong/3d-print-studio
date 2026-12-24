@@ -2,16 +2,19 @@
 
 use crate::{
     Choose, ChooseFile, Go,
-    engine::{Engine, RECENT_JOBS, Working},
+    engine::{Engine, RECENT_JOBS, Ticket, Working},
     theme::{self, main_button},
 };
 use eframe::egui::{Id, Modal, Ui};
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::{HashSet, VecDeque},
+    path::{Path, PathBuf},
+};
 use studio_core::{Error, Job, JobId, JobState, ProjectId};
 use studio_import::{Format, IMPORT, ImportRequest, Place, import_request};
 use studio_mesh::Unit;
 use studio_ops::PROJECT_ENDING;
-use studio_scene::Origin;
+use studio_scene::{Origin, listed};
 
 const UNITS: [(Unit, &str); 6] = [
     (Unit::Millimetre, "Millimetres"),
@@ -25,26 +28,40 @@ const UNITS: [(Unit, &str); 6] = [
 #[derive(Default)]
 pub struct Imports {
     dismissed: HashSet<JobId>,
-    asking: Option<Asking>,
+    /// One question at a time.
+    asking: VecDeque<Asking>,
+    /// A file that was opened from outside. Its project opens by itself, unless the user goes
+    /// somewhere else first.
+    following: Option<Following>,
     /// Read again when something changes.
     jobs: Vec<(Job, ImportRequest)>,
     projects: Vec<Coming>,
+    /// How many of those there were.
+    came: usize,
     changes: u64,
     problem: Option<String>,
 }
 
 /// An STL file doesn't say which unit it uses.
 struct Asking {
-    file: PathBuf,
+    files: Vec<PathBuf>,
     unit: Unit,
     into: Option<Place>,
     origin: Option<Origin>,
+    follow: bool,
 }
 
 /// A whole project from another computer. That isn't a job, because Studio doesn't keep the file.
 struct Coming {
+    number: usize,
     name: String,
     state: State,
+}
+
+enum Following {
+    Import(Ticket),
+    /// The number of one that's [`Coming`].
+    Project(usize),
 }
 
 enum State {
@@ -62,25 +79,74 @@ impl Imports {
         into: Option<Place>,
         origin: Option<Origin>,
     ) {
-        let Some(file) = choose_file(Choose::Model) else {
-            return;
-        };
-        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        if let Some(file) = choose_file(Choose::Model) {
+            self.take(engine, file, into, origin, false);
+        }
+    }
+
+    /// Starts importing a file that was opened from outside. Then its project opens by itself, if
+    /// it's the only one.
+    pub fn open(&mut self, engine: &Engine, file: PathBuf) {
+        let alone = !self.is_following();
+        self.stop_following();
+        self.take(engine, file, None, None, alone);
+    }
+
+    fn is_following(&self) -> bool {
+        self.following.is_some() || self.asking.iter().any(|asking| asking.follow)
+    }
+
+    /// The user is somewhere else by now, so nothing opens by itself any more.
+    pub fn stop_following(&mut self) {
+        self.following = None;
+        for asking in &mut self.asking {
+            asking.follow = false;
+        }
+    }
+
+    /// Starts importing this file, as a new project unless it goes `into` one.
+    pub fn take(
+        &mut self,
+        engine: &Engine,
+        file: PathBuf,
+        into: Option<Place>,
+        origin: Option<Origin>,
+        follow: bool,
+    ) {
+        let name = name_of(&file);
         let ending = file.extension().unwrap_or_default();
         if ending.eq_ignore_ascii_case(PROJECT_ENDING) {
+            self.came += 1;
+            let number = self.came;
             self.projects.push(Coming {
-                name: name.into_owned(),
+                number,
+                name,
                 state: State::Reading(engine.open_project(file)),
             });
+            if follow {
+                self.following = Some(Following::Project(number));
+            }
         } else if Format::of(&name) == Some(Format::Stl) {
-            self.asking = Some(Asking {
-                file,
+            // Files that come together get one question.
+            if let Some(last) = self.asking.back_mut()
+                && (&last.into, &last.origin) == (&into, &origin)
+            {
+                last.files.push(file);
+                last.follow = false;
+                return;
+            }
+            self.asking.push_back(Asking {
+                files: vec![file],
                 unit: Unit::Millimetre,
                 into,
                 origin,
+                follow,
             });
         } else {
-            engine.import(file, Unit::Millimetre, into, origin);
+            let ticket = engine.import(file, Unit::Millimetre, into, origin);
+            if follow {
+                self.following = Some(Following::Import(ticket));
+            }
         }
     }
 
@@ -110,12 +176,14 @@ impl Imports {
     }
 
     /// Shows imports that are waiting, running or have just ended. `here` is the open project. This
-    /// goes in the sidebar, because these come and go and would push a page around.
+    /// goes in the sidebar, because these come and go and would push a page around. Unless it's
+    /// `free`, the page that's open stays.
     pub(crate) fn show(
         &mut self,
         ui: &mut Ui,
         engine: &Engine,
         here: Option<ProjectId>,
+        free: bool,
     ) -> Option<Go> {
         self.ask(ui, engine);
         let changes = engine.changes();
@@ -129,8 +197,8 @@ impl Imports {
         if let Some(problem) = &self.problem {
             ui.colored_label(theme::ERROR, problem);
         }
-        let mut go = None;
         self.receive();
+        let mut go = self.follow(free);
         self.projects.retain_mut(|project| {
             let card = theme::card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -159,30 +227,77 @@ impl Imports {
         go
     }
 
+    /// Opens what was opened from outside, once it's there.
+    fn follow(&mut self, free: bool) -> Option<Go> {
+        let found = match self.following.as_ref()? {
+            Following::Import(ticket) => {
+                let (job, _) = self
+                    .jobs
+                    .iter()
+                    .find(|(job, _)| Some(&job.id) == ticket.get())?;
+                if job.is_unfinished() {
+                    return None;
+                }
+                let found = made(job).filter(|_| free);
+                if found.is_some() {
+                    self.dismissed.insert(job.id);
+                }
+                found
+            }
+            Following::Project(number) => {
+                let place = self.projects.iter().position(|one| one.number == *number);
+                match place.map(|at| (at, &self.projects[at].state)) {
+                    Some((_, State::Reading(_))) => return None,
+                    Some((at, State::Here(id))) if free => {
+                        let id = *id;
+                        self.projects.remove(at);
+                        Some(id)
+                    }
+                    _ => None,
+                }
+            }
+        };
+        self.following = None;
+        found.map(Go::Project)
+    }
+
     fn ask(&mut self, ui: &mut Ui, engine: &Engine) {
-        let Some(mut asking) = self.asking.take() else {
+        let Some(asking) = self.asking.front_mut() else {
             return;
         };
         let modal = Modal::new(Id::unique("import unit")).frame(theme::dialog());
         let shown = modal.show(ui.ctx(), |ui| {
             ui.set_width(440.0);
-            ui.strong("Which unit does this file use?");
+            let names: Vec<_> = asking.files.iter().map(|file| name_of(file)).collect();
+            ui.strong(match names.len() {
+                1 => "Which unit does this file use?".to_owned(),
+                several => format!("Which unit do these {several} files use?"),
+            });
+            ui.label(listed(&names));
             ui.weak("STL files don't say. Most 3D printing models use millimetres.");
             for (choice, name) in UNITS {
                 ui.radio_value(&mut asking.unit, choice, name);
             }
             ui.horizontal(|ui| {
                 let import = main_button(ui, "Import").clicked();
+                let mut ticket = None;
                 if import {
-                    let (into, origin) = (asking.into.clone(), asking.origin.clone());
-                    engine.import(asking.file.clone(), asking.unit, into, origin);
+                    for file in &asking.files {
+                        let (into, origin) = (asking.into.clone(), asking.origin.clone());
+                        ticket = Some(engine.import(file.clone(), asking.unit, into, origin));
+                    }
                 }
-                import | ui.button("Close").clicked()
+                let close = import | ui.button("Close").clicked();
+                (close, ticket.filter(|_| asking.follow))
             })
             .inner
         });
-        if !shown.inner && !shown.should_close() {
-            self.asking = Some(asking);
+        let (close, ticket) = &shown.inner;
+        if *close || shown.should_close() {
+            if let Some(ticket) = ticket {
+                self.following = Some(Following::Import(ticket.clone()));
+            }
+            self.asking.pop_front();
         }
     }
 }
@@ -262,17 +377,27 @@ fn show_job(
             }
         }
         JobState::Completed | JobState::Failed | JobState::Cancelled => {
-            let id = job.result.as_ref().and_then(|r| r["project"].as_i64());
-            if let Some(id) = id
+            if let Some(id) = made(job)
                 && ui.button("Open it").clicked()
             {
-                go = Some(Go::Project(ProjectId(id)));
+                go = Some(Go::Project(id));
                 *done = true;
             }
             *done |= ui.button("Dismiss").clicked();
         }
     });
     go
+}
+
+fn name_of(file: &Path) -> String {
+    let name = file.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
+/// The project that an import made or was added to.
+fn made(job: &Job) -> Option<ProjectId> {
+    let result = job.result.as_ref()?;
+    result["project"].as_i64().map(ProjectId)
 }
 
 fn load(engine: &Engine) -> Result<Vec<(Job, ImportRequest)>, Error> {
