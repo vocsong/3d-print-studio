@@ -35,6 +35,8 @@ Studio asks where your library should be. It has your models, every version of t
 
 Double-click a Studio project or a backup. For a model, right-click it and choose **Open with**: Studio is in that list, and other programs stay the usual ones for models unless you change that. If Studio is running, the file opens there.
 
+Under **Settings > New models**, Studio can watch a folder, such as the one for downloads, and import what appears there.
+
 You can also drop files on the window. In the library, each one becomes a project. On a project, they go on the plate you're looking at.
 
 ## Messages

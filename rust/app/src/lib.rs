@@ -26,6 +26,7 @@ mod slices;
 mod text;
 mod theme;
 mod view;
+mod watching;
 
 pub use engine::{Engine, Slicer, Wake};
 pub use inbox::Inbox;
@@ -60,6 +61,7 @@ use std::{
 use studio_core::{Error, JobId, ProjectId, RecordId, finish_move};
 use studio_ops::{Place, Places};
 use studio_printer::View;
+use watching::Watching;
 
 pub const TITLE: &str = "Vocs 3D Studio";
 /// Longer than any question to a service takes.
@@ -199,6 +201,7 @@ pub struct StudioApp {
     exports: exports::Exports,
     slices: slices::Slices,
     backups: Backups,
+    watching: Watching,
     page: Page,
     /// The page that the layers were opened from. It stays the way it was.
     before: Option<Page>,
@@ -243,6 +246,7 @@ impl StudioApp {
             exports: exports::Exports::default(),
             slices: slices::Slices::default(),
             backups: Backups::default(),
+            watching: Watching::default(),
             page: Page::Library,
             before: None,
             print: None,
@@ -425,6 +429,7 @@ impl StudioApp {
         self.exports = exports::Exports::default();
         self.slices = slices::Slices::default();
         self.backups = Backups::default();
+        self.watching = Watching::default();
         (self.printers, self.printers_made) = (Vec::new(), None);
         self.problems.clear();
         // The old one has to be closed first. The folder can only be open once.
@@ -614,6 +619,7 @@ impl eframe::App for StudioApp {
         self.tell(context);
         if let (Ok(engine), Closing::No) = (&self.engine, &self.closing) {
             self.backups.make_if_due(context, engine);
+            self.watching.look(context, engine);
         }
         self.note_whether_it_asks();
     }
@@ -785,8 +791,9 @@ impl eframe::App for StudioApp {
                 Page::Settings(settings) => {
                     let page = ScrollArea::vertical().auto_shrink(false);
                     let (backups, places) = (&mut self.backups, &self.places);
+                    let watching = &mut self.watching;
                     page.show(ui, |ui| {
-                        settings.show(ui, engine, places, backups, choose, tell);
+                        settings.show(ui, engine, places, (backups, watching), choose, tell);
                     });
                     None
                 }

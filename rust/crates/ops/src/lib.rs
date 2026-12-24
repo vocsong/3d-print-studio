@@ -12,6 +12,7 @@ mod places;
 mod project;
 mod report;
 mod schedule;
+mod watch;
 
 pub use backup::{
     BACKUP_ENDING, BackupFacts, backup_name, go_back, look_at_backup, restore_backup, write_backup,
@@ -24,6 +25,7 @@ pub use places::{Place, Places, Room, find_room};
 pub use project::{PROJECT_ENDING, open_project, save_project};
 pub use report::{Seen, report};
 pub use schedule::{Plan, back_up, backup_plan, is_backup_due, last_backup, plan_backups};
+pub use watch::{Watcher, watch_folder, watched_folder};
 
 use studio_core::Error;
 
