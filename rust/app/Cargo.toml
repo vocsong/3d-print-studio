@@ -13,6 +13,7 @@ path = "src/main.rs"
 eframe = { version = "=0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "wgpu"] }
 egui_system_font_provider = { version = "=0.38.1", default-features = false }
 glam = "0.34"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rfd = { version = "0.18", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -30,7 +31,6 @@ studio-worker = { path = "../crates/worker" }
 
 [dev-dependencies]
 egui_kittest = { version = "=0.38.1", features = ["eframe", "wgpu"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
 studio-cad = { path = "../crates/cad" }
 studio-reference = { path = "../reference" }
 studio-slicer = { path = "../crates/slicer", features = ["made-up"] }

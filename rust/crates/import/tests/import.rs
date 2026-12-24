@@ -503,6 +503,7 @@ fn a_file_stays_with_where_it_is_from() {
         creator: None,
         licence: Some("CC BY 4.0".to_owned()),
         evidence: None,
+        generated: title == "Two",
     };
     let cube = repository().join("rust/reference/inputs/cube-binary.stl");
     let cube = fs::read(cube).unwrap();
@@ -527,6 +528,9 @@ fn a_file_stays_with_where_it_is_from() {
     let scene: Scene<i64> = serde_json::from_value(scene).unwrap();
     let origins: Vec<_> = scene.imports.iter().map(|i| i.origin.clone()).collect();
     assert_eq!(origins, [Some(origin("One")), Some(origin("Two")), None]);
+    // Nobody knows how large the generated one is meant to be.
+    let unknown: Vec<_> = scene.objects.iter().map(|o| o.size_unknown).collect();
+    assert_eq!(unknown, [false, true, false]);
     let hash = |file: i64| store.asset(AssetId(file)).unwrap().sha256;
     let files = scene.imports.iter().map(|i| hash(i.file.unwrap()));
     let files: Vec<_> = files.collect();

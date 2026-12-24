@@ -1,8 +1,8 @@
 //! Colours and small pieces that every screen uses.
 
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, Frame, Label, Layout, Margin, Response, RichText, Stroke,
-    Ui, Visuals, vec2,
+    self, Align, Color32, CornerRadius, Frame, Image, Label, Layout, Margin, Response, RichText,
+    Stroke, TextureHandle, Ui, Visuals, vec2,
 };
 use egui_system_font_provider::SystemFontProvider;
 use std::sync::Arc;
@@ -80,15 +80,34 @@ pub fn card() -> Frame {
 
 /// A card with what it's about on the left, and buttons on the right.
 pub fn row(ui: &mut Ui, name: &str, about: impl FnOnce(&mut Ui), buttons: impl FnOnce(&mut Ui)) {
+    row_with(ui, None, name, about, buttons);
+}
+
+/// The same, with a small picture in front if there's one.
+pub fn row_with(
+    ui: &mut Ui,
+    picture: Option<&TextureHandle>,
+    name: &str,
+    about: impl FnOnce(&mut Ui),
+    buttons: impl FnOnce(&mut Ui),
+) {
+    const PICTURE: f32 = 72.0;
     panel().show(ui, |ui| {
         // As high as what's in it, not as the page.
         let size = vec2(ui.available_width(), 0.0);
         ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Min), |ui| {
             buttons(ui);
             let size = vec2(ui.available_width(), 0.0);
-            ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
-                ui.add(Label::new(RichText::new(name).strong()).truncate());
-                about(ui);
+            ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Min), |ui| {
+                if let Some(picture) = picture {
+                    let picture = Image::new(picture).max_size(vec2(PICTURE, PICTURE));
+                    ui.add(picture.corner_radius(CornerRadius::same(6)));
+                }
+                let size = vec2(ui.available_width(), 0.0);
+                ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
+                    ui.add(Label::new(RichText::new(name).strong()).truncate());
+                    about(ui);
+                });
             });
         });
     });

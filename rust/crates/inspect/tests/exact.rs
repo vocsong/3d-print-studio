@@ -70,6 +70,7 @@ fn part(mesh: &Mesh, place: Transform) -> Object<i64> {
         vendor_paint: BTreeMap::new(),
         vendor_role: None,
         lost_paint: LostPaint::default(),
+        size_unknown: false,
         recipe: None,
         texture: None,
         group: None,

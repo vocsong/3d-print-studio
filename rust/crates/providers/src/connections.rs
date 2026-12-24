@@ -3,6 +3,7 @@
 
 use crate::{
     link::Link,
+    made::needs_key,
     web::{Problem, Why},
 };
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,8 @@ pub enum Service {
     Brave,
     /// A language model that suggests changes. Many companies have one that's asked in the same way.
     Chat,
+    /// Makes models from words and pictures, for credits.
+    Meshy,
 }
 
 impl Service {
@@ -31,6 +34,7 @@ impl Service {
             Self::MyMiniFactory => "MyMiniFactory",
             Self::Brave => "Brave Search",
             Self::Chat => "The language model",
+            Self::Meshy => "Meshy",
         }
     }
 
@@ -40,6 +44,7 @@ impl Service {
             Self::MyMiniFactory => "myminifactory",
             Self::Brave => "brave",
             Self::Chat => "chat",
+            Self::Meshy => "meshy",
         }
     }
 }
@@ -56,6 +61,30 @@ struct Saved {
     /// Where a language model is, and which one.
     #[serde(default)]
     place: Option<ChatPlace>,
+    /// The most that making models may cost.
+    #[serde(default)]
+    limits: Limits,
+}
+
+/// How many credits making models may cost at most. Days and months begin at midnight UTC.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Limits {
+    pub each: Option<u32>,
+    pub day: Option<u32>,
+    pub month: Option<u32>,
+}
+
+/// Everything about Meshy that an order needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeshyConnection {
+    pub on: bool,
+    pub has_key: bool,
+    pub limits: Limits,
+    /// Whoever agrees to pay something agrees to this version only.
+    pub version: String,
+    /// What the key is called.
+    pub(crate) key: Option<String>,
 }
 
 /// Which language model to ask, and where.
@@ -179,6 +208,11 @@ impl Connections {
         let old = self.saved(service)?;
         let mut new = old.clone();
         change(&mut new)?;
+        let other_key = new_key.is_some() || new.key != old.key;
+        if service == Service::Meshy && other_key && needs_key(&self.store)? {
+            let text = "Meshy is still making something with this key. Wait until that's done.";
+            return Err(Error::Job(text.to_owned()));
+        }
         if let Some(secret) = new_key {
             let name = format!("service-{}-{}", service.id(), new_name());
             let kept = self.secrets.set(&name, secret);
@@ -222,6 +256,31 @@ impl Connections {
     pub fn turn_off(&self, service: Service) -> Result<(), Error> {
         self.change(service, None, |saved| {
             saved.on = false;
+            Ok(())
+        })
+    }
+
+    pub fn meshy(&self) -> Result<MeshyConnection, Error> {
+        let Saved {
+            on,
+            key,
+            version,
+            limits,
+            ..
+        } = self.saved(Service::Meshy)?;
+        Ok(MeshyConnection {
+            on: on && key.is_some(),
+            has_key: key.is_some(),
+            limits,
+            version,
+            key,
+        })
+    }
+
+    /// Says how much Meshy may cost at most.
+    pub fn set_limits(&self, limits: Limits) -> Result<(), Error> {
+        self.change(Service::Meshy, None, |saved| {
+            saved.limits = limits;
             Ok(())
         })
     }

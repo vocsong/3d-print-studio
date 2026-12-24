@@ -1,6 +1,7 @@
 //! What the user chose for the whole app.
 
 mod chat;
+mod meshy;
 
 use crate::{
     engine::Engine,
@@ -8,6 +9,7 @@ use crate::{
 };
 use chat::ChatForm;
 use eframe::egui::Ui;
+use meshy::MeshyForm;
 use studio_core::Secret;
 use studio_providers::{Connection, MOST_KEY, Service};
 
@@ -15,6 +17,7 @@ use studio_providers::{Connection, MOST_KEY, Service};
 pub struct SettingsPage {
     services: Vec<ServiceForm>,
     chat: Option<ChatForm>,
+    meshy: Option<MeshyForm>,
     /// Which state of the library this is from.
     changes: Option<u64>,
     problem: Option<String>,
@@ -42,8 +45,8 @@ fn about(service: Service) -> (&'static str, &'static str) {
              a key for its API.",
             "https://www.myminifactory.com/pages/for-developers",
         ),
-        // It has a form of its own.
-        Service::Chat => ("", ""),
+        // These have forms of their own.
+        Service::Chat | Service::Meshy => ("", ""),
     }
 }
 
@@ -80,6 +83,14 @@ impl SettingsPage {
                 chat.show(ui, engine);
             });
         }
+        ui.add_space(10.0);
+        ui.strong("Having models made");
+        if let Some(meshy) = &mut self.meshy {
+            theme::panel().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                meshy.show(ui, engine);
+            });
+        }
     }
 
     fn load(&mut self, engine: &Engine) {
@@ -90,6 +101,10 @@ impl SettingsPage {
         self.changes = Some(changes);
         match ChatForm::read(engine, self.chat.take()) {
             Ok(chat) => self.chat = Some(chat),
+            Err(problem) => self.problem = Some(problem),
+        }
+        match MeshyForm::read(engine, self.meshy.take()) {
+            Ok(meshy) => self.meshy = Some(meshy),
             Err(problem) => self.problem = Some(problem),
         }
         for service in Service::SEARCH {

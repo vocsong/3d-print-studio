@@ -8,6 +8,7 @@ use serde_json::Value;
 use std::{
     collections::HashSet,
     fs::File,
+    io::{Cursor, Read},
     mem,
     path::PathBuf,
     sync::{
@@ -29,6 +30,7 @@ use studio_printer::{Printers, link::Picture, p2s::Certificate};
 use studio_providers::{
     Connections, Search, Site,
     chat::{self, About, Trouble},
+    made::Workshop,
     web::Web,
 };
 use studio_scene::{Object, Origin, Plate, Scene};
@@ -43,9 +45,16 @@ pub const PRINT_FILE: &str = "print-file";
 /// Asks the window to draw again. Called from other threads.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
+/// Where a file to bring in is.
+enum Source {
+    Path(PathBuf),
+    /// In the library already, with this name.
+    Kept(AssetId, String),
+}
+
 /// A file to bring in.
 struct NewFile {
-    path: PathBuf,
+    source: Source,
     unit: Unit,
     into: Option<Place>,
     origin: Option<Origin>,
@@ -56,6 +65,8 @@ pub struct Engine {
     pub printers: Arc<Printers>,
     /// The services on the web that the user turned on.
     pub connections: Arc<Connections>,
+    /// Models that are made for credits.
+    pub workshop: Arc<Workshop>,
     web: Arc<dyn Web>,
     look_at: LookAt,
     worker: Worker,
@@ -107,6 +118,22 @@ fn open_printers(
     let news = Arc::new(move || (shared.wake)());
     let printers = Printers::open(store.clone(), secrets, connect, clock, news)?;
     Ok(Arc::new(printers))
+}
+
+fn open_workshop(
+    store: &Arc<Store>,
+    shared: &Arc<Shared>,
+    connections: &Arc<Connections>,
+    reach: &Reach,
+) -> Result<Arc<Workshop>, Error> {
+    let workshop = Workshop::open(
+        store.clone(),
+        connections.clone(),
+        reach.web.clone(),
+        reach.clock.clone(),
+        shared.wake.clone(),
+    )?;
+    Ok(Arc::new(workshop))
 }
 
 /// Runs waiting jobs of one kind, each time it's told that there may be some.
@@ -211,12 +238,28 @@ impl Engine {
             let (store, shared, jobs) = (store.clone(), shared.clone(), jobs.clone());
             thread::spawn(move || {
                 for new in new_files {
-                    let NewFile { path, unit, .. } = new;
-                    let name = path.file_name().unwrap_or_default().to_string_lossy();
-                    let queue = |mut file: File| {
-                        queue_import(&store, &mut file, &name, unit, new.into, new.origin)
+                    let NewFile {
+                        source,
+                        unit,
+                        into,
+                        origin,
+                    } = new;
+                    let (name, file): (_, Result<Box<dyn Read>, Error>) = match source {
+                        Source::Path(path) => {
+                            let name = path.file_name().unwrap_or_default().to_string_lossy();
+                            let file = File::open(&path).map_err(Error::from);
+                            let file = file.map(|file| Box::new(file) as Box<dyn Read>);
+                            (name.into_owned(), file)
+                        }
+                        Source::Kept(file, name) => {
+                            let bytes = store.read_asset(file);
+                            let file = bytes.map(|b| Box::new(Cursor::new(b)) as Box<dyn Read>);
+                            (name, file)
+                        }
                     };
-                    let queued = File::open(&path).map_err(Error::from).and_then(queue);
+                    let queued = file.and_then(|mut file| {
+                        queue_import(&store, &mut *file, &name, unit, into, origin)
+                    });
                     match queued {
                         Ok(_) => {
                             shared.changed();
@@ -242,11 +285,14 @@ impl Engine {
         let reach = Reach::real();
         let (look_at, web) = (reach.look_at.clone(), reach.web.clone());
         let connections = Connections::new(store.clone(), reach.secrets.clone());
+        let connections = Arc::new(connections);
+        let workshop = open_workshop(&store, &shared, &connections, &reach)?;
         let printers = open_printers(&store, &shared, reach)?;
         Ok(Self {
             store,
             printers,
-            connections: Arc::new(connections),
+            connections,
+            workshop,
             web,
             look_at,
             worker,
@@ -283,10 +329,22 @@ impl Engine {
         if let Some(files) = &self.files {
             // This fails only if the thread is gone, and that only happens while closing.
             let _ = files.send(NewFile {
-                path,
+                source: Source::Path(path),
                 unit,
                 into,
                 origin,
+            });
+        }
+    }
+
+    /// Makes a new project of a model that's in the library already.
+    pub fn import_kept(&self, file: AssetId, name: String, origin: Origin) {
+        if let Some(files) = &self.files {
+            let _ = files.send(NewFile {
+                source: Source::Kept(file, name),
+                unit: Unit::Millimetre,
+                into: None,
+                origin: Some(origin),
             });
         }
     }
@@ -362,6 +420,8 @@ impl Engine {
         (self.look_at, self.web) = (reach.look_at.clone(), reach.web.clone());
         let connections = Connections::new(self.store.clone(), reach.secrets.clone());
         self.connections = Arc::new(connections);
+        self.workshop.close();
+        self.workshop = open_workshop(&self.store, &self.shared, &self.connections, &reach)?;
         self.printers = open_printers(&self.store, &self.shared, reach)?;
         Ok(self)
     }
@@ -564,6 +624,7 @@ impl Drop for Engine {
         self.store.close_jobs();
         self.shared.closing.store(true, Ordering::Release);
         self.printers.close();
+        self.workshop.close();
         self.files = None;
         (self.jobs, self.slices) = (None, None);
         let threads = self.threads.get_mut();

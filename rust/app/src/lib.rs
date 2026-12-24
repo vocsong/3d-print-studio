@@ -78,7 +78,7 @@ enum Go {
 enum Page {
     Library,
     Discover(Box<DiscoverPage>),
-    Settings(SettingsPage),
+    Settings(Box<SettingsPage>),
     History(HistoryPage),
     Printers(Box<PrintersPage>),
     Project(Box<ProjectPage>),
@@ -151,7 +151,7 @@ impl StudioApp {
         let page = match to {
             Go::Library => Page::Library,
             Go::Discover => Page::Discover(Box::default()),
-            Go::Settings => Page::Settings(SettingsPage::default()),
+            Go::Settings => Page::Settings(Box::default()),
             Go::History => Page::History(HistoryPage::default()),
             Go::Prints => Page::History(HistoryPage::prints()),
             Go::Printers(chosen) => Page::Printers(Box::new(PrintersPage::new(chosen))),
@@ -301,7 +301,7 @@ impl eframe::App for StudioApp {
                 }
                 Page::Discover(discover) => {
                     let page = ScrollArea::vertical().auto_shrink(false);
-                    page.show(ui, |ui| discover.show(ui, engine, imports, choose))
+                    page.show(ui, |ui| discover.show(ui, engine, imports, exports, choose))
                         .inner
                 }
                 Page::Settings(settings) => {

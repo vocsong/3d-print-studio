@@ -154,6 +154,7 @@ impl<F: Clone> Editor<'_, F> {
             vendor_paint: Default::default(),
             vendor_role: None,
             lost_paint: LostPaint::default(),
+            size_unknown: false,
             recipe: shape.recipe,
             texture: None,
             group: None,
@@ -372,6 +373,7 @@ impl<F: Clone> Editor<'_, F> {
             .iter()
             .fold(LostPaint::default(), |lost, other| lost.and(other.paint()));
         target.lost_paint = target.lost_paint.and(lost);
+        target.size_unknown |= others.iter().any(|other| other.size_unknown);
         let name = target.name.clone();
         let filament = target.filament;
         if !lost.is_empty() {

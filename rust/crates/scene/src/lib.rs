@@ -87,6 +87,10 @@ pub struct Object<F> {
     /// Paint that was lost when the shape under it changed. It stays until the user has seen it.
     #[serde(default, skip_serializing_if = "LostPaint::is_empty")]
     pub lost_paint: LostPaint,
+    /// It was made by a machine that only knows its shape. It stays until the user has seen how
+    /// large it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub size_unknown: bool,
     /// How the shape was made, for parts made here from dimensions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<Recipe>,
@@ -176,6 +180,9 @@ pub struct Origin {
     pub licence: Option<String>,
     /// Where that licence can be read, or how somebody knows.
     pub evidence: Option<String>,
+    /// A machine made it, so nobody knows how large it's meant to be.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub generated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -425,6 +432,7 @@ impl<F> Scene<F> {
                 vendor_paint: object.vendor_paint,
                 vendor_role: object.vendor_role,
                 lost_paint: object.lost_paint,
+                size_unknown: object.size_unknown,
                 recipe: object.recipe,
                 texture: match object.texture {
                     Some(texture) => Some(Texture {

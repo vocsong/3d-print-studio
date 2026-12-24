@@ -435,3 +435,31 @@ fn only_so_much_goes_on_at_once() {
     drop(turns);
     assert!(Turn::take(&COUNT, 3).is_ok());
 }
+
+#[test]
+fn it_knows_whether_anything_was_sent() {
+    let request = Request::new(URL, HOSTS);
+    let at = |address: Option<SocketAddr>| {
+        let mut web = PublicWeb::new();
+        web.at = address;
+        web
+    };
+    // Nobody is there any more.
+    let nobody = TcpListener::bind("127.0.0.1:0").unwrap().local_addr();
+    let refused = text(&at(nobody.ok()), &request).unwrap_err();
+    assert!(refused.unsent, "{refused:?}");
+    // Somebody is, but not the right one.
+    let service = once(&[b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"]);
+    let refused = text(&at(service.web.at), &request).unwrap_err();
+    assert!(
+        refused.unsent && refused.why == Why::Certificate,
+        "{refused:?}"
+    );
+    // From here on, it's not certain.
+    let service = once(&[b"break off"]);
+    let lost = text(&service.web, &request).unwrap_err();
+    assert!(!lost.unsent && lost.status.is_none(), "{lost:?}");
+    let service = once(&[b"HTTP/1.1 500 Oh\r\nContent-Length: 0\r\n\r\n"]);
+    let down = text(&service.web, &request).unwrap_err();
+    assert_eq!((down.unsent, down.status), (false, Some(500)));
+}

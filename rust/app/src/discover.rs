@@ -1,9 +1,12 @@
 //! Models on the web: looking for them, and keeping links to them. Studio never takes files from a
 //! site. The user gets those there, and brings them in with a note about where they're from.
 
+mod made;
+
 use crate::{
     ChooseFile, Go,
     engine::Engine,
+    exports::Exports,
     imports::Imports,
     theme::{self, field, main_button, named_button},
 };
@@ -21,6 +24,9 @@ const MOST_OF_A_LINK: usize = 8192;
 
 #[derive(Default)]
 pub struct DiscoverPage {
+    /// Whether it shows models that are made, and not those that are there.
+    making: bool,
+    made: made::MadePage,
     words: String,
     /// None of them means all.
     sites: Vec<Site>,
@@ -81,6 +87,7 @@ fn origin(page: &Page, notes: &Notes) -> Origin {
         creator,
         licence,
         evidence,
+        generated: false,
     }
 }
 
@@ -115,10 +122,21 @@ impl DiscoverPage {
         ui: &mut Ui,
         engine: &Engine,
         imports: &mut Imports,
+        exports: &mut Exports,
         choose_file: &mut ChooseFile,
     ) -> Option<Go> {
         self.load(engine);
         ui.heading("Find a model");
+        ui.horizontal(|ui| {
+            for (making, name) in [(false, "Look for one"), (true, "Have one made")] {
+                if ui.selectable_label(self.making == making, name).clicked() {
+                    self.making = making;
+                }
+            }
+        });
+        if self.making {
+            return self.made.show(ui, engine, exports, choose_file);
+        }
         ui.weak(
             "Studio finds pages of models and keeps links to them. It never takes files from a \
              site. Get a file there yourself, look at what its licence allows, and import it here. \
