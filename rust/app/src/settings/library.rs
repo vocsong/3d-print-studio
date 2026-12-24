@@ -3,18 +3,21 @@
 use crate::{
     ChooseFile,
     backups::{Backups, until},
-    engine::Engine,
+    engine::{Engine, Working},
     exports::reveal,
     text::{file_size, plural},
     theme::{self, named_button},
 };
 use eframe::egui::Ui;
-use studio_core::{Error, OldLibrary};
+use studio_core::{Error, OldLibrary, Unused};
 
 pub struct LibraryFacts {
     files: usize,
     bytes: u64,
     old: Vec<OldLibrary>,
+    /// Stored files that nothing uses. Counting them can take a moment.
+    counting: Working<Unused>,
+    unused: Unused,
 }
 
 impl LibraryFacts {
@@ -24,11 +27,13 @@ impl LibraryFacts {
             files: files.len(),
             bytes: files.iter().map(|(_, size)| size).sum(),
             old: engine.store.old_libraries()?,
+            counting: engine.count_unused(),
+            unused: Unused::default(),
         })
     }
 
     pub fn show(
-        &self,
+        &mut self,
         ui: &mut Ui,
         engine: &Engine,
         backups: &mut Backups,
@@ -51,6 +56,19 @@ impl LibraryFacts {
                 *problem = reveal(&database).err().map(|error| error.to_string());
             }
         });
+        if let Some(Ok(unused)) = self.counting.answer() {
+            self.unused = unused;
+        }
+        if self.unused.files > 0 {
+            ui.horizontal_wrapped(|ui| {
+                let (files, size) = (self.unused.files, file_size(self.unused.bytes));
+                ui.label(format!("Nothing uses {} of {size}.", plural(files, "file")));
+                let delete = eframe::egui::Button::new("Delete them…");
+                if ui.add_enabled(!backups.is_busy(), delete).clicked() {
+                    backups.ask_to_tidy(self.unused);
+                }
+            });
+        }
         ui.weak(
             "A backup has everything in it: each project with all its versions, your files, what was \
              printed, and your settings. Keys aren't in it. Keep it on another drive.",

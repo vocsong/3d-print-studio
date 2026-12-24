@@ -37,6 +37,17 @@ impl JobState {
             Self::Cancelled => "cancelled",
         }
     }
+
+    /// The table only allows these five.
+    pub(crate) fn named(name: &str) -> Self {
+        match name {
+            "queued" => Self::Queued,
+            "running" => Self::Running,
+            "completed" => Self::Completed,
+            "cancelled" => Self::Cancelled,
+            _ => Self::Failed,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,14 +94,7 @@ fn read_job(row: &Row<'_>) -> rusqlite::Result<Job> {
     Ok(Job {
         id: JobId(row.get(0)?),
         kind: row.get(1)?,
-        state: match row.get::<_, String>(2)?.as_str() {
-            "queued" => JobState::Queued,
-            "running" => JobState::Running,
-            "completed" => JobState::Completed,
-            "cancelled" => JobState::Cancelled,
-            // The table only allows these five.
-            _ => JobState::Failed,
-        },
+        state: JobState::named(&row.get::<_, String>(2)?),
         payload: read_json(3, &row.get::<_, String>(3)?)?,
         result: row
             .get::<_, Option<String>>(4)?

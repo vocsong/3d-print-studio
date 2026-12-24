@@ -349,7 +349,7 @@ impl Store {
         })
     }
 
-    /// A folder of its own for something slow. It's empty again the next time Studio opens.
+    /// Where the library is.
     pub fn root(&self) -> &Path {
         &self.root
     }

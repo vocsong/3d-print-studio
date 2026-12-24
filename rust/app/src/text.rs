@@ -4,6 +4,7 @@ use std::{
     ops::Range,
     time::{SystemTime, UNIX_EPOCH},
 };
+use studio_core::day;
 
 /// How long ago a saved time such as `2026-12-23T08:15:30.123Z` was.
 pub fn ago(saved: &str) -> String {
@@ -28,21 +29,6 @@ pub fn today() -> String {
 pub fn plural(number: usize, what: &str) -> String {
     let ending = if number == 1 { "" } else { "s" };
     format!("{} {what}{ending}", count(number))
-}
-
-/// The date, such as `2026-12-23`.
-fn day(seconds: i64) -> String {
-    // Counts years from March, so a leap day comes last.
-    let days = seconds.div_euclid(86_400) + 719_468;
-    let era = days.div_euclid(146_097);
-    let of_era = days.rem_euclid(146_097);
-    let years = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * years + years / 4 - years / 100);
-    let month = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * month + 2) / 5 + 1;
-    let month = if month < 10 { month + 3 } else { month - 9 };
-    let year = years + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
 }
 
 fn ago_from(saved: &str, now: i64) -> String {

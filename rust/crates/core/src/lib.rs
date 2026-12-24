@@ -4,6 +4,7 @@
 //! folder opens, anything still marked as running belongs to an app that stopped.
 
 mod assets;
+mod day;
 mod error;
 mod jobs;
 mod json;
@@ -14,8 +15,11 @@ mod records;
 mod replace;
 mod secrets;
 mod settings;
+mod totals;
+mod unused;
 
 pub use assets::{Asset, MAX_ASSET_BYTES, StagedAsset};
+pub use day::day;
 pub use error::Error;
 pub use jobs::{Job, JobState, MAX_ATTEMPTS, RunningJob, WorkFolder};
 pub use json::read_strictly;
@@ -25,6 +29,8 @@ pub use projects::{Past, Project, Revision, Steps, Version};
 pub use records::Record;
 pub use replace::{Copied, NewLibrary, OldLibrary};
 pub use secrets::{MemorySecrets, Secret, SecretError, Secrets, SystemSecrets};
+pub use totals::Totals;
+pub use unused::Unused;
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use serde::de::DeserializeOwned;
@@ -71,10 +77,23 @@ pub struct Store {
     saving: Mutex<Option<ThreadId>>,
     next_incoming: AtomicU64,
     publishing: Mutex<()>,
+    /// Files that were stored but don't belong to anything yet.
+    held: unused::Held,
     active_jobs: jobs::Active,
     closing: AtomicBool,
     // Last, so the folder stays ours until the database has closed.
-    _owner: File,
+    _owner: Owner,
+}
+
+/// Nobody else can open the folder while this is there.
+struct Owner(File);
+
+impl Drop for Owner {
+    /// Closing the file isn't always enough. On a Mac, a program that's just being started is a copy
+    /// of this one for a moment, and has it open too.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
 }
 
 /// Changes that are saved together, or not at all. Read through this, not the [`Store`], while
@@ -108,6 +127,7 @@ impl Store {
             Err(TryLockError::WouldBlock) => return Err(Error::InUse),
             Err(TryLockError::Error(error)) => return Err(error.into()),
         }
+        let owner = Owner(owner);
         replace::exchange(&root)?;
         for name in ["assets", "incoming", "work"] {
             create_private_dir(&root.join(name))?;
@@ -133,6 +153,7 @@ impl Store {
             saving: Mutex::new(None),
             next_incoming: AtomicU64::new(0),
             publishing: Mutex::new(()),
+            held: unused::Held::default(),
             active_jobs: jobs::Active::default(),
             closing: AtomicBool::new(false),
             _owner: owner,
@@ -267,6 +288,17 @@ mod tests {
         assert_eq!(setting("synchronous").unwrap(), 2);
         assert_eq!(setting("fullfsync").unwrap(), 1);
         assert_eq!(setting("checkpoint_fullfsync").unwrap(), 1);
+    }
+
+    #[test]
+    fn a_closed_folder_is_free_even_if_something_still_has_the_lock_open() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let copy = store._owner.0.try_clone().unwrap();
+        assert!(matches!(Store::open(folder.path()), Err(Error::InUse)));
+        drop(store);
+        drop(Store::open(folder.path()).unwrap());
+        drop(copy);
     }
 
     #[test]

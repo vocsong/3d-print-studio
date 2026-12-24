@@ -19,14 +19,14 @@ use std::{
     thread::{self, JoinHandle},
 };
 use studio_core::{
-    AssetId, Changes, Error, JobId, JobState, ProjectId, RecordId, RunningJob, Store,
+    AssetId, Changes, Error, JobId, JobState, ProjectId, RecordId, RunningJob, Store, Unused,
 };
 use studio_edit::{Edit, Preview, Saved, record, suggest::TASK};
 use studio_export::{Export, Exported, export, export_file};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
-use studio_ops::{open_project, save_project};
+use studio_ops::{Log, Seen, open_project, report, save_project};
 use studio_printer::{Printers, link::Picture, p2s::Certificate};
 use studio_providers::{
     Connections, Search, Site,
@@ -76,7 +76,7 @@ pub struct Engine {
     files: Option<Sender<NewFile>>,
     jobs: Option<Sender<()>>,
     slices: Option<Sender<()>>,
-    slicer_folder: Option<PathBuf>,
+    slicer_folder: Arc<SlicerFolder>,
     /// The slicer, once somebody asked for it.
     slicer: Mutex<Option<Looking>>,
     threads: Mutex<Vec<JoinHandle<()>>>,
@@ -93,6 +93,30 @@ struct Shared {
     /// How often work in the background asked whether anybody still wants it.
     #[cfg(test)]
     asked: AtomicU64,
+}
+
+/// Where Bambu Studio is, if that isn't the usual place.
+struct SlicerFolder {
+    /// The user said it before Studio started. That comes first.
+    given: Option<PathBuf>,
+    chosen: Mutex<Option<PathBuf>>,
+}
+
+/// What it's called in the settings.
+const SLICER_FOLDER: &str = "slicer.folder";
+
+impl SlicerFolder {
+    fn now(&self) -> Option<PathBuf> {
+        let chosen = self.chosen.lock().unwrap_or_else(PoisonError::into_inner);
+        self.given.clone().or_else(|| chosen.clone())
+    }
+}
+
+/// See [`Engine::slicer_place`].
+pub struct SlicerPlace {
+    /// It can't be chosen here.
+    pub fixed: bool,
+    pub folder: Option<PathBuf>,
 }
 
 /// The slicer on this computer, or why there's none.
@@ -219,6 +243,11 @@ impl Engine {
             .filter(|job| matches!(job.state, JobState::Queued | JobState::Running))
             .map(|job| job.id)
             .collect();
+        let chosen = store.setting(SLICER_FOLDER)?;
+        let slicer_folder = Arc::new(SlicerFolder {
+            given: slicer,
+            chosen: Mutex::new(chosen),
+        });
         let store = Arc::new(store);
         let shared = Arc::new(Shared {
             wake,
@@ -277,9 +306,9 @@ impl Engine {
             run_jobs(&store, &shared, IMPORT, new_jobs, read, save_import)
         };
         let run_slices = {
-            let (worker, folder) = (worker.clone(), slicer.clone());
+            let (worker, folder) = (worker.clone(), slicer_folder.clone());
             let make = move |store: &Store, job: &RunningJob<'_>| {
-                slice(store, job, &worker, folder.as_deref())
+                slice(store, job, &worker, folder.now().as_deref())
             };
             run_jobs(&store, &shared, SLICE, new_slices, make, save_slice)
         };
@@ -301,7 +330,7 @@ impl Engine {
             files: Some(files),
             jobs: Some(jobs),
             slices: Some(slices),
-            slicer_folder: slicer,
+            slicer_folder,
             slicer: Mutex::default(),
             threads: Mutex::new(vec![copy, run, run_slices]),
             last_old_job,
@@ -389,7 +418,7 @@ impl Engine {
     pub fn slicer(&self) -> Option<Slicer> {
         let mut slicer = self.slicer.lock().unwrap_or_else(PoisonError::into_inner);
         let looking = slicer.get_or_insert_with(|| {
-            let folder = self.slicer_folder.clone();
+            let folder = self.slicer_folder.now();
             Looking::Still(self.work(false, move |_, _| find_slicer(folder.as_deref())))
         });
         if let Looking::Still(work) = looking
@@ -406,6 +435,49 @@ impl Engine {
     /// For when the user has just installed it.
     pub fn look_for_slicer_again(&self) {
         *self.slicer.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// Where it's looked for. Without a folder that's the usual place.
+    pub fn slicer_place(&self) -> SlicerPlace {
+        SlicerPlace {
+            fixed: self.slicer_folder.given.is_some(),
+            folder: self.slicer_folder.now(),
+        }
+    }
+
+    /// Looks for it in this folder from now on, or in the usual place.
+    pub fn choose_slicer_folder(&self, folder: Option<PathBuf>) -> Result<(), Error> {
+        if folder
+            .as_ref()
+            .is_some_and(|folder| folder.to_str().is_none())
+        {
+            let text = "That folder has a name that Studio can't use.";
+            return Err(Error::Invalid(text));
+        }
+        self.store
+            .save(|changes| changes.save_setting(SLICER_FOLDER, &folder))?;
+        let chosen = &self.slicer_folder.chosen;
+        *chosen.lock().unwrap_or_else(PoisonError::into_inner) = folder;
+        self.look_for_slicer_again();
+        Ok(())
+    }
+
+    /// See [`studio_ops::report`]. `graphics` is what draws the window.
+    pub fn report(&self, graphics: String) -> Working<String> {
+        let (connections, folder) = (self.connections.clone(), self.slicer_folder.now());
+        self.work(false, move |store, _| {
+            let slicer = find_slicer(folder.as_deref()).ok();
+            let seen = Seen {
+                graphics,
+                slicer: slicer.map(|slicer| slicer.version),
+            };
+            report(store, &connections, &Log::new(store.root()), &seen)
+        })
+    }
+
+    /// Counts the stored files that nothing uses.
+    pub fn count_unused(&self) -> Working<Unused> {
+        self.work(false, |store, _| store.unused())
     }
 
     /// Uses this one without looking. The tests have one that isn't there.

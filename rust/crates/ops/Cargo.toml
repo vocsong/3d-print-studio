@@ -18,5 +18,15 @@ studio-providers = { path = "../providers" }
 studio-scene = { path = "../scene" }
 tempfile = "3"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Wdk_System_SystemServices",
+    "Win32_Storage_FileSystem",
+    "Win32_System_SystemInformation",
+] }
+
+[target.'cfg(not(windows))'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [lints]
 workspace = true

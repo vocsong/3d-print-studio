@@ -3,6 +3,8 @@
 mod chat;
 mod library;
 mod meshy;
+mod report;
+mod slicer;
 
 use crate::{
     ChooseFile,
@@ -14,6 +16,7 @@ use chat::ChatForm;
 use eframe::egui::Ui;
 use library::LibraryFacts;
 use meshy::MeshyForm;
+use report::ReportForm;
 use studio_core::Secret;
 use studio_providers::{Connection, MOST_KEY, Service};
 
@@ -25,6 +28,9 @@ pub struct SettingsPage {
     library: Option<LibraryFacts>,
     /// Something about the library that didn't work.
     trouble: Option<String>,
+    /// Something about the slicer's folder that didn't work.
+    slicer_trouble: Option<String>,
+    report: ReportForm,
     /// Which state of the library this is from.
     changes: Option<u64>,
     problem: Option<String>,
@@ -58,6 +64,13 @@ fn about(service: Service) -> (&'static str, &'static str) {
 }
 
 impl SettingsPage {
+    /// `graphics` is what draws the window.
+    pub fn new(graphics: String) -> Self {
+        let mut page = Self::default();
+        page.report.graphics = graphics;
+        page
+    }
+
     pub(crate) fn show(
         &mut self,
         ui: &mut Ui,
@@ -69,12 +82,18 @@ impl SettingsPage {
         ui.heading("Settings");
         ui.add_space(6.0);
         ui.strong("Your library");
-        if let Some(library) = &self.library {
+        if let Some(library) = &mut self.library {
             theme::panel().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 library.show(ui, engine, backups, choose_file, &mut self.trouble);
             });
         }
+        ui.add_space(10.0);
+        ui.strong("Slicing");
+        theme::panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            slicer::show(ui, engine, choose_file, &mut self.slicer_trouble);
+        });
         ui.add_space(10.0);
         ui.strong("Searching the web");
         ui.weak(
@@ -112,6 +131,12 @@ impl SettingsPage {
                 meshy.show(ui, engine);
             });
         }
+        ui.add_space(10.0);
+        ui.strong("If something is wrong");
+        theme::panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            self.report.show(ui, engine, choose_file);
+        });
     }
 
     fn load(&mut self, engine: &Engine) {

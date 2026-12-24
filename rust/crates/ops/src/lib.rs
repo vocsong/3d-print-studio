@@ -2,14 +2,19 @@
 //! something is wrong.
 
 mod backup;
+mod computer;
+mod log;
 mod pack;
 mod project;
+mod report;
 
 pub use backup::{
     BACKUP_ENDING, BackupFacts, backup_name, go_back, look_at_backup, restore_backup, write_backup,
 };
 
+pub use log::Log;
 pub use project::{PROJECT_ENDING, open_project, save_project};
+pub use report::{Seen, report};
 
 use studio_core::Error;
 

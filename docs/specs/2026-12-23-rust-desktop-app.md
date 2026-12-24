@@ -166,6 +166,10 @@ A backup is one compressed file with the database, every stored file, and a list
 
 A project can also move on its own. One file has all its versions with the times they were made, its name, collection and tags, and every file that a version uses. Slices and prints stay behind, because those belong to a printer. It's made from **Export** and opened like any model; Python can write such a file, but not open it again. The file can come from anyone, so it's checked like an import. Each file in it has to have the SHA-256 that's written there and be what the versions use it for, nothing else may be in it, every version has to be usable, and undo has to lead somewhere. What a version says about its shapes is measured again. If anything is wrong, nothing is added.
 
+When something is stopped before it's finished, its files can stay behind although nothing uses them. **Settings** counts those and deletes them when asked. Python only lists them, because another program could be about to use one; here Studio knows which files are waited for. Folders for unfinished work are emptied at every start, so nothing has to be cleaned there. On 2026-12-24 a backup, a restore and the moving of a project were ended at each of their steps, and what was there afterwards was always all of it or nothing.
+
+**Make a report** tells what somebody who helps has to know: versions, graphics, room on the drive, and how many projects, files, jobs and prints there are. It has no names, places, addresses or keys, and isn't sent anywhere. A small log next to the library says for 30 days when Studio opened, closed and crashed. Only words that are fixed in the program get in it, because anything else could say too much.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs
@@ -178,7 +182,7 @@ A project can also move on its own. One file has all its versions with the times
 - [x] S10 Preview and history
 - [x] S11 Printer
 - [x] S12 Model search and AI
-- [ ] S13 Backup and diagnostics
+- [x] S13 Backup and diagnostics
 - [ ] S14 Installers
 - [ ] S15 Match check and switch
 - [ ] S16+ Extra features

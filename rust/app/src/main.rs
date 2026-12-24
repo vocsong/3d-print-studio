@@ -12,6 +12,7 @@ use std::{
 };
 use studio_app::{Choose, ChooseFile, Engine, StudioApp, TITLE};
 use studio_core::{Error, Store};
+use studio_ops::Log;
 use studio_worker::{Failure, Output, WORKER_FLAG, Worker, run_worker};
 
 /// Opens the window, waits until it has drawn, then closes it. Tests and installers use this
@@ -26,6 +27,28 @@ const SLICER_FOLDER: &str = "STUDIO_SLICER_FOLDER";
 struct WindowCheck<'a> {
     app: StudioApp,
     frames: &'a Cell<u32>,
+}
+
+/// The app, and a note about it each time it closes.
+struct Noted {
+    app: StudioApp,
+    log: Option<Log>,
+}
+
+impl eframe::App for Noted {
+    fn logic(&mut self, context: &egui::Context, frame: &mut eframe::Frame) {
+        self.app.logic(context, frame);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.app.ui(ui, frame);
+    }
+
+    fn on_exit(&mut self) {
+        if let Some(log) = &self.log {
+            log.closed();
+        }
+    }
 }
 
 impl eframe::App for WindowCheck<'_> {
@@ -89,7 +112,7 @@ fn show_window(check: bool) -> eframe::Result {
             options,
             Box::new(|context| {
                 Ok(Box::new(WindowCheck {
-                    app: open(context, Some(folder.clone())),
+                    app: open(context, Some(folder.clone()), None),
                     frames: &frames,
                 }))
             }),
@@ -108,10 +131,17 @@ fn show_window(check: bool) -> eframe::Result {
         .filter(|folder| !folder.is_empty())
         .map(PathBuf::from)
         .or_else(|| Some(app_data()?.join(TITLE)));
+    let log = folder.as_deref().map(Log::new);
+    if let Some(log) = &log {
+        log.watch();
+    }
     eframe::run_native(
         TITLE,
         options,
-        Box::new(|context| Ok(Box::new(open(context, folder)))),
+        Box::new(|context| {
+            let app = open(context, folder, log.clone());
+            Ok(Box::new(Noted { app, log }))
+        }),
     )
 }
 
@@ -135,9 +165,13 @@ fn app_data() -> Option<PathBuf> {
     folder.is_absolute().then_some(folder)
 }
 
-fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> StudioApp {
+fn open(
+    context: &eframe::CreationContext<'_>,
+    folder: Option<PathBuf>,
+    log: Option<Log>,
+) -> StudioApp {
     let egui = context.egui_ctx.clone();
-    let engine = Box::new(move || {
+    let start = move || {
         let folder = folder.as_ref();
         let store = Store::open(folder.ok_or(Error::NotFound("folder for app data"))?)?;
         let context = egui.clone();
@@ -145,6 +179,19 @@ fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> Studi
         let slicer = env::var_os(SLICER_FOLDER).filter(|folder| !folder.is_empty());
         let slicer = slicer.map(PathBuf::from);
         Engine::start(store, Worker::this_program()?, slicer, wake)
+    };
+    let engine = Box::new(move || {
+        let Some(log) = &log else { return start() };
+        // Another library may be in its place now.
+        log.closed();
+        let engine = start();
+        match &engine {
+            Ok(_) => log.opened(),
+            // Then another window has it open, and the log is that one's.
+            Err(Error::InUse) => {}
+            Err(error) => log.did_not_open(error),
+        }
+        engine
     });
     let choose_file: ChooseFile = Box::new(|kind| {
         let window = rfd::FileDialog::new();
@@ -177,6 +224,9 @@ fn open(context: &eframe::CreationContext<'_>, folder: Option<PathBuf>) -> Studi
                 .set_title("Restore a backup")
                 .add_filter("Studio backups", &[studio_ops::BACKUP_ENDING])
                 .pick_file(),
+            Choose::Folder => window
+                .set_title("Choose the folder with Bambu Studio in it")
+                .pick_folder(),
             Choose::Save { name, ending } => window
                 .set_title("Save")
                 .add_filter(kind_of_file(ending), &[ending])
