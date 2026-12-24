@@ -1,4 +1,4 @@
-//! Finding triangles that belong together on a surface, for painting.
+//! Finding triangles that belong together on a surface, for painting and measuring.
 
 use crate::{
     Mesh, Transform,
@@ -24,6 +24,8 @@ pub struct Surface {
     neighbours: Vec<[u32; 3]>,
     /// Everyone at a side where more than two triangles meet.
     crowds: HashMap<(u32, usize), Arc<[u32]>>,
+    /// Whether neighbours face the same way, so the outside is known. In damaged meshes they don't.
+    one_way: bool,
 }
 
 impl Surface {
@@ -31,10 +33,15 @@ impl Surface {
         let triangles = mesh.triangles();
         let mut neighbours = vec![[NOBODY; 3]; triangles.len()];
         let mut crowds = HashMap::new();
+        let mut one_way = true;
         let sides = sides(triangles);
         for edge in edges(&sides) {
             let crowd: Option<Arc<[u32]>> =
                 (edge.len() > 2).then(|| edge.iter().map(|side| side.triangle).collect());
+            if let [one, other] = edge {
+                // Going around each of them, their shared side is passed in opposite directions.
+                one_way &= one.forward != other.forward;
+            }
             for (position, from) in edge.iter().enumerate() {
                 let [a, b, c] = triangles[from.triangle as usize];
                 let same = |(x, y): (u32, u32)| (x.min(y), x.max(y)) == (from.low, from.high);
@@ -54,34 +61,44 @@ impl Surface {
             mesh,
             neighbours,
             crowds,
+            one_way,
         }
     }
 
-    /// Everything that's connected to a triangle along one of its sides.
-    fn around(&self, triangle: u32) -> impl Iterator<Item = u32> + '_ {
-        let sides = self.neighbours[triangle as usize].into_iter().enumerate();
-        sides.flat_map(move |(side, neighbour)| {
-            let crowd = self
-                .crowds
-                .get(&(triangle, side))
-                .filter(|_| neighbour == CROWD);
-            let crowd = crowd.into_iter().flat_map(|crowd| crowd.iter().copied());
-            let single = Some(neighbour).filter(|one| *one < CROWD);
-            single
-                .into_iter()
-                .chain(crowd)
-                .filter(move |one| *one != triangle)
-        })
+    pub fn mesh(&self) -> &Mesh {
+        &self.mesh
     }
 
-    fn corners(&self, triangle: u32, place: &Transform) -> [Point; 3] {
+    /// Everything that's connected to a triangle along one of its sides, which are 0, 1 and 2.
+    /// Side 0 goes from its first corner to its second.
+    pub fn across(&self, triangle: u32, side: usize) -> impl Iterator<Item = u32> + '_ {
+        let neighbour = self.neighbours[triangle as usize][side];
+        let crowd = self
+            .crowds
+            .get(&(triangle, side))
+            .filter(|_| neighbour == CROWD);
+        let crowd = crowd.into_iter().flat_map(|crowd| crowd.iter().copied());
+        let single = Some(neighbour).filter(|one| *one < CROWD);
+        single
+            .into_iter()
+            .chain(crowd)
+            .filter(move |one| *one != triangle)
+    }
+
+    /// Everything that's connected to a triangle along any of its sides.
+    fn around(&self, triangle: u32) -> impl Iterator<Item = u32> + '_ {
+        (0..3).flat_map(move |side| self.across(triangle, side))
+    }
+
+    /// Where `place` puts a triangle's corners.
+    pub fn corners(&self, triangle: u32, place: &Transform) -> [Point; 3] {
         let corners = self.mesh.triangles()[triangle as usize];
         corners.map(|corner| place.apply(wide(self.mesh.vertices()[corner as usize])))
     }
 
     /// `start` and everything that can be reached from it. `goes_on` decides about each step from
     /// one triangle to the next.
-    fn spread(&self, start: u32, mut goes_on: impl FnMut(u32, u32) -> bool) -> Vec<u32> {
+    pub fn spread(&self, start: u32, mut goes_on: impl FnMut(u32, u32) -> bool) -> Vec<u32> {
         let mut found = vec![start];
         let mut seen = HashSet::from([start]);
         let mut next = 0;
@@ -124,16 +141,19 @@ impl Surface {
         place: &Transform,
     ) -> Option<Vec<u32>> {
         let line = [one.1, other.1];
-        // Positive for one side, negative for the other. `None` without any area.
+        // Positive for one side, negative for the other. `None` without any area, apart from what
+        // rounding makes of that.
         let facing = |triangle: u32| {
             let [a, b, c] = self.corners(triangle, place);
-            let across = cross(minus(b, a), minus(c, a));
-            (across != [0.0; 3]).then(|| dot(across, looking))
+            let (ab, ac) = (minus(b, a), minus(c, a));
+            let across = cross(ab, ac);
+            let none = (dot(ab, ab) + dot(ac, ac)) * 1e-9;
+            (dot(across, across) > none * none).then(|| dot(across, looking))
         };
         // Which of the two is the outside depends on the mesh. If the ends don't agree, there's
         // no telling.
         let ends = [one.0, other.0].map(|end| facing(end).unwrap_or(0.0));
-        let known = ends[0] * ends[1] > 0.0;
+        let known = self.one_way && ends[0] * ends[1] > 0.0;
         let seen = |triangle| !known || facing(triangle).is_none_or(|side| side * ends[0] > 0.0);
 
         let mut came_from = HashMap::from([(other.0, other.0)]);
@@ -449,6 +469,68 @@ mod tests {
         let (top, foot) = ([19.9, 4.0, 20.0], [20.1, 4.0, 0.0]);
         assert!(way(top, foot, 0.2, [0.01, 0.0, -1.0]).is_none());
         assert!(way(top, foot, 0.2, [-0.01, 0.0, -1.0]).is_some());
+    }
+
+    /// Damaged meshes have triangles that face the wrong way, or have no area. Those can't be told
+    /// from hidden ones, but they don't leave a gap.
+    #[test]
+    fn the_way_goes_on_through_a_damaged_wall() {
+        // Rounding gives a triangle without area some direction, which depends on how it's turned.
+        let turn = |angle: f64| {
+            let ((sin, cos), (up, out)) = (angle.sin_cos(), (angle * 1.7).sin_cos());
+            Transform::new([
+                [cos, -sin * out, sin * up, 5.0],
+                [sin, cos * out, -cos * up, 7.0],
+                [0.0, up, out, 9.0],
+            ])
+            .unwrap()
+        };
+        // A wall of ten squares above each other. A line across it is there twice, as the long side
+        // of a triangle without area.
+        for (reversed, flat) in [
+            (None, None),
+            (Some(7), None),
+            (None, Some(4)),
+            (Some(2), Some(6)),
+        ] {
+            let mut corners: Vec<Point> = Vec::new();
+            let mut triangles = Vec::new();
+            for step in 0..=10u32 {
+                let up = f64::from(step);
+                corners.extend([[0.0, 0.0, up], [3.0, 0.0, up], [1.7, 0.0, up]]);
+            }
+            for step in 0..10u32 {
+                let at = |level: u32, corner: u32| (step + level) * 3 + corner;
+                let below = if flat == Some(step) {
+                    // The square above starts from the middle corner, so a gap is filled by this.
+                    triangles.push([at(0, 0), at(0, 1), at(0, 2)]);
+                    vec![
+                        [at(0, 0), at(0, 2), at(1, 1)],
+                        [at(0, 2), at(0, 1), at(1, 1)],
+                    ]
+                } else {
+                    vec![[at(0, 0), at(0, 1), at(1, 1)]]
+                };
+                triangles.extend(below);
+                let above = [at(0, 0), at(1, 1), at(1, 0)];
+                let [a, b, c] = above;
+                triangles.push(if reversed == Some(step) {
+                    [a, c, b]
+                } else {
+                    above
+                });
+            }
+            let surface = Surface::new(Arc::new(Mesh::new(&corners, &triangles).unwrap()));
+            for place in (0..12).map(|step| turn(f64::from(step) * 0.5)) {
+                let to = |point: Point| place.apply(point);
+                let (low, high) = ([1.0, 0.0, 0.1], [2.0, 0.0, 9.9]);
+                let ends = [low, high].map(|point| (surface.under(point), to(point)));
+                // Seen from the front, a little from above.
+                let looking = minus(to([0.0, 1.0, -0.1]), to([0.0; 3]));
+                let way = surface.way(ends, 0.01, looking, &place);
+                assert!(way.is_some(), "{reversed:?} {flat:?}");
+            }
+        }
     }
 
     /// Two blocks that share one edge, as slicers and scanners write them.

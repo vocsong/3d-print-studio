@@ -1,6 +1,6 @@
 //! Looking a plate over for things that often go wrong when it's printed.
 
-use super::{Shapes, find_plate, plate_name, short};
+use super::{Shapes, facts::off_the_bed, find_plate, plate_name, short};
 use crate::{
     engine::{Engine, Working},
     text::count,
@@ -345,6 +345,7 @@ fn find_part(
     line: f64,
     found: &mut Vec<Find>,
 ) {
+    find_off_the_bed(part, found);
     find_trouble(part, report, found);
     find_raised(part, all, &report.pieces, found);
     match &report.sections {
@@ -366,6 +367,17 @@ fn find_part(
         }
     }
     find_hanging(part, report, found);
+}
+
+fn find_off_the_bed(part: &Part<'_>, found: &mut Vec<Find>) {
+    for (problem, advice) in off_the_bed(&part.object.bounds) {
+        // Such as "It isn't completely over the bed."
+        let (first, rest) = problem.split_at(1);
+        let text = format!("{}: {}{rest}", part.name, first.to_lowercase());
+        let mut find = part.find(text, advice, Vec::new());
+        find.marks = Mark::block(&part.object.bounds);
+        found.push(find);
+    }
 }
 
 /// Where the surface is in its own way.

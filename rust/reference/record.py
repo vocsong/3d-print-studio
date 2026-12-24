@@ -20,9 +20,10 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
 import cadquery as cq  # noqa: E402
+import numpy as np  # noqa: E402
 
 from services.api.domain.horizontal_review import scope_reason  # noqa: E402
-from services.workers.geometry import GeometryError, edit_scene, import_model  # noqa: E402
+from services.workers.geometry import GeometryError, _solid_bounds, _solid_faces, edit_scene, import_model  # noqa: E402
 from services.workers.geometry._printability import inspect_plate  # noqa: E402
 from services.workers.mesh_review_limits import MAX_OBJECTS, MAX_TRIANGLES  # noqa: E402
 
@@ -444,6 +445,45 @@ def record_checks(path):
     return {"model": path.name, "hints": HINTS, "bed": BED, **tidy(review)}
 
 
+def places():
+    """Where solids are measured: unchanged, turned and moved, mirrored, and one and a half times as large."""
+    x, y, z = np.array([2, 1, -0.5]) / np.linalg.norm([2, 1, -0.5])
+    cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    turn = np.eye(4)
+    turn[:3, :3] += np.sin(1.1) * cross + (1 - np.cos(1.1)) * cross @ cross
+    moved = np.eye(4)
+    moved[:3, 3] = [120, 90, 40]
+    return {"unchanged": np.eye(4), "turned": moved @ turn, "mirrored": moved @ turn @ np.diag([-1, 1, 1, 1]),
+            "larger": moved @ turn @ np.diag([1.5, 1.5, 1.5, 1])}
+
+
+def record_measures(path):
+    """The exact size and flat sides of a STEP file's solid, or None if there's none that Python can measure."""
+    if path.suffix not in (".step", ".stp"):
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            scene = import_model(path, path.name, Path(folder), "mm")
+        except GeometryError:
+            return None
+        solid, = (item for item in scene["objects"] if item["kind"] == "imported_solid")
+        assets = {key: Path(folder) / file for key, file in scene["_files"].items()}
+        measured = []
+        for name, matrix in places().items():
+            matrix = matrix @ np.asarray(solid["matrix"]).reshape(4, 4)
+            item = {**solid, "matrix": matrix.ravel().tolist()}
+            native, placed, _, transform = _solid_bounds.verified_solid(item, assets)
+            bounds, _ = _solid_bounds.placed_bounds(placed)
+            sides = []
+            for number, face in enumerate(native.Faces()):
+                if face.geomType() == "PLANE":
+                    row, area = _solid_faces._face_row(face, number, "", transform)
+                    del row["handle"], row["ordinal"]
+                    sides.append({**row, "areaMm2": area})
+            measured.append({"place": name, "matrix": item["matrix"], "bounds": bounds, "sides": sides})
+    return {"model": path.name, "places": measured}
+
+
 def text(answer):
     return json.dumps(answer, indent=1, sort_keys=True, allow_nan=False) + "\n"
 
@@ -460,7 +500,9 @@ def main():
     answers |= {f"chains/{name}.json": text(record_chain(name, *chain)) for name, chain in CHAINS.items()}
     checks = {f"checks/{p.name}.json": record_checks(p) for p in inputs}
     checks = {name: text(answer) for name, answer in checks.items() if answer is not None}
-    answers |= checks
+    measures = {f"measures/{p.name}.json": record_measures(p) for p in inputs}
+    measures = {name: text(answer) for name, answer in measures.items() if answer is not None}
+    answers |= checks | measures
 
     expected = HERE / "expected"
     if check:
@@ -471,13 +513,14 @@ def main():
     else:
         for path in expected.rglob("*.json"):
             path.unlink()
-        for folder in ("edits", "chains", "checks"):
+        for folder in ("edits", "chains", "checks", "measures"):
             (expected / folder).mkdir(parents=True, exist_ok=True)
         for name, answer in answers.items():
             (expected / name).write_text(answer, encoding="utf-8", newline="\n")
     refused = sum(answer.count('"refused"') for answer in answers.values())
     steps = sum(len(steps) for _, steps in CHAINS.values())
-    print(f"{len(inputs)} models, {len(EDITS)} edits, {steps} steps and {len(checks)} checks, {refused} refused")
+    print(f"{len(inputs)} models, {len(EDITS)} edits, {steps} steps, {len(checks)} checks and {len(measures)} measured, "
+          f"{refused} refused")
 
 
 if __name__ == "__main__":

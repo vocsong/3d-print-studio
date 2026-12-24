@@ -39,8 +39,9 @@ fn what_is_found_is_listed_and_shown() {
     let (_folder, mut window, _) = with_model("overlapping-parts.3mf");
     check(&mut window);
     window.get_by_label("Object 1 and Object 2 overlap.");
-    // The higher one reaches into the other, so it isn't in the air.
-    window.get_by_label("1 thing to look at.");
+    // They start at -7 and -1.5 mm. The higher one reaches into the other, so it isn't in the air.
+    window.get_by_label("Object 1: it isn't completely over the bed.");
+    window.get_by_label("3 things to look at.");
     shot(&mut window, "checks");
     click(&mut window, "Object 1 and Object 2 overlap.");
     // Both are picked, to do something about it.
@@ -116,8 +117,15 @@ fn found(window: &Window, about: &str) -> Vec<String> {
     labels.filter(|text| text.ends_with('.')).collect()
 }
 
+/// Opens a project made from this shape, in the middle of the bed.
 fn with_shape(name: &str, mesh: &Mesh) -> (tempfile::TempDir, Window) {
     let folder = tempfile::tempdir().unwrap();
+    let on = [
+        [1.0, 0.0, 0.0, 100.0],
+        [0.0, 1.0, 0.0, 100.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+    let mesh = mesh.placed(&Transform::new(on).unwrap()).unwrap();
     let path = folder.path().join(format!("{name}.stl"));
     std::fs::write(&path, mesh.to_stl()).unwrap();
     let (library, window, _) = with_file(&path);
@@ -341,4 +349,12 @@ fn a_shape_that_only_leans_gets_no_remarks() {
     assert!(finds.contains(&starts.to_owned()), "{finds:?}");
     click(&mut window, starts);
     shot(&mut window, "checks-starts");
+}
+
+#[test]
+fn a_part_that_is_too_tall_isnt_told_to_move() {
+    let (_folder, mut window) = with_shape("mast", &block([0.0; 3], [10.0, 10.0, 300.0]));
+    check(&mut window);
+    window.get_by_label("mast: it's higher than the printer can print.");
+    window.get_by_label("Lay it down, make it smaller, or cut it in pieces.");
 }

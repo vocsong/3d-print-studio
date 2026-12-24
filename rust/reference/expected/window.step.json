@@ -1,0 +1,107 @@
+{
+ "input": "rust/reference/inputs/window.step",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      40.0,
+      30.0,
+      8.0
+     ]
+    ],
+    "dimensions": [
+     40.0,
+     30.0,
+     8.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 1,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 36,
+     "vertices": 18,
+     "volumeMm3": 8360.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "imported_solid",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "Solid 1",
+    "objectId": "obj-056b3ff9c28d4f1bded0-0001",
+    "solid": {
+     "faces": 11,
+     "solids": 1,
+     "valid": true,
+     "volumeMm3": 8359.999999999389
+    },
+    "storedFiles": [
+     "mesh",
+     "preview",
+     "solid"
+    ]
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-056b3ff9c28d4f1bded0-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "OCCT BREP occurrence retained alongside a 0.05 mm / 0.15 rad tessellation.",
+     "feature": "nativeSolid",
+     "status": "retained"
+    },
+    {
+     "detail": "Solid positions are retained; STEP assembly labels, mates and original CAD history are not recovered.",
+     "feature": "assemblyFeatures",
+     "status": "unsupported"
+    },
+    {
+     "detail": "Embedded STEP length units converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "step",
+   "originalFilename": "window.step",
+   "schemaVersion": 1,
+   "sourceUnits": "embedded"
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "056b3ff9c28d4f1bded05fd5a87646bc1ebb5f670218fb04b718b150379cf56e",
+ "units": "mm"
+}

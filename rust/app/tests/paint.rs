@@ -46,19 +46,6 @@ fn add_filaments(window: &mut Window, more: &[(&str, &str)]) {
     }
 }
 
-fn middle(window: &Window) -> egui::Pos2 {
-    window.get_by_label("3D view").rect().center()
-}
-
-fn click_at(window: &mut Window, at: egui::Pos2) {
-    window.event(egui::Event::PointerMoved(at));
-    window.run_steps(1);
-    window.drag_at(at);
-    window.run_steps(1);
-    window.drop_at(at);
-    window.run_steps(3);
-}
-
 fn start_painting(window: &mut Window) {
     click(window, "Paint");
     wait_until(window, |window| {
@@ -448,6 +435,79 @@ fn strokes_can_be_taken_back_done_again_and_dropped() {
     start_painting(&mut window);
     click(&mut window, "Cancel");
     assert!(window.query_by_label("Apply").is_none());
+}
+
+/// Draws once, and gives back what the app wants the system to do with the window.
+fn step(window: &mut Window) -> Vec<egui::ViewportCommand> {
+    window.run_steps(1);
+    let output = &window.output().viewport_output[&egui::ViewportId::ROOT];
+    output.commands.clone()
+}
+
+/// What the system does when somebody closes the window.
+fn close(window: &mut Window, minimized: bool) -> Vec<egui::ViewportCommand> {
+    let viewports = &mut window.input_mut().viewports;
+    let info = viewports.entry(egui::ViewportId::ROOT).or_default();
+    info.events.push(egui::ViewportEvent::Close);
+    info.minimized = Some(minimized);
+    let commands = step(window);
+    let viewports = &mut window.input_mut().viewports;
+    let info = viewports.entry(egui::ViewportId::ROOT).or_default();
+    info.minimized = Some(false);
+    window.run_steps(2);
+    commands
+}
+
+#[test]
+fn unsaved_paint_is_not_lost_by_closing_the_window() {
+    use egui::ViewportCommand as Command;
+    let (folder, mut window, _) = with_model("ball-damaged.stl");
+    press(&mut window, "ball-damaged");
+    click(&mut window, "From above");
+    start_painting(&mut window);
+    assert_eq!(close(&mut window, false), [], "there's nothing to lose yet");
+    let paint = |window: &mut Window| {
+        let at = middle(window) - egui::vec2(85.0, 0.0);
+        let along = egui::vec2(60.0, 0.0);
+        drag(window, at - along, at + along);
+        assert!(painted(window) > 0);
+    };
+    let gone = "isn't saved yet";
+    paint(&mut window);
+    assert_eq!(close(&mut window, false), [Command::CancelClose]);
+    window.get_by_label_contains(gone);
+    click(&mut window, "Keep working");
+    assert!(window.query_by_label_contains(gone).is_none() && painted(&window) > 0);
+
+    // Minimized, nobody would see the question.
+    let commands = close(&mut window, true);
+    let shown = [
+        Command::CancelClose,
+        Command::Minimized(false),
+        Command::Focus,
+    ];
+    assert_eq!(commands, shown);
+    window.get_by_label("Throw it away").click();
+    // Now it goes on with what was wanted.
+    let commands: Vec<_> = (0..4).flat_map(|_| step(&mut window)).collect();
+    assert_eq!(commands, [Command::Close]);
+    assert_eq!(close(&mut window, false), []);
+
+    // The same for another page. After "Keep working" that's forgotten.
+    start_painting(&mut window);
+    paint(&mut window);
+    window.get_by_label("Library").click();
+    window.run_steps(4);
+    click(&mut window, "Keep working");
+    click(&mut window, "Cancel");
+    click(&mut window, "Throw it away");
+    window.get_by_label("Back to library");
+    start_painting(&mut window);
+    paint(&mut window);
+    click(&mut window, "Back to library");
+    click(&mut window, "Throw it away");
+    window.get_by_label("Import model");
+    assert_eq!(saved(folder.path()).0, 1);
 }
 
 #[test]

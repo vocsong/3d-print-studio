@@ -14,7 +14,7 @@ mod shape;
 mod work;
 mod workshop;
 
-pub use build::{build, build_exact};
+pub use build::{build, build_exact, mesh_of};
 pub use letters::{MAX_BLOCKS, MAX_LETTERS, MAX_ROWS};
 pub use paint::{MAX_PALETTE, Paint, Stroke};
 pub use picture::{MAX_PICTURE_BYTES, Shades};

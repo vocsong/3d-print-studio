@@ -1,10 +1,10 @@
 //! The list of objects, and the facts about them.
 
-use super::{on_plate, short};
+use super::{BED, on_plate, short};
 use crate::{text::count, theme};
 use eframe::egui::{Align, Grid, Layout, Ui};
 use studio_edit::Edit;
-use studio_mesh::{Report, Status};
+use studio_mesh::{Bounds, Report, Status};
 use studio_scene::{Import, Plate, Scene};
 
 pub fn show_list(ui: &mut Ui, scene: &Scene<i64>, plate: &Plate, selected: &mut Vec<u32>) {
@@ -67,8 +67,8 @@ pub fn show_object(ui: &mut Ui, scene: &Scene<i64>, id: u32) -> Option<Edit> {
         });
         let (text, good) = shape(&object.report, object.solid.is_some());
         ui.colored_label(if good { theme::TEXT } else { theme::WARNING }, text);
-        if object.bounds.min[2] < -0.01 {
-            ui.colored_label(theme::WARNING, "Part of it is below the bed.");
+        for (problem, _) in off_the_bed(&object.bounds) {
+            ui.colored_label(theme::WARNING, problem);
         }
         if !object.printable {
             ui.colored_label(theme::WARNING, "This part won't be printed.");
@@ -86,6 +86,32 @@ pub fn show_object(ui: &mut Ui, scene: &Scene<i64>, id: u32) -> Option<Edit> {
         }
     });
     edit
+}
+
+/// Why something at this place can't be printed as it is, and what helps.
+pub fn off_the_bed(bounds: &Bounds) -> impl Iterator<Item = (&'static str, &'static str)> {
+    const ROOM: f64 = 0.01;
+    let Bounds { min, max } = *bounds;
+    let beside = |axis: usize| min[axis] < -ROOM || max[axis] > BED + ROOM;
+    [
+        (
+            min[2] < -ROOM,
+            "Part of it is below the bed.",
+            "Drop to bed puts it on top.",
+        ),
+        (
+            beside(0) || beside(1),
+            "It isn't completely over the bed.",
+            "Move it. Arrange puts everything on the bed.",
+        ),
+        (
+            max[2] > BED + ROOM,
+            "It's higher than the printer can print.",
+            "Lay it down, make it smaller, or cut it in pieces.",
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(wrong, text, advice)| wrong.then_some((text, advice)))
 }
 
 pub fn show_import(ui: &mut Ui, import: &Import<i64>) {

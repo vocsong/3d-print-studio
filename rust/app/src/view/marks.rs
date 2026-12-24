@@ -1,8 +1,8 @@
-//! Lines drawn over the view, to show where something would happen.
+//! Lines and words drawn over the view, to show where something is or would happen.
 
 use super::camera::Camera;
 use crate::theme;
-use eframe::egui::{Color32, Painter, Pos2, Rect, Shape, Stroke};
+use eframe::egui::{Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, vec2};
 use glam::{DVec3, DVec4};
 use std::f64::consts::TAU;
 use studio_mesh::Bounds;
@@ -14,14 +14,42 @@ pub struct Mark {
     /// Goes back to the first point.
     closed: bool,
     filled: bool,
+    /// Written above the first point.
+    text: Option<String>,
 }
 
 impl Mark {
-    pub fn line(from: [f64; 3], to: [f64; 3]) -> Self {
+    fn open(points: Vec<DVec3>) -> Self {
         Self {
-            points: vec![from.into(), to.into()],
+            points,
             closed: false,
             filled: false,
+            text: None,
+        }
+    }
+
+    pub fn line(from: [f64; 3], to: [f64; 3]) -> Self {
+        Self::open(vec![from.into(), to.into()])
+    }
+
+    /// A small ring that's as large from everywhere.
+    pub fn ring(at: [f64; 3]) -> Self {
+        Self::open(vec![at.into()])
+    }
+
+    /// The same, but filled.
+    pub fn dot(at: [f64; 3]) -> Self {
+        Self {
+            filled: true,
+            ..Self::ring(at)
+        }
+    }
+
+    /// Words above a place.
+    pub fn words(at: [f64; 3], text: impl Into<String>) -> Self {
+        Self {
+            text: Some(text.into()),
+            ..Self::ring(at)
         }
     }
 
@@ -33,9 +61,9 @@ impl Mark {
             DVec3::from(middle) + (across * cos + up * sin) * (diameter / 2.0)
         });
         Self {
-            points: around.collect(),
             closed: true,
             filled: true,
+            ..Self::open(around.collect())
         }
     }
 
@@ -51,18 +79,17 @@ impl Mark {
     pub fn rectangle([x, y, z]: [f64; 3], [width, depth]: [f64; 2]) -> Self {
         let corners = [(0.0, 0.0), (width, 0.0), (width, depth), (0.0, depth)];
         Self {
-            points: corners.map(|(i, j)| DVec3::new(x + i, y + j, z)).into(),
             closed: true,
             filled: true,
+            ..Self::open(corners.map(|(i, j)| DVec3::new(x + i, y + j, z)).into())
         }
     }
 
     /// The sides of a triangle.
     pub fn triangle(corners: [[f64; 3]; 3]) -> Self {
         Self {
-            points: corners.map(DVec3::from).into(),
             closed: true,
-            filled: false,
+            ..Self::open(corners.map(DVec3::from).into())
         }
     }
 
@@ -115,10 +142,10 @@ impl Mark {
             away.dot(up).atan2(away.dot(across))
         };
         points.sort_by(|a, b| angle(a).total_cmp(&angle(b)));
-        (points.len() >= 3).then_some(Self {
-            points,
+        (points.len() >= 3).then(|| Self {
             closed: true,
             filled: true,
+            ..Self::open(points)
         })
     }
 }
@@ -167,7 +194,13 @@ pub fn draw(painter: &Painter, screen: &Screen, marks: &[Mark]) {
     let below = Stroke::new(3.5, Color32::from_black_alpha(130));
     let above = Stroke::new(1.5, theme::ACCENT);
     let mut lines = Vec::new();
+    let mut spots = Vec::new();
     for mark in marks {
+        if let [point] = mark.points[..] {
+            let place = screen.line(point, point);
+            spots.extend(place.map(|[place, _]| (place, mark)));
+            continue;
+        }
         let next = mark.points.iter().skip(1);
         let back = mark.points.first().filter(|_| mark.closed);
         let steps = mark.points.iter().zip(next.chain(back));
@@ -185,7 +218,27 @@ pub fn draw(painter: &Painter, screen: &Screen, marks: &[Mark]) {
             painter.line_segment(*line, stroke);
         }
     }
+    let (words, rings): (Vec<_>, Vec<_>) = spots.into_iter().partition(|(_, m)| m.text.is_some());
+    for (place, mark) in rings {
+        painter.circle_stroke(place, SPOT, below);
+        if mark.filled {
+            painter.circle_filled(place, SPOT, theme::ACCENT);
+        } else {
+            painter.circle_stroke(place, SPOT, above);
+        }
+    }
+    for (place, mark) in words {
+        let text = mark.text.clone().unwrap_or_default();
+        let text = painter.layout_no_wrap(text, FontId::proportional(13.0), theme::TEXT);
+        let middle = place - vec2(0.0, SPOT + 5.0 + text.size().y / 2.0);
+        let room = Rect::from_center_size(middle, text.size()).expand2(vec2(5.0, 2.0));
+        painter.rect_filled(room, 4.0, Color32::from_black_alpha(190));
+        painter.galley(room.min + vec2(5.0, 2.0), text, theme::TEXT);
+    }
 }
+
+/// How large dots and rings are.
+const SPOT: f32 = 4.5;
 
 #[cfg(test)]
 mod tests {

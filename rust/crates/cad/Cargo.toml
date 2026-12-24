@@ -8,5 +8,8 @@ publish.workspace = true
 [dependencies]
 cadrum = { path = "../../vendor/cadrum" }
 
+[dev-dependencies]
+glam = "0.34"
+
 [lints]
 workspace = true

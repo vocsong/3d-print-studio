@@ -136,12 +136,16 @@ pub struct View {
     dragging: Option<Dragging>,
     /// Where the brush was last while it's painting, and what was there.
     brush: Option<(Pos2, Option<Hit>)>,
+    /// How high it was drawn last.
+    height: f32,
 }
 
 /// What dragging does to an object. Anywhere else it turns the view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Drag {
     Turn,
+    /// The same, but it also says what the pointer is above.
+    Point,
     /// Only if it's selected.
     Move,
     Paint,
@@ -171,7 +175,7 @@ pub enum Pointed {
     Painting(Vec<Dab>),
     /// The brush was lifted.
     Painted,
-    /// The brush is above this, or nothing.
+    /// The pointer is above this, or nothing. Only for painting and pointing.
     Over(Option<Hit>),
 }
 
@@ -188,7 +192,13 @@ impl View {
             fitting: true,
             dragging: None,
             brush: None,
+            height: 1.0,
         }
+    }
+
+    /// How wide a pixel is at this distance, in millimetres.
+    pub fn pixel(&self, distance: f64) -> f64 {
+        self.camera.pixel(distance, f64::from(self.height))
     }
 
     /// Replaces what's on the bed. Looks at all of it if `fit` is true, or if it would all be out
@@ -257,6 +267,7 @@ impl View {
         marks: &[Mark],
     ) -> Option<Pointed> {
         let size = size.max(Vec2::splat(40.0)).round();
+        self.height = size.y;
         if self.fitting {
             self.fit(f64::from(size.x / size.y));
         }
@@ -272,7 +283,7 @@ impl View {
         marks::draw(&ui.painter_at(response.rect), &screen, marks);
         let held = self.dragging.is_some();
         let cursor = match drag {
-            Drag::Paint => CursorIcon::Crosshair,
+            Drag::Paint | Drag::Point => CursorIcon::Crosshair,
             _ if held => CursorIcon::Grabbing,
             _ => CursorIcon::Grab,
         };
@@ -287,7 +298,7 @@ impl View {
         let pressed = ui.input(|input| input.pointer.press_origin());
         let pressed = pressed.filter(|_| started);
         match drag {
-            Drag::Turn => {}
+            Drag::Turn | Drag::Point => {}
             Drag::Move => {
                 let picked = pressed.and_then(|at| self.pick_up(place(at), size, selected));
                 self.dragging = picked.or(self.dragging.take());
@@ -344,7 +355,7 @@ impl View {
 
         self.turn(ui, &response, size);
         if !response.clicked() {
-            let hovering = drag == Drag::Paint && !response.dragged();
+            let hovering = matches!(drag, Drag::Paint | Drag::Point) && !response.dragged();
             let over = response.hover_pos().filter(|_| hovering);
             let over = over.and_then(|at| self.hit(place(at), size));
             return hovering.then_some(Pointed::Over(over));

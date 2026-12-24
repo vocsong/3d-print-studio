@@ -15,6 +15,7 @@ pub use engine::{Engine, Wake};
 
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
+use project::ProjectPage;
 use std::path::PathBuf;
 use studio_core::{Error, ProjectId};
 
@@ -41,6 +42,12 @@ enum Go {
     Project(ProjectId),
 }
 
+/// What the user wanted when a page asked whether unsaved work may be lost.
+enum Leaving {
+    Page(Go),
+    Window,
+}
+
 pub struct StudioApp {
     /// Or why the library couldn't be opened.
     engine: Result<Engine, String>,
@@ -48,7 +55,8 @@ pub struct StudioApp {
     library: library::LibraryPage,
     imports: imports::Imports,
     exports: exports::Exports,
-    project: Option<project::ProjectPage>,
+    project: Option<ProjectPage>,
+    leaving: Option<Leaving>,
     problems: Vec<String>,
     /// For drawing in 3D. Some computers can't.
     graphics: Option<RenderState>,
@@ -68,13 +76,38 @@ impl StudioApp {
             imports: imports::Imports::default(),
             exports: exports::Exports::default(),
             project: None,
+            leaving: None,
             problems: Vec::new(),
             graphics: context.wgpu_render_state.clone(),
         }
     }
+
+    /// Whether the open page can close without losing work. If not, it asks the user about that.
+    fn may_leave(&mut self) -> bool {
+        self.project.as_mut().is_none_or(ProjectPage::may_leave)
+    }
 }
 
 impl eframe::App for StudioApp {
+    /// Unlike `ui`, this also runs while the window is minimized.
+    fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
+        let (closing, minimized) = context.input(|input| {
+            let window = input.viewport();
+            (window.close_requested(), window.minimized == Some(true))
+        });
+        if !closing || self.may_leave() {
+            return;
+        }
+        self.leaving = Some(Leaving::Window);
+        context.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        if minimized {
+            // Nobody would see the question.
+            context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            context.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        context.request_repaint();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let engine = match &self.engine {
             Ok(engine) => engine,
@@ -152,22 +185,26 @@ impl eframe::App for StudioApp {
             };
             go = next.or(go.take());
         });
-        let closing = ui.ctx().input(|input| input.viewport().close_requested());
-        if (go.is_some() || closing)
-            && let Some(project) = &mut self.project
-            && !project.may_leave()
-        {
-            if closing {
-                let stay = egui::ViewportCommand::CancelClose;
-                ui.ctx().send_viewport_cmd(stay);
-            }
+        if go.is_some() && !self.may_leave() {
+            self.leaving = go.take().map(Leaving::Page);
             ui.ctx().request_repaint();
-            return;
+        }
+        match self.project.as_mut().map(ProjectPage::answered) {
+            // It's still asking.
+            Some(None) => {}
+            Some(Some(true)) => match self.leaving.take() {
+                Some(Leaving::Page(to)) => go = Some(to),
+                Some(Leaving::Window) => {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                None => {}
+            },
+            Some(Some(false)) | None => self.leaving = None,
         }
         match go {
             Some(Go::Library) => self.project = None,
             Some(Go::Project(id)) => {
-                self.project = Some(project::ProjectPage::new(id, self.graphics.clone()))
+                self.project = Some(ProjectPage::new(id, self.graphics.clone()))
             }
             None => {}
         }

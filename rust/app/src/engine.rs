@@ -17,9 +17,9 @@ use studio_core::{Changes, Error, JobId, JobState, ProjectId, Store};
 use studio_edit::{Edit, Preview, Saved, record};
 use studio_export::{Export, Exported, export};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
-use studio_inspect::{Report, Settings, inspect_plate};
+use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
-use studio_scene::{Plate, Scene};
+use studio_scene::{Object, Plate, Scene};
 use studio_worker::Worker;
 
 /// Enough to notice every import that's waiting or has just ended.
@@ -249,6 +249,15 @@ impl Engine {
         let worker = self.worker.clone();
         self.work(false, move |store, check| {
             inspect_plate(store, &worker, &scene, &plate, settings, check)
+        })
+    }
+
+    /// Measures a part that has an exact shape, and the side that this triangle is on. Dropping the
+    /// answer stops it.
+    pub fn measure(&self, object: Object<i64>, triangle: [[f64; 3]; 3]) -> Working<Exact> {
+        let worker = self.worker.clone();
+        self.work(false, move |store, check| {
+            exact(store, &worker, &object, triangle, check)
         })
     }
 
