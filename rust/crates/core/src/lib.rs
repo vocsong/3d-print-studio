@@ -26,7 +26,7 @@ pub use jobs::{Job, JobState, MAX_ATTEMPTS, RunningJob, WorkFolder};
 pub use json::read_strictly;
 pub use library::{Details, Filter, Labels, MAX_COLLECTION, MAX_TAG, MAX_TAGS, MAX_TITLE, Shelf};
 pub use moving::{delete_library, finish_move, is_library};
-pub use place::{folder_of, place_file};
+pub use place::{delete_unfinished, folder_of, place_file};
 pub use projects::{Past, Project, Revision, Steps, Version};
 pub use records::Record;
 pub use replace::{Copied, NewLibrary, OldLibrary};
