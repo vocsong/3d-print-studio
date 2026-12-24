@@ -125,6 +125,8 @@ enum Card {
 enum Files {
     Import,
     Export(Export),
+    /// The whole project, for another computer.
+    Save,
 }
 
 enum Dialog {
@@ -242,6 +244,9 @@ impl ProjectPage {
                     Some(Files::Export(what)) => {
                         let name = self.export_name(&loaded, &what);
                         exports.choose(engine, choose_file, &loaded.scene, what, &name);
+                    }
+                    Some(Files::Save) => {
+                        exports.choose_project(engine, choose_file, &loaded.project);
                     }
                 }
                 self.show_problem(ui);
@@ -522,7 +527,7 @@ impl ProjectPage {
                 }
                 let plate = find_plate(&loaded.scene, &self.plate);
                 let export = tool::show_export(ui, &loaded.scene, plate, &self.selected);
-                *files = export.map(Files::Export).or(files.take());
+                *files = export.or(files.take());
                 if ui.button("Versions").clicked() {
                     self.dialog = Some(Dialog::Versions);
                 }

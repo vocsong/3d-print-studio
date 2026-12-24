@@ -215,7 +215,7 @@ impl Secrets for Locked {
 
 #[test]
 fn a_key_that_cannot_be_kept_changes_nothing() {
-    let place = place();
+    let mut place = place();
     let locked = Connections::new(place.store.clone(), Arc::new(Locked));
     let key = Secret::new(KEY.to_owned());
     let refused = locked.turn_on(Service::Brave, Some(&key)).unwrap_err();
@@ -224,10 +224,7 @@ fn a_key_that_cannot_be_kept_changes_nothing() {
 
     // A key that's there but can't be read is no reason to ask without one.
     place.turn_on(Service::Brave);
-    let place = Place {
-        connections: Arc::new(locked),
-        ..place
-    };
+    place.connections = Arc::new(locked);
     let results = place.search("clip", &[Site::Printables]);
     assert_eq!(results.coverage[0].index, Route::Failed(Why::NoKey));
     assert!(place.services.asked.lock().unwrap().is_empty());
@@ -404,7 +401,9 @@ fn answers_show_as_they_come() {
     let before = place.news.load(Ordering::SeqCst);
     drop(place.start("two", &sites));
     place.services.let_through(9);
-    std::thread::sleep(Duration::from_millis(50));
+    while Arc::strong_count(&place.connections) > 1 {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert_eq!(place.news.load(Ordering::SeqCst), before);
 }
 

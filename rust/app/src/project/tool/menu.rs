@@ -1,6 +1,7 @@
 //! The menus that tools start from.
 
 use super::{Form, Part, blocks::Text, cuts, mend};
+use crate::project::Files;
 use eframe::egui::{Button, Ui};
 use studio_edit::How;
 use studio_export::Export;
@@ -41,13 +42,14 @@ pub fn show_add(ui: &mut Ui) -> Option<Start> {
     start
 }
 
-/// The ways to save something for other programs. Without picked parts it's the whole plate.
+/// The ways to save something for other programs, or for Studio on another computer. Without picked
+/// parts it's the whole plate.
 pub fn show_export(
     ui: &mut Ui,
     scene: &Scene<i64>,
     plate: &Plate,
     selected: &[u32],
-) -> Option<Export> {
+) -> Option<Files> {
     let mut export = None;
     ui.menu_button("Export", |ui| {
         let several = scene.plates.len() > 1;
@@ -56,7 +58,7 @@ pub fn show_export(
             let button = ui.button("This plate as 3MF").on_hover_text(about);
             if button.clicked() {
                 let plate = Some(plate.id.clone());
-                export = Some(Export::ThreeMf { plate });
+                export = Some(Files::Export(Export::ThreeMf { plate }));
             }
         });
         if several {
@@ -64,7 +66,7 @@ pub fn show_export(
                 let about = "Other programs show the plates next to each other";
                 let button = ui.button("All plates as 3MF").on_hover_text(about);
                 if button.clicked() {
-                    export = Some(Export::ThreeMf { plate: None });
+                    export = Some(Files::Export(Export::ThreeMf { plate: None }));
                 }
             });
         }
@@ -78,7 +80,7 @@ pub fn show_export(
             let mut offer = |name: &str, about: &str, make: &dyn Fn(Vec<u32>) -> Export| {
                 let button = ui.button(format!("{what} as {name}")).on_hover_text(about);
                 if button.clicked() {
-                    export = Some(make(objects.to_vec()));
+                    export = Some(Files::Export(make(objects.to_vec())));
                 }
             };
             offer("STL", "Only the shape, for any slicer", &|objects| {
@@ -91,6 +93,12 @@ pub fn show_export(
                 Export::Glb { objects }
             });
         });
+        ui.separator();
+        let about = "With all its versions, to open it in Studio on another computer";
+        let button = ui.button("The whole project").on_hover_text(about);
+        if button.clicked() {
+            export = Some(Files::Save);
+        }
     });
     export
 }

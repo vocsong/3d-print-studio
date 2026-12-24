@@ -173,9 +173,11 @@ impl Search {
             let still_wanted = Arc::downgrade(&state);
             let (connections, web) = (connections.clone(), web.clone());
             let (words, news) = (words.clone(), news.clone());
-            // Nobody waits for these, so the window can close at once. They don't touch the library.
+            // Nobody waits for these, so the window can close at once.
             thread::spawn(move || {
                 let key = connections.key(service);
+                // Then the library isn't in use while a service takes its time.
+                drop(connections);
                 thread::scope(|scope| {
                     for site in sites {
                         let (key, words, web) = (&key, &words, &*web);

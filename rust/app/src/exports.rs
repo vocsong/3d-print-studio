@@ -11,8 +11,9 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use studio_core::AssetId;
+use studio_core::{AssetId, Project};
 use studio_export::{Export, Exported};
+use studio_ops::PROJECT_ENDING;
 use studio_scene::Scene;
 
 /// Files that are being written, and ones that have just been.
@@ -43,20 +44,21 @@ impl Exports {
         name: &str,
     ) {
         let ending = what.ending();
-        let name = format!("{}.{ending}", file_name(name));
-        let Some(path) = choose_file(Choose::Save { name, ending }) else {
-            return;
-        };
-        // Whoever opens it goes by this.
-        let right = path
-            .extension()
-            .is_some_and(|found| found.eq_ignore_ascii_case(ending));
-        let state = if right {
-            State::Writing(engine.export(scene.clone(), what, path.clone()))
-        } else {
-            State::Failed(format!("Its name has to end with .{ending}."))
-        };
-        self.add(path, state);
+        self.start(choose_file, name, ending, |path| {
+            engine.export(scene.clone(), what, path)
+        });
+    }
+
+    /// The same for a whole project, with its versions.
+    pub fn choose_project(
+        &mut self,
+        engine: &Engine,
+        choose_file: &mut ChooseFile,
+        project: &Project,
+    ) {
+        self.start(choose_file, &project.title, PROJECT_ENDING, |path| {
+            engine.save_project(project.id, path)
+        });
     }
 
     /// The same for a file from the library that's for printing.
@@ -79,22 +81,31 @@ impl Exports {
         name: &str,
         ending: &'static str,
     ) {
+        self.start(choose_file, name, ending, |path| {
+            engine.export_file(file, path)
+        });
+    }
+
+    fn start(
+        &mut self,
+        choose_file: &mut ChooseFile,
+        name: &str,
+        ending: &'static str,
+        write: impl FnOnce(PathBuf) -> Working<Exported>,
+    ) {
         let name = format!("{}.{ending}", file_name(name));
         let Some(path) = choose_file(Choose::Save { name, ending }) else {
             return;
         };
-        // That's how Bambu Studio and printers know it from a project.
+        // Whoever opens it goes by this. Bambu Studio and printers know a sliced file from a
+        // project by both of its endings.
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let right = name.to_lowercase().ends_with(&format!(".{ending}"));
         let state = if right {
-            State::Writing(engine.export_file(file, path.clone()))
+            State::Writing(write(path.clone()))
         } else {
             State::Failed(format!("Its name has to end with .{ending}."))
         };
-        self.add(path, state);
-    }
-
-    fn add(&mut self, path: PathBuf, state: State) {
         // The one before it is out of date. If it's still being written, that stops.
         self.0.retain(|one| one.path != path);
         self.0.push(One {

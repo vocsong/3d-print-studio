@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 use studio_core::{
-    AssetId, Error, JobState, MemorySecrets, ProjectId, Secret, SecretError, Secrets, Store,
-    SystemSecrets,
+    AssetId, Details, Error, JobState, MemorySecrets, Past, ProjectId, Secret, SecretError,
+    Secrets, Store, SystemSecrets,
 };
 use tempfile::{TempDir, tempdir};
 
@@ -561,6 +561,59 @@ fn undo_and_redo_walk_through_the_changes_and_survive_a_restart() {
 }
 
 /// Undoing used to look further back each time.
+/// A project from another library keeps its versions as they were.
+#[test]
+fn a_project_can_come_with_a_past() {
+    let (_folder, store) = new_store();
+    let id = new_project(&store);
+    let change = |changes: &studio_core::Changes<'_>| {
+        changes.revise(id, 1, &json!({"size": 2}), &json!({"operation": "edit"}))?;
+        changes.undo(id, 2)
+    };
+    store.save(change).unwrap();
+    let mut past = store.past(id).unwrap();
+    past[0].created_at = "2025-01-02T03:04:05.678Z".to_owned();
+    past[1].created_at = "yesterday".to_owned();
+    let details = Details {
+        title: " Shelf ".to_owned(),
+        collection: Some("Home".to_owned()),
+        tags: vec!["wood".to_owned()],
+    };
+    let bring = |past: &[Past]| store.save(|changes| changes.bring_project(&details, past));
+    let there = bring(&past).unwrap();
+    let project = store.project(there).unwrap();
+    assert_eq!((&project.title[..], project.current_revision), ("Shelf", 3));
+    assert_eq!(project.tags, ["wood"]);
+    let found = store.past(there).unwrap();
+    assert_eq!(found[0], past[0]);
+    // What isn't a time counts as new, and everything else about it stays.
+    assert_eq!(found[1].created_at.len(), past[0].created_at.len());
+    assert_eq!(found[1].operation, past[1].operation);
+    assert_eq!(found[2], past[2]);
+    assert_eq!(store.steps(there).unwrap(), store.steps(id).unwrap());
+    let redone = store.save(|changes| changes.redo(there, 3)).unwrap();
+    assert_eq!(
+        store.revision(there, redone).unwrap().scene,
+        json!({"size": 2})
+    );
+
+    // Undo and redo have to lead somewhere.
+    let before = store.projects().unwrap().len();
+    for operation in [
+        json!({"operation": "undo", "revision": 3, "undid": 2}),
+        json!({"operation": "undo", "revision": 1}),
+        json!({"operation": "undo", "revision": 0, "undid": 1}),
+        json!({"operation": "redo", "revision": 4, "next": null}),
+        json!({"operation": "redo", "revision": 1, "next": 2}),
+        json!({"operation": "redo", "revision": 1, "next": "3"}),
+    ] {
+        past[2].operation = operation.clone();
+        assert!(bring(&past).is_err(), "{operation}");
+    }
+    assert!(bring(&[]).is_err());
+    assert_eq!(store.projects().unwrap().len(), before);
+}
+
 #[test]
 fn undo_takes_no_longer_after_thousands_of_changes() {
     let (_folder, store) = new_store();

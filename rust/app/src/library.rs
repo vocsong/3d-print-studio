@@ -13,6 +13,7 @@ use studio_core::{
     Asset, AssetId, Details, Error, Filter, Labels, MAX_COLLECTION, MAX_TITLE, Project, ProjectId,
     Shelf,
 };
+use studio_providers::Link;
 use studio_scene::{Origin, Scene};
 
 const PAGE: usize = 48;
@@ -345,7 +346,12 @@ fn show_origin(ui: &mut Ui, origin: &Origin) {
         let text = RichText::new(format!("About the licence: {evidence}"));
         ui.add(egui::Label::new(text.weak().small()).wrap());
     }
-    if let Some(page) = &origin.page {
+    // Such a note can come from anywhere, and only a page on the web is safe to open.
+    if let Some(page) = origin
+        .page
+        .as_ref()
+        .filter(|page| Link::read(page).is_some())
+    {
         let text = RichText::new("Open its page").small().color(theme::ACCENT);
         ui.hyperlink_to(text, page);
     }

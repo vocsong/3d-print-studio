@@ -3,10 +3,13 @@
 
 mod backup;
 mod pack;
+mod project;
 
 pub use backup::{
     BACKUP_ENDING, BackupFacts, backup_name, go_back, look_at_backup, restore_backup, write_backup,
 };
+
+pub use project::{PROJECT_ENDING, open_project, save_project};
 
 use studio_core::Error;
 

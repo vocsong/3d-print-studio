@@ -8,7 +8,7 @@ use std::{
 use studio_core::{AssetId, Error, Store};
 use studio_edit::Saved;
 use studio_mesh::{Image, Mesh, Unit};
-use studio_scene::{FileKind, Scene, Texture};
+use studio_scene::{FileKind, PLACE_BYTES, Scene, Texture};
 
 /// What isn't in use any more is kept for undo, until there's this much in memory.
 const KEPT_BYTES: usize = 128 * 1024 * 1024;
@@ -133,7 +133,6 @@ impl Shapes {
         places: Option<Arc<Vec<u8>>>,
         triangles: usize,
     ) -> Option<Skin> {
-        const PLACE_BYTES: usize = 24;
         let places = places.filter(|places| places.len() == triangles * PLACE_BYTES)?;
         Some(Skin {
             image: self.images.get(&image)?.clone()?,

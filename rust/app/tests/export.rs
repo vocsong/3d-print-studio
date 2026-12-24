@@ -141,3 +141,62 @@ fn a_part_from_dimensions_is_exported_exactly() {
     let (folder, _window, _) = with_file(&place.path().join("Shelf- left-right.3mf"));
     assert!(saved(folder.path()).1.objects[0].recipe.is_some());
 }
+
+/// From one computer to another, with everything that belongs to it.
+#[test]
+fn a_whole_project_moves_to_another_library() {
+    let place = tempfile::tempdir().unwrap();
+    let (folder, mut window, picked) = with_model("textured.glb");
+    let first = saved(folder.path()).1;
+    press(&mut window, &first.objects[0].name);
+    click(&mut window, "Copy");
+    export(&mut window, &picked, "The whole project", place.path());
+    wait_for(&mut window, "textured.studio-project is saved.");
+    shot(&mut window, "project-saved");
+    let (version, before) = saved(folder.path());
+    assert!(version == 2 && before.objects.len() > first.objects.len());
+    drop(window);
+
+    let folder = tempfile::tempdir().unwrap();
+    let (mut window, picked) = open(folder.path());
+    window.run_steps(3);
+    let bring = |window: &mut Window, name: &str| {
+        *picked.lock().unwrap() = Some(place.path().join(name));
+        click(window, "Import model");
+    };
+    fs::write(place.path().join("odd.studio-project"), "nothing").unwrap();
+    bring(&mut window, "odd.studio-project");
+    wait_for(
+        &mut window,
+        "odd.studio-project wasn't opened. That isn't a file that Studio made for this.",
+    );
+    shot(&mut window, "project-refused");
+    click(&mut window, "Dismiss");
+    bring(&mut window, "textured.studio-project");
+    wait_for(&mut window, "textured.studio-project is in your library.");
+    shot(&mut window, "project-came");
+    click(&mut window, "Open it");
+    wait_until(&mut window, |window| {
+        let reading = window.query_by_label_contains("Reading the shapes");
+        reading.is_none() && window.query_by_label("Undo").is_some()
+    });
+    assert!(
+        window
+            .query_by_label_contains("is in your library")
+            .is_none()
+    );
+    let (version, after) = saved(folder.path());
+    assert_eq!((version, &after.plates), (2, &before.plates));
+    for (new, old) in after.objects.iter().zip(&before.objects) {
+        assert_eq!((&new.name, new.transform), (&old.name, old.transform));
+        assert_eq!((new.report, new.bounds), (old.report, old.bounds));
+        assert!(new.texture.is_some());
+    }
+    shot(&mut window, "project-opened");
+    // What came before is there as well.
+    click(&mut window, "Undo");
+    let undone = saved(folder.path()).1;
+    assert_eq!(undone.objects.len(), first.objects.len());
+    click(&mut window, "Versions");
+    window.get_by_label("Imported a file");
+}

@@ -12,11 +12,8 @@ use std::{
 };
 use studio_core::{AssetId, Error, ProjectId, Store};
 use studio_mesh::{Mesh, Unit};
-use studio_scene::{FileKind, Object, Scene};
+use studio_scene::{FileKind, Object, PLACE_BYTES, Scene};
 use studio_worker::{Worker, library_kind, nonsense};
-
-/// How many bytes say where a picture sits on one triangle.
-const PLACE_BYTES: usize = 24;
 
 /// What an edit would make. It's only in memory until it's saved, so trying things out leaves
 /// nothing behind.
