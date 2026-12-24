@@ -1,7 +1,8 @@
 //! Stored files that nothing uses. They're left when something is stopped after its files were
 //! stored, such as an import.
 
-use crate::{Error, Store};
+use crate::{Error, Store, replace};
+use rusqlite::Connection;
 use std::{
     collections::{BTreeMap, HashSet},
     fs,
@@ -42,6 +43,13 @@ impl Drop for Hold {
     }
 }
 
+/// Files that somebody is reading. They stay as long as this is there, even if nothing uses them any
+/// more. After that, [`Store::delete_unused`] finds them.
+#[derive(Debug)]
+pub struct Kept {
+    _holds: Vec<Arc<Hold>>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Amount {
     pub files: usize,
@@ -49,6 +57,19 @@ pub struct Amount {
 }
 
 impl Store {
+    /// Fingerprint and size of every stored file, and what keeps them.
+    pub(crate) fn kept_files(&self, db: &Connection) -> Result<(Vec<(String, u64)>, Kept), Error> {
+        // Nothing is deleted while somebody has the database.
+        let files = replace::files(db)?;
+        let holds = files
+            .iter()
+            .map(|(sha256, _)| Hold::new(&self.held, sha256));
+        let kept = Kept {
+            _holds: holds.collect(),
+        };
+        Ok((files, kept))
+    }
+
     /// What [`Store::delete_unused`] would delete.
     pub fn unused(&self) -> Result<Amount, Error> {
         let used = self.files()?.into_iter().map(|(sha256, _)| sha256);
@@ -154,6 +175,24 @@ mod tests {
         });
         assert!(failed.is_err());
         assert_eq!(store.delete_unused().unwrap(), unused(1, 6));
+    }
+
+    #[test]
+    fn files_stay_while_somebody_reads_them() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let staged = store.stage(&mut &b"lamp"[..], "a.stl", "mesh").unwrap();
+        let file = store.save(|c| c.add_asset(&staged)).unwrap();
+        drop(staged);
+        let copied = store.copy_database(&folder.path().join("copy")).unwrap();
+        store.save(|c| c.delete_asset(file)).unwrap();
+        assert_eq!(store.delete_unused().unwrap(), Amount::default());
+        let [(sha256, size)] = &copied.files[..] else {
+            panic!("{copied:?}")
+        };
+        store.open_file(sha256, *size).unwrap();
+        drop(copied);
+        assert_eq!(store.delete_unused().unwrap().files, 1);
     }
 
     /// Whatever happens at the same time, a file that comes into use stays.
