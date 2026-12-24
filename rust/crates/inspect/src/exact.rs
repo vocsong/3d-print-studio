@@ -123,6 +123,8 @@ fn told(side: studio_cad::Side) -> Side {
             axis,
             on,
             radius,
+            length,
+            whole,
             hollow,
         } => {
             let (along, on) = (DVec3::from(axis), DVec3::from(on));
@@ -131,8 +133,8 @@ fn told(side: studio_cad::Side) -> Side {
                 axis,
                 middle: (on + along * away).to_array(),
                 radius,
-                length: None,
-                whole: None,
+                length,
+                whole,
                 hollow,
             }
         }
@@ -162,8 +164,9 @@ impl Exact {
                         axis,
                         middle,
                         radius,
+                        length,
                         ..
-                    } => direction(&axis) && place(&middle) && size(radius),
+                    } => direction(&axis) && place(&middle) && size(radius) && size(length),
                     Form::Other => true,
                 }
         });
