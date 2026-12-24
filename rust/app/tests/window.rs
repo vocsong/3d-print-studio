@@ -472,3 +472,41 @@ fn going_back_never_leaves_another_part_picked() {
         "undoing that is a jump too"
     );
 }
+
+#[test]
+fn what_does_not_fit_goes_on_a_new_plate() {
+    let (folder, mut window, _) = with_model("cube-binary.stl");
+    assert!(window.query_by_label("Arrange all").is_none());
+    press(&mut window, "cube-binary");
+    set_number(&mut window, "Size X", "150");
+    for _ in 0..2 {
+        click(&mut window, "Copy");
+    }
+    window.get_by_label("3 objects");
+    click(&mut window, "Arrange");
+    window.get_by_label("What didn't fit is on Plate 2 and Plate 3.");
+    window.get_by_label("1 object");
+    shot(&mut window, "arranged");
+    let plates = || -> Vec<_> {
+        let (_, scene) = saved(folder.path());
+        scene
+            .plates
+            .iter()
+            .map(|plate| plate.objects.len())
+            .collect()
+    };
+    assert_eq!(plates(), [1, 1, 1]);
+    // Smaller ones all fit on one again, and the others aren't needed any more.
+    for plate in ["Plate 1", "Plate 2", "Plate 3"] {
+        click(&mut window, plate);
+        window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
+        window.run_steps(3);
+        set_number(&mut window, "Size X", "40");
+    }
+    click(&mut window, "Arrange all");
+    window.get_by_label("Everything is on 1 plate now.");
+    window.get_by_label("3 objects");
+    assert_eq!(plates(), [3]);
+    click(&mut window, "Undo");
+    assert_eq!(plates(), [1, 1, 1]);
+}

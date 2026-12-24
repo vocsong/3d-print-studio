@@ -97,6 +97,8 @@ The library shows what each project looks like: the first plate with anything on
 
 Studio can watch a folder, such as the one for downloads, and import each new model as a project. What's there when the user picks the folder isn't new. A file counts once it stayed the same for two seconds, so nothing half is taken. What came while Studio was closed is taken the next time it opens. The files stay where they are. An STL file counts as millimetres, because nobody is asked.
 
+**Arrange** puts what's on a plate close together in the middle of the bed. Parts are taken for the boxes around them, seen from above, and turned by a quarter where that helps. Groups stay the way they are, and what's cut out of a part goes along with it. What doesn't fit goes on new plates, never on another plate that's in use. **Arrange all** shares out everything there is, with one filament on each plate, because that's what can be sliced. In 60 rounds with random parts, no more than one plate was used beyond what their area needs if they were small, and never more than twice as many plus one if they were large. The Python version puts parts in rows, takes groups apart, and refuses if they don't all fit. Its way is still there for versions that were made with it.
+
 ## Test seams
 
 | Seam | Catches | Misses |
