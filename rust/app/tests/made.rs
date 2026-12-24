@@ -193,7 +193,8 @@ fn a_wish_becomes_a_part_of_the_right_size() {
     click(&mut window, "Close");
     let part = saved(folder.path()).1.objects[0].name.clone();
     press(&mut window, &part);
-    window.get_by_label("How high it should be").scroll_to_me();
+    let height = window.get_by_role_and_label(Role::SpinButton, "How high it should be");
+    height.scroll_to_me();
     window.run_steps(8);
     assert!(says(
         &window,

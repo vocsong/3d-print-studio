@@ -90,16 +90,13 @@ fn name_of(wanted: &Wanted) -> String {
 /// The same, but it can be the name of a file.
 fn file_name(wanted: &Wanted) -> String {
     let plain = |c: char| c.is_alphanumeric() || " -_".contains(c);
-    let name: String = name_of(wanted)
-        .chars()
-        .filter(|c| plain(*c))
-        .take(40)
-        .collect();
-    let name = name.trim();
+    let name = name_of(wanted).replace(|c| !plain(c), " ");
+    let words: Vec<_> = name.split_whitespace().collect();
+    let name: String = words.join(" ").chars().take(40).collect();
     if name.is_empty() {
         "Generated model".to_owned()
     } else {
-        name.to_owned()
+        name.trim_end().to_owned()
     }
 }
 

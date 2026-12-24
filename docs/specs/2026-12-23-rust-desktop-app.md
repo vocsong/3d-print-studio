@@ -158,6 +158,10 @@ Looking for models follows the Python version's rules. Nothing is asked until th
 
 A language model can suggest changes, if the user turns one on with a key of their own. It hears the user's words, the size, place and origin of the picked parts, and the kinds and colours of the filaments. Names, shapes and files stay on the computer. Python tells it no places, so there it can't know where a hole should go. Its answer has to be one of 25 changes in a fixed form, up to eight in a row, and becomes an ordinary edit that's shown first and only saved with **Apply**. Every question is on a list before it's sent, without its words, and is sent once. If no answer comes, the list says that it may not have arrived. The key only goes to the address that it was filled in for.
 
+Meshy can make models from words or a picture. That costs credits, so its rules are as strict as the printer's: the price is on the button, a second question says what goes there, and an order is sent once. Studio notes that it's about to send one before it does. If it isn't clear afterwards whether it arrived, it says so and never sends it again; it can look in the user's account for it, which is free and which Python can't do. Only a clear refusal, or a question that never left the computer, counts as not ordered. The user can limit what one model, a day and a month may cost. When Studio closes, it waits for an order that's on its way, up to 25 seconds, and goes on with the rest next time. Files are only taken from Meshy's own address, and the links to them are never saved.
+
+This uses version 2 of Meshy's API with the prices of 24 December 2026. The Python version uses version 1, which stops on 15 March 2027, and a model that stops on 28 January. What it calls refining is now giving colours to a finished model, and needs a few words. A generated model has no size that means anything, so it can't be sliced until somebody has said how high it should be. Textures come inside the model's file and aren't kept a second time.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs
@@ -169,7 +173,7 @@ A language model can suggest changes, if the user turns one on with a key of the
 - [x] S9 Slicing and Prepare
 - [x] S10 Preview and history
 - [x] S11 Printer
-- [ ] S12 Model search and AI
+- [x] S12 Model search and AI
 - [ ] S13 Backup and diagnostics
 - [ ] S14 Installers
 - [ ] S15 Match check and switch
