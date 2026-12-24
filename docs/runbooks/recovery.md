@@ -12,6 +12,10 @@ You can go on working while it's written. If Studio or the computer stops in the
 
 Afterwards nothing goes on by itself. Fill in your keys and printer codes again. Look at each printer, then let it go on. Look in your Meshy account if an order was on its way.
 
+## Get a project back
+
+A project in the bin is still whole. Choose **Bin** at the top of the library, then **Put it back**. Once it's deleted there, only a backup still has it.
+
 ## Move one project
 
 **Export > The whole project** writes a file with all versions of one project. **Import model** opens it on the other computer.
@@ -22,7 +26,7 @@ If it's on a drive that isn't connected, Studio says so. Connect the drive and c
 
 ## If the drive is full
 
-Studio says so and saves nothing half. Free some space and try again. **Settings** can delete stored files that nothing uses, and move the library to another drive.
+Studio says so and saves nothing half. Free some space and try again. **Settings** can delete stored files that nothing uses and old sliced files, and move the library to another drive. Projects in the bin take up room too until you delete them there.
 
 ## If Studio crashes or does something odd
 

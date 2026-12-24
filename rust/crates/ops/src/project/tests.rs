@@ -7,12 +7,12 @@ use studio_mesh::{MAX_COORDINATE, Role, Sampler};
 use studio_scene::{Import, Object, Texture};
 use tempfile::{TempDir, tempdir};
 
-fn fine() -> Result<(), Error> {
+pub fn fine() -> Result<(), Error> {
     Ok(())
 }
 
 /// In this order, because the folder can only be deleted once the library is closed.
-fn library() -> (TempDir, Store) {
+pub fn library() -> (TempDir, Store) {
     let folder = tempdir().unwrap();
     let store = Store::open(folder.path()).unwrap();
     (folder, store)
@@ -99,7 +99,7 @@ fn scene(parts: Vec<Object<i64>>) -> Scene<i64> {
 }
 
 /// A project with six versions in a library that was empty.
-fn lamp(store: &Store) -> ProjectId {
+pub fn lamp(store: &Store) -> ProjectId {
     let mut kept = files();
     kept.push((FileKind::Mesh, cube(20.0).to_stl()));
     for (number, (kind, bytes)) in (1..).zip(kept) {
@@ -133,7 +133,7 @@ fn lamp(store: &Store) -> ProjectId {
 }
 
 /// Everything about a project, with what its files are in place of their numbers.
-fn told(store: &Store, id: ProjectId) -> Value {
+pub fn told(store: &Store, id: ProjectId) -> Value {
     let file = |number: i64| {
         let asset = store.asset(AssetId(number)).unwrap();
         store.read_asset(asset.id).unwrap();

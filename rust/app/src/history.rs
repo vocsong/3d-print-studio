@@ -8,7 +8,7 @@ use crate::{
     text::{ago, duration, file_size},
     theme::{self, main_button, named_button},
 };
-use eframe::egui::Ui;
+use eframe::egui::{Id, Modal, Ui};
 use studio_core::{Asset, AssetId, Error, Job, JobId, JobState, ProjectId, RecordId, Store};
 use studio_import::{IMPORT, import_request, is_sliced};
 use studio_printer::{Past, PastPrint, records::Verdict};
@@ -33,6 +33,9 @@ pub struct HistoryPage {
     loaded: Option<Loaded>,
     /// A print file that's being copied.
     keeping: Option<Working<()>>,
+    /// One to delete, while it asks about that.
+    asking: Option<Asset>,
+    deleting: Option<Working<()>>,
     problem: Option<String>,
 }
 
@@ -48,7 +51,8 @@ struct Loaded {
 
 enum Entries {
     Done(Vec<Entry>),
-    Prints(Vec<Past>),
+    /// Each with whether its sliced file is still there.
+    Prints(Vec<(Past, bool)>),
     Files(Vec<Asset>),
 }
 
@@ -79,6 +83,8 @@ enum Wish {
     Copy(AssetId, String, &'static str),
     /// How a print of this printer turned out.
     Rate(RecordId, RecordId, Verdict),
+    /// To delete a print file, once the user is sure.
+    Delete(Asset),
 }
 
 fn describe(store: &Store, job: Job) -> Result<Option<Entry>, Error> {
@@ -133,7 +139,12 @@ impl HistoryPage {
             self.keeping = None;
             self.problem = answer.err();
         }
+        if let Some(Some(answer)) = self.deleting.as_ref().map(Working::answer) {
+            self.deleting = None;
+            self.problem = answer.err();
+        }
         self.load(engine);
+        self.ask(ui, engine);
         ui.heading("History");
         ui.horizontal(|ui| {
             for (tab, name) in [
@@ -159,7 +170,7 @@ impl HistoryPage {
         let wish = match &loaded.entries {
             Entries::Done(entries) => show_done(ui, entries),
             Entries::Prints(prints) => show_prints(ui, prints),
-            Entries::Files(files) => show_files(ui, files),
+            Entries::Files(files) => show_files(ui, files, self.deleting.is_some()),
         };
         if loaded.more && ui.button("Show older ones").clicked() {
             self.pages += 1;
@@ -174,8 +185,36 @@ impl HistoryPage {
             Wish::Copy(file, name, ending) => {
                 exports.choose_copy(engine, choose_file, file, &name, ending);
             }
+            Wish::Delete(file) => self.asking = Some(file),
         }
         None
+    }
+
+    fn ask(&mut self, ui: &Ui, engine: &Engine) {
+        let Some(file) = self.asking.take() else {
+            return;
+        };
+        let modal = Modal::new(Id::unique("history")).frame(theme::dialog());
+        let shown = modal.show(ui.ctx(), |ui| {
+            ui.set_width(440.0);
+            ui.strong(format!("Delete {} for good?", file.filename));
+            ui.label("Studio's copy goes. The file that you picked for it stays where it is.");
+            let mut choice = None;
+            ui.horizontal(|ui| {
+                if main_button(ui, "Delete it for good").clicked() {
+                    choice = Some(true);
+                }
+                if ui.button("Not now").clicked() {
+                    choice = Some(false);
+                }
+            });
+            choice
+        });
+        match shown.inner {
+            Some(true) => self.deleting = Some(engine.delete_print_file(file.id)),
+            None if !shown.should_close() => self.asking = Some(file),
+            _ => {}
+        }
     }
 
     fn load(&mut self, engine: &Engine) {
@@ -203,6 +242,12 @@ impl HistoryPage {
                 let mut prints = engine.printers.past();
                 let more = prints.len() > wanted;
                 prints.truncate(wanted);
+                let there = |past: &Past| match &past.what {
+                    PastPrint::Ours(body) => engine.store.job(JobId(body.slice)).is_ok(),
+                    PastPrint::Elsewhere(_) => false,
+                };
+                let prints = prints.into_iter().map(|past| (there(&past), past));
+                let prints = prints.map(|(there, past)| (past, there)).collect();
                 return Ok((Entries::Prints(prints), more));
             }
             let mut jobs = engine.store.recent_jobs(limit)?;
@@ -325,7 +370,7 @@ fn show_done(ui: &mut Ui, entries: &[Entry]) -> Option<Wish> {
     wish
 }
 
-fn show_prints(ui: &mut Ui, prints: &[Past]) -> Option<Wish> {
+fn show_prints(ui: &mut Ui, prints: &[(Past, bool)]) -> Option<Wish> {
     if prints.is_empty() {
         ui.add_space(30.0);
         ui.vertical_centered(|ui| {
@@ -334,7 +379,7 @@ fn show_prints(ui: &mut Ui, prints: &[Past]) -> Option<Wish> {
         });
     }
     let mut wish = None;
-    for print in prints {
+    for (print, sliced) in prints {
         let (name, how, note, seen, result, slice) = match &print.what {
             PastPrint::Ours(body) => (
                 &body.name[..],
@@ -342,7 +387,7 @@ fn show_prints(ui: &mut Ui, prints: &[Past]) -> Option<Wish> {
                 body.note.as_deref(),
                 body.seen,
                 body.result,
-                Some(JobId(body.slice)),
+                sliced.then_some(JobId(body.slice)),
             ),
             PastPrint::Elsewhere(body) => (
                 "A print that didn't come from here",
@@ -366,6 +411,9 @@ fn show_prints(ui: &mut Ui, prints: &[Past]) -> Option<Wish> {
                     ui.horizontal(|ui| rated = rate(ui, name, seen, result));
                 } else if let Some(result) = result {
                     ui.weak(words::verdict(result));
+                }
+                if slice.is_none() && matches!(print.what, PastPrint::Ours(_)) {
+                    ui.weak("Its sliced file was deleted.");
                 }
             },
             |ui| {
@@ -425,7 +473,7 @@ impl Entry {
     }
 }
 
-fn show_files(ui: &mut Ui, files: &[Asset]) -> Option<Wish> {
+fn show_files(ui: &mut Ui, files: &[Asset], busy: bool) -> Option<Wish> {
     let mut wish = None;
     for file in files {
         let name = &file.filename;
@@ -438,6 +486,12 @@ fn show_files(ui: &mut Ui, files: &[Asset]) -> Option<Wish> {
                     .on_hover_text(format!("SHA-256: {}", file.sha256));
             },
             |ui| {
+                if busy {
+                    ui.disable();
+                }
+                if named_button(ui, "Delete it…", &format!("Delete it: {name}")) {
+                    wish = Some(Wish::Delete(file.clone()));
+                }
                 if named_button(ui, "Save a copy", &format!("Save a copy: {name}")) {
                     let ending = if name.to_lowercase().ends_with(".3mf") {
                         "gcode.3mf"

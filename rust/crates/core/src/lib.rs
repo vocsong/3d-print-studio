@@ -32,7 +32,7 @@ pub use records::Record;
 pub use replace::{Copied, NewLibrary, OldLibrary};
 pub use secrets::{MemorySecrets, Secret, SecretError, Secrets, SystemSecrets};
 pub use totals::Totals;
-pub use unused::Unused;
+pub use unused::Amount;
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use serde::de::DeserializeOwned;
@@ -57,6 +57,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         include_str!("../migrations/003_settings.sql"),
     ),
     ("004_records", include_str!("../migrations/004_records.sql")),
+    ("005_bin", include_str!("../migrations/005_bin.sql")),
 ];
 
 macro_rules! ids {

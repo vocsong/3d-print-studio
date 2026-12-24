@@ -7,7 +7,7 @@ mod jobs;
 mod read;
 
 pub use jobs::{
-    IMPORT, ImportRequest, Imported, Place, import, import_request, is_sliced, queue_import,
-    save_import,
+    IMPORT, ImportRequest, Imported, Place, import, import_links, import_request, is_sliced,
+    queue_import, save_import,
 };
 pub use read::{Format, MAX_MODEL_BYTES, work};

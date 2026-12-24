@@ -5,12 +5,12 @@ use crate::{
     backups::{Backups, until},
     engine::{Engine, Working},
     exports::reveal,
-    text::{file_size, plural},
+    text::{OLD_WORK, days_ago, file_size, plural},
     theme::{self, named_button},
 };
 use eframe::egui::Ui;
 use std::path::PathBuf;
-use studio_core::{Error, OldLibrary, Unused};
+use studio_core::{Amount, Error, OldLibrary};
 use studio_ops::Places;
 
 pub struct LibraryFacts {
@@ -18,8 +18,11 @@ pub struct LibraryFacts {
     bytes: u64,
     old: Vec<OldLibrary>,
     /// Stored files that nothing uses. Counting them can take a moment.
-    counting: Working<Unused>,
-    unused: Unused,
+    counting: Working<Amount>,
+    unused: Amount,
+    /// Files that were sliced or couldn't be imported long ago.
+    counting_old: Working<Amount>,
+    old_work: Amount,
     can_move: bool,
     /// Libraries that are still where this one was before it moved.
     before: Vec<PathBuf>,
@@ -33,7 +36,9 @@ impl LibraryFacts {
             bytes: files.iter().map(|(_, size)| size).sum(),
             old: engine.store.old_libraries()?,
             counting: engine.count_unused(),
-            unused: Unused::default(),
+            unused: Amount::default(),
+            counting_old: engine.count_old_work(days_ago(OLD_WORK)),
+            old_work: Amount::default(),
             can_move: !places.is_fixed(),
             before: places.before(),
         })
@@ -89,6 +94,21 @@ impl LibraryFacts {
                 let delete = eframe::egui::Button::new("Delete them…");
                 if ui.add_enabled(!backups.is_busy(), delete).clicked() {
                     backups.ask_to_tidy(self.unused);
+                }
+            });
+        }
+        if let Some(Ok(old)) = self.counting_old.answer() {
+            self.old_work = old;
+        }
+        if self.old_work.files > 0 {
+            ui.horizontal_wrapped(|ui| {
+                let size = file_size(self.old_work.bytes);
+                ui.label(format!(
+                    "Sliced files and failed imports from more than {OLD_WORK} days ago take {size}."
+                ));
+                let delete = eframe::egui::Button::new("Delete old files…");
+                if ui.add_enabled(!backups.is_busy(), delete).clicked() {
+                    backups.ask_to_delete_old_work(self.old_work);
                 }
             });
         }

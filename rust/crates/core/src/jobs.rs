@@ -108,6 +108,21 @@ fn read_job(row: &Row<'_>) -> rusqlite::Result<Job> {
     })
 }
 
+impl Job {
+    /// Whether it's waiting or running.
+    pub fn is_unfinished(&self) -> bool {
+        matches!(self.state, JobState::Queued | JobState::Running)
+    }
+}
+
+fn find_jobs(db: &Connection, kind: &str) -> Result<Vec<Job>, Error> {
+    let mut query = db.prepare(&format!(
+        "SELECT {COLUMNS} FROM jobs WHERE kind = ?1 ORDER BY id"
+    ))?;
+    let jobs = query.query_map([kind], read_job)?;
+    Ok(jobs.collect::<Result<_, _>>()?)
+}
+
 fn find_job(db: &Connection, id: JobId) -> Result<Job, Error> {
     db.query_row(
         &format!("SELECT {COLUMNS} FROM jobs WHERE id = ?1"),
@@ -226,6 +241,11 @@ impl Store {
 
     pub fn job(&self, id: JobId) -> Result<Job, Error> {
         find_job(&*self.db()?, id)
+    }
+
+    /// Every job of this kind, oldest first.
+    pub fn jobs(&self, kind: &str) -> Result<Vec<Job>, Error> {
+        find_jobs(&*self.db()?, kind)
     }
 
     /// Newest first.
@@ -364,6 +384,20 @@ fn claim(changes: &Changes<'_>, kind: &str) -> Result<Option<Job>, Error> {
 impl Changes<'_> {
     pub fn job(&self, id: JobId) -> Result<Job, Error> {
         find_job(&self.tx, id)
+    }
+
+    /// Every job of this kind, oldest first.
+    pub fn jobs(&self, kind: &str) -> Result<Vec<Job>, Error> {
+        find_jobs(&self.tx, kind)
+    }
+
+    /// Forgets a job that has ended.
+    pub fn delete_job(&self, id: JobId) -> Result<(), Error> {
+        if find_job(&self.tx, id)?.is_unfinished() {
+            return Err(Error::Invalid("It hasn't ended yet."));
+        }
+        self.tx.execute("DELETE FROM jobs WHERE id = ?1", [id.0])?;
+        Ok(())
     }
 
     pub fn queue_job(&self, kind: &str, payload: &Value) -> Result<JobId, Error> {

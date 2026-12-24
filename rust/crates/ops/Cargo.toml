@@ -12,11 +12,16 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
 studio-core = { path = "../core" }
 studio-edit = { path = "../edit" }
+studio-import = { path = "../import" }
 studio-mesh = { path = "../mesh" }
 studio-printer = { path = "../printer" }
 studio-providers = { path = "../providers" }
 studio-scene = { path = "../scene" }
+studio-slicer = { path = "../slicer" }
 tempfile = "3"
+
+[dev-dependencies]
+studio-slicer = { path = "../slicer", features = ["made-up"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

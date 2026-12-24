@@ -113,6 +113,15 @@ pub fn import_request(store: &Store, job: &Job) -> Result<ImportRequest, Error> 
     })
 }
 
+/// The file that an import reads, and the project that it's for or that it made.
+pub fn import_links(job: &Job) -> Result<(AssetId, Option<ProjectId>), Error> {
+    let payload: Payload = serde_json::from_value(job.payload.clone())?;
+    let made = job.result.as_ref();
+    let made = made.and_then(|result| result["project"].as_i64());
+    let project = payload.into.map(|place| place.project).or(made);
+    Ok((AssetId(payload.file), project.map(ProjectId)))
+}
+
 /// The slow part. Changes nothing in the library.
 pub fn import(store: &Store, job: &RunningJob<'_>, worker: &Worker) -> Result<Imported, Error> {
     let payload: Payload = serde_json::from_value(job.job.payload.clone())?;

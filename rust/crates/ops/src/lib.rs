@@ -1,8 +1,9 @@
-//! Looking after the library: backups, moving projects between computers, and a report for when
-//! something is wrong.
+//! Looking after the library: backups, moving projects between computers, deleting what isn't wanted
+//! any more, and a report for when something is wrong.
 
 mod backup;
 mod computer;
+mod discard;
 mod log;
 mod pack;
 mod places;
@@ -14,6 +15,7 @@ pub use backup::{
 };
 
 pub use computer::free_space;
+pub use discard::{count_old_work, delete_old_work, delete_projects};
 pub use log::{Log, closed, watch};
 pub use places::{Place, Places, Room, find_room};
 pub use project::{PROJECT_ENDING, open_project, save_project};

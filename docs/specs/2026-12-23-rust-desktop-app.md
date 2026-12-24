@@ -74,8 +74,11 @@ None of these blocks the switch. Each one is its own PR.
 7. Scheduled automatic backups.
 8. Command palette and keyboard shortcuts.
 9. Cost and filament totals across print history.
+10. Delete projects by way of a bin, and files that only take up room. Added on 2026-12-24: the Python version can't delete anything.
 
 New printability warnings are left out on purpose: repo rules require a separate approved spec for those.
+
+A project is deleted in two steps, because there's no undo for the second one. **Put it in the bin** takes it out of the library and changes nothing about it, so it can go back as it was. From the bin it can be deleted for good, with all its versions and files and what was sliced from it. That only happens as a whole, and not while something is being imported or sliced for it or a print of it is waiting or going on. Before a file goes, Studio looks whether any other project names it. What was printed stays in the history. Print files from elsewhere can be deleted there, and **Settings** offers to delete what was sliced or couldn't be imported more than 30 days ago.
 
 ## Test seams
 

@@ -1,5 +1,7 @@
 //! Every project, and the way in for new models.
 
+mod bin;
+
 use crate::{
     ChooseFile, Go,
     engine::Engine,
@@ -7,6 +9,8 @@ use crate::{
     text::{ago, file_size},
     theme::{self, chip, field, main_button},
 };
+use bin::Bin;
+pub use bin::put_back;
 use eframe::egui::{self, ComboBox, Id, Modal, RichText, ScrollArea, Ui};
 use serde_json::json;
 use studio_core::{
@@ -28,6 +32,10 @@ pub struct LibraryPage {
     loaded: Option<Loaded>,
     problem: Option<String>,
     dialog: Option<Dialog>,
+    /// Shown in place of the library.
+    bin: Option<Bin>,
+    /// What just went there, so that it can come back at once.
+    binned: Option<(ProjectId, String)>,
 }
 
 /// What the screen shows, read again when something changes.
@@ -37,6 +45,8 @@ struct Loaded {
     pages: usize,
     shelf: Shelf,
     labels: Labels,
+    /// How many projects are in the bin.
+    bin: usize,
 }
 
 enum Dialog {
@@ -101,6 +111,12 @@ impl LibraryPage {
         imports: &mut Imports,
         choose_file: &mut ChooseFile,
     ) -> Option<Go> {
+        if let Some(bin) = &mut self.bin {
+            if bin.show(ui, engine) {
+                self.bin = None;
+            }
+            return None;
+        }
         self.load(engine);
         ui.horizontal(|ui| {
             ui.heading("Model library");
@@ -114,15 +130,43 @@ impl LibraryPage {
                         problem: None,
                     });
                 }
+                let bin = self.loaded.as_ref().map_or(0, |loaded| loaded.bin);
+                if bin > 0 && ui.button(format!("Bin ({bin})")).clicked() {
+                    (self.bin, self.binned) = (Some(Bin::default()), None);
+                }
             });
         });
         ui.weak("Your original files, working models and every change to them.");
         ui.add_space(6.0);
         self.show_filters(ui);
         ui.add_space(6.0);
-        theme::sometimes(ui, |ui| show_problem(ui, self.problem.as_deref()));
+        theme::sometimes(ui, |ui| {
+            show_problem(ui, self.problem.as_deref());
+            self.show_binned(ui, engine);
+        });
         let opened = self.show_projects(ui, engine);
         self.show_dialog(ui, engine).or(opened)
+    }
+
+    /// Goes from the bin to the projects, if it's open.
+    pub fn close_bin(&mut self) {
+        self.bin = None;
+    }
+
+    fn show_binned(&mut self, ui: &mut Ui, engine: &Engine) {
+        let Some((id, title)) = &self.binned else {
+            return;
+        };
+        let mut back = false;
+        ui.horizontal(|ui| {
+            ui.label(format!("{title} is in the bin."));
+            back = ui.button("Put it back").clicked();
+        });
+        if back {
+            let done = put_back(engine, *id);
+            self.problem = done.err().map(|error| error.to_string());
+            self.binned = None;
+        }
     }
 
     fn load(&mut self, engine: &Engine) {
@@ -140,6 +184,7 @@ impl LibraryPage {
                 pages: self.pages,
                 shelf: engine.store.library(&self.filter, self.pages * PAGE)?,
                 labels: engine.store.labels()?,
+                bin: engine.store.bin()?.len(),
             })
         };
         match read() {
@@ -249,10 +294,14 @@ impl LibraryPage {
                         close = ui.button("Close").clicked();
                     });
                 }
-                Dialog::Details(form) => {
-                    let (saved, closed) = show_details(ui, engine, form);
-                    close = saved || closed;
-                }
+                Dialog::Details(form) => match show_details(ui, engine, form) {
+                    None => {}
+                    Some(Done::Closed) => close = true,
+                    Some(Done::Binned) => {
+                        self.binned = Some((form.project.id, form.project.title.clone()));
+                        close = true;
+                    }
+                },
             }
         });
         if !close && go.is_none() && !shown.should_close() {
@@ -357,8 +406,13 @@ fn show_origin(ui: &mut Ui, origin: &Origin) {
     }
 }
 
-/// Says if it was saved, and if it was closed.
-fn show_details(ui: &mut Ui, engine: &Engine, form: &mut DetailsForm) -> (bool, bool) {
+/// How the user is done with a project's details.
+enum Done {
+    Closed,
+    Binned,
+}
+
+fn show_details(ui: &mut Ui, engine: &Engine, form: &mut DetailsForm) -> Option<Done> {
     ui.strong("Project details");
     field(ui, "Project name", &mut form.title, MAX_TITLE);
     field(ui, "Collection name", &mut form.collection, MAX_COLLECTION);
@@ -379,11 +433,11 @@ fn show_details(ui: &mut Ui, engine: &Engine, form: &mut DetailsForm) -> (bool, 
         });
     }
     show_problem(ui, form.problem.as_deref());
-    let mut result = (false, false);
+    let mut result = None;
     ui.horizontal(|ui| {
         if main_button(ui, "Save").clicked() {
             match form.save(engine) {
-                Ok(()) => result.0 = true,
+                Ok(()) => result = Some(Done::Closed),
                 Err(Error::Stale { .. }) => {
                     let text = "These details changed while you were editing. Close this and open them again.";
                     form.problem = Some(text.to_owned());
@@ -391,7 +445,18 @@ fn show_details(ui: &mut Ui, engine: &Engine, form: &mut DetailsForm) -> (bool, 
                 Err(error) => form.problem = Some(error.to_string()),
             }
         }
-        result.1 = ui.button("Close").clicked();
+        if ui.button("Close").clicked() {
+            result = Some(Done::Closed);
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button("Put it in the bin").clicked() {
+                let id = form.project.id;
+                match engine.step(|changes| changes.put_in_bin(id)) {
+                    Ok(()) => result = Some(Done::Binned),
+                    Err(error) => form.problem = Some(error.to_string()),
+                }
+            }
+        });
     });
     result
 }

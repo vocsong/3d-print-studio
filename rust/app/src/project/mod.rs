@@ -17,6 +17,7 @@ use crate::{
     engine::{Engine, Working},
     exports::Exports,
     imports::Imports,
+    library::put_back,
     shapes::Shapes,
     theme::{self, chip, field, main_button},
     view::{Colours, Drag, Item, Layer, Pointed, Skin, View},
@@ -253,6 +254,9 @@ impl ProjectPage {
                     Some(Files::Save) => {
                         exports.choose_project(engine, choose_file, &loaded.project);
                     }
+                }
+                if loaded.project.binned_at.is_some() {
+                    self.show_binned(ui, engine);
                 }
                 self.show_problem(ui);
                 act = self.show_plates(ui, engine, &loaded).or(act);
@@ -505,6 +509,17 @@ impl ProjectPage {
             }
             _ => {}
         }
+    }
+
+    /// It can still be opened, from the history for example.
+    fn show_binned(&mut self, ui: &mut Ui, engine: &Engine) {
+        ui.horizontal(|ui| {
+            ui.colored_label(theme::WARNING, "This project is in the bin.");
+            if ui.button("Put it back").clicked() {
+                let done = put_back(engine, self.id);
+                self.problem = done.err().map(|error| error.to_string());
+            }
+        });
     }
 
     fn show_header(

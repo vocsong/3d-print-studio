@@ -19,10 +19,18 @@ pub fn ago_seconds(then: f64) -> String {
     since(then as i64, now, &day(then as i64))
 }
 
+/// After how many days nobody misses a sliced file. Slicing again only takes a moment.
+pub const OLD_WORK: i64 = 30;
+
 /// Today's date, such as `2026-12-23`.
 pub fn today() -> String {
+    days_ago(0)
+}
+
+/// The date of that many days ago.
+pub fn days_ago(days: i64) -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    day(now.map_or(0, |time| time.as_secs() as i64))
+    day(now.map_or(0, |time| time.as_secs() as i64) - days * 86_400)
 }
 
 /// Such as `1 file` or `1,234 files`.

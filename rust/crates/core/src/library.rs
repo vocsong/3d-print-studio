@@ -126,7 +126,8 @@ impl Store {
         let text = fold(filter.text.trim());
         let db = self.db()?;
         let mut query = db.prepare(&format!(
-            "SELECT {COLUMNS} FROM projects ORDER BY updated_at DESC, id DESC"
+            "SELECT {COLUMNS} FROM projects WHERE binned_at IS NULL
+             ORDER BY updated_at DESC, id DESC"
         ))?;
         let mut shelf = Shelf::default();
         for project in query.query_map([], read_project)? {
@@ -145,7 +146,8 @@ impl Store {
 
     pub fn labels(&self) -> Result<Labels, Error> {
         let db = self.db()?;
-        let mut query = db.prepare("SELECT collection, tags FROM projects")?;
+        let mut query =
+            db.prepare("SELECT collection, tags FROM projects WHERE binned_at IS NULL")?;
         let rows = query.query_map([], |row| {
             let tags: Vec<String> = read_json(1, &row.get::<_, String>(1)?)?;
             Ok((row.get::<_, Option<String>>(0)?, tags))

@@ -108,7 +108,7 @@ enum Page {
     Library,
     Discover(Box<DiscoverPage>),
     Settings(Box<SettingsPage>),
-    History(HistoryPage),
+    History(Box<HistoryPage>),
     Printers(Box<PrintersPage>),
     Project(Box<ProjectPage>),
     Layers(Box<LayersPage>),
@@ -355,14 +355,17 @@ impl StudioApp {
                 self.start_over();
                 return;
             }
-            Go::Library => Page::Library,
+            Go::Library => {
+                self.library.close_bin();
+                Page::Library
+            }
             Go::Discover => Page::Discover(Box::default()),
             Go::Settings => {
                 let graphics = describe(self.graphics.as_ref());
                 Page::Settings(Box::new(SettingsPage::new(graphics)))
             }
-            Go::History => Page::History(HistoryPage::default()),
-            Go::Prints => Page::History(HistoryPage::prints()),
+            Go::History => Page::History(Box::default()),
+            Go::Prints => Page::History(Box::new(HistoryPage::prints())),
             Go::Printers(chosen) => Page::Printers(Box::new(PrintersPage::new(chosen))),
             // That opens over the page. See `ui`.
             Go::Print(..) => return,

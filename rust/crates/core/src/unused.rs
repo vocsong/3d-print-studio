@@ -1,7 +1,8 @@
 //! Stored files that nothing uses. They're left when something is stopped after its files were
 //! stored, such as an import.
 
-use crate::{Error, Store};
+use crate::{Error, Store, replace};
+use rusqlite::Connection;
 use std::{
     collections::{BTreeMap, HashSet},
     fs,
@@ -42,25 +43,45 @@ impl Drop for Hold {
     }
 }
 
+/// Files that somebody is reading. They stay as long as this is there, even if nothing uses them any
+/// more. After that, [`Store::delete_unused`] finds them.
+#[derive(Debug)]
+pub struct Kept {
+    _holds: Vec<Arc<Hold>>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Unused {
+pub struct Amount {
     pub files: usize,
     pub bytes: u64,
 }
 
 impl Store {
+    /// Fingerprint and size of every stored file, and what keeps them.
+    pub(crate) fn kept_files(&self, db: &Connection) -> Result<(Vec<(String, u64)>, Kept), Error> {
+        // Nothing is deleted while somebody has the database.
+        let files = replace::files(db)?;
+        let holds = files
+            .iter()
+            .map(|(sha256, _)| Hold::new(&self.held, sha256));
+        let kept = Kept {
+            _holds: holds.collect(),
+        };
+        Ok((files, kept))
+    }
+
     /// What [`Store::delete_unused`] would delete.
-    pub fn unused(&self) -> Result<Unused, Error> {
+    pub fn unused(&self) -> Result<Amount, Error> {
         let used = self.files()?.into_iter().map(|(sha256, _)| sha256);
         let found = self.find_unused(&used.collect())?;
-        Ok(Unused {
+        Ok(Amount {
             files: found.len(),
             bytes: found.iter().map(|(_, size)| size).sum(),
         })
     }
 
     /// Deletes the files that nothing uses, and says how much that was.
-    pub fn delete_unused(&self) -> Result<Unused, Error> {
+    pub fn delete_unused(&self) -> Result<Amount, Error> {
         // First the database and then this, as when a change stores a file. Until both are free
         // again, no file is stored and none comes into use.
         let db = self.db()?;
@@ -72,7 +93,7 @@ impl Store {
             .prepare("SELECT DISTINCT sha256 FROM assets")?
             .query_map([], |row| row.get(0))?
             .collect::<Result<_, _>>()?;
-        let mut gone = Unused::default();
+        let mut gone = Amount::default();
         for (path, size) in self.find_unused(&used)? {
             // One that's open somewhere can wait until next time.
             if fs::remove_file(path).is_ok() {
@@ -125,7 +146,7 @@ mod tests {
             let bytes = &mut text.as_bytes();
             store.stage(bytes, "a.stl", "mesh").unwrap()
         };
-        let unused = |files, bytes| Unused { files, bytes };
+        let unused = |files, bytes| Amount { files, bytes };
         let kept = store.save(|c| c.add_asset(&stage("kept"))).unwrap();
         // The same content twice, and only one of them is waited for in the end.
         let (first, second) = (stage("waiting"), stage("waiting"));
@@ -154,6 +175,24 @@ mod tests {
         });
         assert!(failed.is_err());
         assert_eq!(store.delete_unused().unwrap(), unused(1, 6));
+    }
+
+    #[test]
+    fn files_stay_while_somebody_reads_them() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        let staged = store.stage(&mut &b"lamp"[..], "a.stl", "mesh").unwrap();
+        let file = store.save(|c| c.add_asset(&staged)).unwrap();
+        drop(staged);
+        let copied = store.copy_database(&folder.path().join("copy")).unwrap();
+        store.save(|c| c.delete_asset(file)).unwrap();
+        assert_eq!(store.delete_unused().unwrap(), Amount::default());
+        let [(sha256, size)] = &copied.files[..] else {
+            panic!("{copied:?}")
+        };
+        store.open_file(sha256, *size).unwrap();
+        drop(copied);
+        assert_eq!(store.delete_unused().unwrap().files, 1);
     }
 
     /// Whatever happens at the same time, a file that comes into use stays.

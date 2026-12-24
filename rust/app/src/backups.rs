@@ -5,7 +5,7 @@ use crate::{
     Choose, ChooseFile, Go,
     arrival::{free_at, pick},
     engine::{Engine, Working},
-    text::{ago, file_size, plural, today},
+    text::{OLD_WORK, ago, days_ago, file_size, plural, today},
     theme::{self, main_button},
 };
 use eframe::egui::{Id, Modal, ProgressBar, Ui};
@@ -17,10 +17,10 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
-use studio_core::{Error, OldLibrary, Store, Unused, delete_library};
+use studio_core::{Amount, Error, OldLibrary, Store, delete_library};
 use studio_ops::{
-    BACKUP_ENDING, BackupFacts, Room, backup_name, go_back, look_at_backup, restore_backup,
-    write_backup,
+    BACKUP_ENDING, BackupFacts, Room, backup_name, delete_old_work, go_back, look_at_backup,
+    restore_backup, write_backup,
 };
 
 #[derive(Default)]
@@ -64,7 +64,9 @@ enum Asking {
     Restore(PathBuf, BackupFacts),
     Delete(OldLibrary),
     /// Files that nothing uses.
-    Tidy(Unused),
+    Tidy(Amount),
+    /// What was sliced or couldn't be imported long ago.
+    OldWork(Amount),
     Move(PathBuf),
     /// A library that was there before it moved.
     Before(PathBuf),
@@ -199,8 +201,12 @@ impl Backups {
         self.asking = Some(Asking::Before(folder));
     }
 
-    pub fn ask_to_tidy(&mut self, unused: Unused) {
+    pub fn ask_to_tidy(&mut self, unused: Amount) {
         self.asking = Some(Asking::Tidy(unused));
+    }
+
+    pub fn ask_to_delete_old_work(&mut self, old: Amount) {
+        self.asking = Some(Asking::OldWork(old));
     }
 
     /// Notices when it's done.
@@ -336,6 +342,18 @@ impl Backups {
                     ));
                     "Delete them"
                 }
+                Asking::OldWork(old) => {
+                    ui.strong("Delete old files for good?");
+                    ui.label(format!(
+                        "That makes {} of room. What goes is {} from more than {OLD_WORK} days ago \
+                         that Studio sliced or couldn't import, and what the history says about \
+                         that. Your projects stay as they are, and their plates can be sliced \
+                         again. What a printer still waits for stays too.",
+                        file_size(old.bytes),
+                        plural(old.files, "file")
+                    ));
+                    "Delete the old files"
+                }
                 Asking::Move(to) => {
                     ui.strong("Move your library?");
                     ui.label(format!("It goes to {}.", to.display()));
@@ -392,6 +410,12 @@ impl Backups {
                     let gone = store.delete_unused()?;
                     let (files, size) = (plural(gone.files, "file"), file_size(gone.bytes));
                     Ok(format!("Studio deleted {files} of {size}."))
+                });
+            }
+            (Some(true), Asking::OldWork(_)) => {
+                self.start(engine, "Deleting old files…", |store, _, _| {
+                    let gone = delete_old_work(store, &days_ago(OLD_WORK))?;
+                    Ok(format!("That made {} of room.", file_size(gone.bytes)))
                 });
             }
             (Some(true), Asking::Move(to)) => {

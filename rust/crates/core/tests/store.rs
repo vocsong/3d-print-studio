@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 use studio_core::{
-    AssetId, Details, Error, JobState, MemorySecrets, Past, ProjectId, Secret, SecretError,
+    AssetId, Details, Error, Filter, JobState, MemorySecrets, Past, ProjectId, Secret, SecretError,
     Secrets, Store, SystemSecrets,
 };
 use tempfile::{TempDir, tempdir};
@@ -612,6 +612,97 @@ fn a_project_can_come_with_a_past() {
     }
     assert!(bring(&[]).is_err());
     assert_eq!(store.projects().unwrap().len(), before);
+}
+
+#[test]
+fn a_project_leaves_the_library_for_the_bin_and_can_come_back() {
+    let (_folder, store) = new_store();
+    let add = |title: &str, collection: &str, tag: &str| {
+        let id = new_project(&store);
+        let details = Details {
+            title: title.to_owned(),
+            collection: Some(collection.to_owned()),
+            tags: vec![tag.to_owned()],
+        };
+        store.save(|c| c.set_details(id, 1, &details)).unwrap();
+        id
+    };
+    let [lamp, shelf, owl] = [
+        add("Lamp", "Home", "light"),
+        add("Shelf", "Home", "wood"),
+        add("Owl", "Toys", "bird"),
+    ];
+    let library = |text: &str| {
+        let filter = Filter {
+            text: text.to_owned(),
+            ..Filter::default()
+        };
+        let shelf = store.library(&filter, 100).unwrap();
+        shelf.projects.iter().map(|p| p.id).collect::<Vec<_>>()
+    };
+    let bin = || -> Vec<_> { store.bin().unwrap().iter().map(|p| p.id).collect() };
+    let put = |id| store.save(|c| c.put_in_bin(id)).unwrap();
+    let before = store.project(lamp).unwrap();
+    put(lamp);
+    let since = store.project(lamp).unwrap().binned_at.unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    put(owl);
+    // Doing it twice changes nothing.
+    put(lamp);
+    assert_eq!(store.project(lamp).unwrap().binned_at.unwrap(), since);
+    assert_eq!((library(""), bin()), (vec![shelf], vec![owl, lamp]));
+    assert!(library("lamp").is_empty());
+    let labels = store.labels().unwrap();
+    assert_eq!(
+        (&labels.collections[..], &labels.tags[..]),
+        (&["Home".to_owned()][..], &["wood".to_owned()][..])
+    );
+    // Nothing about it is gone.
+    assert_eq!(store.revision(lamp, 1).unwrap().scene, json!({"size": 1}));
+
+    store.save(|c| c.take_out_of_bin(lamp)).unwrap();
+    // It's where it was, with the same details.
+    assert_eq!(store.project(lamp).unwrap(), before);
+    assert_eq!((library(""), bin()), (vec![shelf, lamp], vec![owl]));
+
+    // Only what's in the bin can be deleted.
+    let delete = |id| store.save(|c| c.delete_project(id));
+    assert!(matches!(delete(lamp), Err(Error::Invalid(_))));
+    delete(owl).unwrap();
+    assert!(bin().is_empty());
+    for gone in [
+        store.project(owl).map(drop),
+        store.revision(owl, 1).map(drop),
+        delete(owl),
+        store.save(|c| c.put_in_bin(owl)),
+        store.save(|c| c.take_out_of_bin(owl)),
+    ] {
+        assert!(matches!(gone, Err(Error::NotFound(_))));
+    }
+    assert_eq!(store.projects().unwrap().len(), 2);
+    // Its number isn't used again, so nothing that still names it means another project.
+    assert!(new_project(&store) > owl);
+}
+
+#[test]
+fn a_job_can_only_be_forgotten_once_it_has_ended() {
+    let (_folder, store) = new_store();
+    let queue = || store.save(|c| c.queue_job("slice", &json!({}))).unwrap();
+    let (first, second) = (queue(), queue());
+    let delete = |id| store.save(|c| c.delete_job(id));
+    assert!(matches!(delete(first), Err(Error::Invalid(_))));
+    let work = |job: &studio_core::RunningJob<'_>| {
+        assert!(matches!(delete(job.job.id), Err(Error::Invalid(_))));
+        Ok(())
+    };
+    let ran = store.run_next_job("slice", work, |_, ()| Ok(json!({})));
+    assert_eq!(ran.unwrap().unwrap().id, first);
+    delete(first).unwrap();
+    assert!(matches!(delete(first), Err(Error::NotFound(_))));
+    let left: Vec<_> = store.jobs("slice").unwrap().iter().map(|j| j.id).collect();
+    assert_eq!(left, [second]);
+    assert!(store.jobs("import").unwrap().is_empty());
+    assert!(queue() > second);
 }
 
 #[test]
