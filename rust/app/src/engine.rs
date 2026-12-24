@@ -340,6 +340,21 @@ impl Engine {
         })
     }
 
+    /// Runs no jobs by itself, now or later. The tests that do that themselves would get in its way.
+    pub fn at_rest(mut self) -> Self {
+        self.stop_threads();
+        self
+    }
+
+    fn stop_threads(&mut self) {
+        self.files = None;
+        (self.jobs, self.slices) = (None, None);
+        let threads = self.threads.get_mut();
+        for thread in threads.unwrap_or_else(PoisonError::into_inner).drain(..) {
+            let _ = thread.join();
+        }
+    }
+
     /// Whether the job is from this session, or was still going when it began.
     pub fn is_news(&self, job: JobId) -> bool {
         job.0 > self.last_old_job || self.unfinished.contains(&job)
@@ -741,12 +756,7 @@ impl Drop for Engine {
         self.shared.closing.store(true, Ordering::Release);
         self.printers.close();
         self.workshop.close();
-        self.files = None;
-        (self.jobs, self.slices) = (None, None);
-        let threads = self.threads.get_mut();
-        for thread in threads.unwrap_or_else(PoisonError::into_inner).drain(..) {
-            let _ = thread.join();
-        }
+        self.stop_threads();
     }
 }
 
