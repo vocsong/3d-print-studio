@@ -97,6 +97,9 @@ pub fn measure(request: Value, folder: &Path, _: &mut Output) -> Result<Value, F
         }
         Source::Recipe(recipe) => build_exact(&recipe).map_err(Failure::refused)?,
     };
+    // The corners of a mirrored triangle go around the other way.
+    let [a, b, c] = triangle;
+    let triangle = if place.mirrors() { [a, c, b] } else { triangle };
     let mut whole: Option<Bounds> = None;
     let mut side = None;
     for solid in &solids {
