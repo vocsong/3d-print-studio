@@ -112,7 +112,7 @@ fn fact(window: &Window, name: &str) -> String {
 
 #[test]
 fn exact_shapes_give_exact_numbers() {
-    let cylinder = repository().join("tests/fixtures/solid-bounds-cylinder.step");
+    let cylinder = repository().join("rust/reference/inputs/solid-bounds-cylinder.step");
     let (_folder, mut window, _) = with_file(&cylinder);
     click(&mut window, "Measure");
     click_view(&mut window, 0.0, 60.0);

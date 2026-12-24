@@ -15,7 +15,7 @@ fn scene(name: &str) -> Value {
     }
 }
 
-/// If this fails, run `record.py` again.
+/// A model that changes doesn't belong to its answer any more.
 #[test]
 fn every_test_model_has_an_up_to_date_answer() {
     let cases = cases().unwrap();
@@ -33,13 +33,11 @@ fn every_test_model_has_an_up_to_date_answer() {
     }
     let recorded: BTreeSet<_> = cases.into_iter().map(|case| case.name).collect();
     let mut models = BTreeSet::new();
-    for folder in ["tests/fixtures", "rust/reference/inputs"] {
-        for entry in fs::read_dir(repository().join(folder)).unwrap() {
-            let path = entry.unwrap().path();
-            let kind = path.extension().unwrap_or_default().to_str().unwrap();
-            if ["stl", "step", "stp", "3mf", "glb", "gltf"].contains(&kind) {
-                models.insert(path.file_name().unwrap().to_str().unwrap().to_owned());
-            }
+    for entry in fs::read_dir(repository().join("rust/reference/inputs")).unwrap() {
+        let path = entry.unwrap().path();
+        let kind = path.extension().unwrap_or_default().to_str().unwrap();
+        if ["stl", "step", "stp", "3mf", "glb", "gltf"].contains(&kind) {
+            models.insert(path.file_name().unwrap().to_str().unwrap().to_owned());
         }
     }
     assert_eq!(recorded, models);

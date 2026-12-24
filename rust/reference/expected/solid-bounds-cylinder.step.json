@@ -1,5 +1,5 @@
 {
- "input": "tests/fixtures/solid-bounds-cylinder.step",
+ "input": "rust/reference/inputs/solid-bounds-cylinder.step",
  "scene": {
   "filaments": [],
   "objects": [

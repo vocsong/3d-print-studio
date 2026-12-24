@@ -1,5 +1,7 @@
 # E07/E08: native object colour qualification
 
+> Written for the Python version, which the Rust app replaced on 2026-12-24. What this says about Bambu Studio still holds. Code and tests that it names are in [the last version that had them](https://github.com/vocsong/3d-print-studio/tree/6bf9e44bf4ef4f3530152ccad66cca2b04f1b775). [The spec](../specs/2026-12-23-rust-desktop-app.md) says what Studio does differently now.
+
 **Still gated.** On the pinned Windows Bambu build, the two-object single-PLA control sliced and validated. The data-only two-colour candidate exited before producing a result or archive. That does not identify the cause or rule out another supported project recipe. Native face/part assignments, support and seam painting, and four-slot slicing remain unverified. The [local texture palette edit](geometry.md#review-a-texture-palette) can add explicit ordered face assignments, but the pinned native workflow still refuses them. Palette review and 3MF preservation are not evidence that the slicer applied the edits.
 
 ## Scope and inputs
@@ -35,7 +37,7 @@ The current `--native --control` also reports validated archive/settings digests
 
 ## Prepare the saved-project reference
 
-The [geometry starter](../../tests/fixtures/colour-reference-geometry.3mf) is byte-identical to the control input. It contains the two procedural boxes and their placements, no vendor settings or G-code. To reproduce it at a new path without opening Bambu Studio:
+The [geometry starter](https://github.com/vocsong/3d-print-studio/blob/6bf9e44bf4ef4f3530152ccad66cca2b04f1b775/tests/fixtures/colour-reference-geometry.3mf) is byte-identical to the control input. It contains the two procedural boxes and their placements, no vendor settings or G-code. To reproduce it at a new path without opening Bambu Studio:
 
 ```powershell
 .\.venv\Scripts\python.exe -B scripts/probe-slicer-colour --write-reference-geometry probe-geometry.3mf

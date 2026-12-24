@@ -1,5 +1,5 @@
 {
- "input": "tests/fixtures/horizontal-face-open.stl",
+ "input": "rust/reference/inputs/horizontal-face-open.stl",
  "scene": {
   "filaments": [],
   "objects": [

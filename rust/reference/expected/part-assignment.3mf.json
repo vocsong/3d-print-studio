@@ -1,5 +1,5 @@
 {
- "input": "tests/fixtures/part-assignment.3mf",
+ "input": "rust/reference/inputs/part-assignment.3mf",
  "scene": {
   "filaments": [
    {

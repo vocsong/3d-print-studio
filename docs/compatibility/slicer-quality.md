@@ -1,5 +1,7 @@
 # Stock process comparison: Windows fixture only
 
+> Written for the Python version, which the Rust app replaced on 2026-12-24. What this says about Bambu Studio still holds. Code and tests that it names are in [the last version that had them](https://github.com/vocsong/3d-print-studio/tree/6bf9e44bf4ef4f3530152ccad66cca2b04f1b775). [The spec](../specs/2026-12-23-rust-desktop-app.md) says what Studio does differently now.
+
 **The additional process is not advertised in Studio.** A test-only catalog entry compared `0.20mm High Quality @BBL P2S` against `0.20mm Standard @BBL P2S` on one synthetic cube. A separate fixture exercised the candidate through the supervised worker on an unequal-height two-object PLA plate. Neither result qualifies overrides, PETG High Quality, GUI parity, a Mac service session, or a printer.
 
 ## Reproduce
@@ -11,7 +13,7 @@ VOCS_RUN_STOCK_QUALITY=1 .venv/Scripts/python.exe -B -m pytest -q -rs -s -p no:c
   tests/integration/test_stock_quality_probe.py tests/integration/test_stock_quality_worker.py
 ```
 
-The test verifies the engine/resource fingerprints and resolves the exact candidate leaf with the existing pinned parents/includes. Its leaf, resolved process and [geometry-only input](../../tests/fixtures/slicer-parity-geometry.3mf) hashes are in the test. Machine, filament and stock macros are unchanged. The test-only entry is installed in the pytest catalog view and, for the worker test, in a disposable catalog beside a byte-for-byte copy of the child sources. The checked-in catalog retains its two Standard profiles. The probe uses the production `run_slice` path in fresh zero-network `windows-appcontainer-v1` invocations with no owner profile, and removes its temporary outputs. Neither artifact is transmitted. Without `VOCS_RUN_STOCK_QUALITY=1`, both native cases skip and the catalog exclusion checks still run.
+The test verifies the engine/resource fingerprints and resolves the exact candidate leaf with the existing pinned parents/includes. Its leaf, resolved process and [geometry-only input](https://github.com/vocsong/3d-print-studio/blob/6bf9e44bf4ef4f3530152ccad66cca2b04f1b775/tests/fixtures/slicer-parity-geometry.3mf) hashes are in the test. Machine, filament and stock macros are unchanged. The test-only entry is installed in the pytest catalog view and, for the worker test, in a disposable catalog beside a byte-for-byte copy of the child sources. The checked-in catalog retains its two Standard profiles. The probe uses the production `run_slice` path in fresh zero-network `windows-appcontainer-v1` invocations with no owner profile, and removes its temporary outputs. Neither artifact is transmitted. Without `VOCS_RUN_STOCK_QUALITY=1`, both native cases skip and the catalog exclusion checks still run.
 
 ## Evidence
 

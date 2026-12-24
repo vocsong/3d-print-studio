@@ -6,7 +6,7 @@ use std::{collections::HashMap, f64::consts::PI};
 use studio_cad::{CadError, FaceKind, MAX_FILE_BYTES, Side, SideForm, Solid, goes_around};
 
 /// Radius 20 mm, height 35 mm, based at (4, -3, 8).
-const CYLINDER: &[u8] = include_bytes!("../../../../tests/fixtures/solid-bounds-cylinder.step");
+const CYLINDER: &[u8] = include_bytes!("../../../reference/inputs/solid-bounds-cylinder.step");
 
 fn cylinder() -> Solid {
     let mut solids = Solid::from_step(CYLINDER).unwrap();

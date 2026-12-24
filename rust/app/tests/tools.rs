@@ -562,7 +562,8 @@ fn meshes_are_repaired_and_simplified() {
 #[test]
 fn a_file_that_arrives_meanwhile_does_not_get_in_the_way() {
     let (folder, mut window, picked) = with_model("cube-binary.stl");
-    *picked.lock().unwrap() = Some(repository().join("tests/fixtures/solid-bounds-cylinder.step"));
+    *picked.lock().unwrap() =
+        Some(repository().join("rust/reference/inputs/solid-bounds-cylinder.step"));
     click(&mut window, "Import here");
     press(&mut window, "cube-binary");
     pick(&mut window, "Change shape", "Cut in two");

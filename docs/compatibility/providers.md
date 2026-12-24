@@ -1,5 +1,7 @@
 # External providers: compatibility and API contract
 
+> Written for the Python version, which the Rust app replaced on 2026-12-24. What this says about the services still holds. Code and tests that it names are in [the last version that had them](https://github.com/vocsong/3d-print-studio/tree/6bf9e44bf4ef4f3530152ccad66cca2b04f1b775). [The spec](../specs/2026-12-23-rust-desktop-app.md) says what Studio does differently now.
+
 All routes below are under `/api/v1`, behind the same owner authentication and origin checks as normal project edits. Connections are off by default. The local library and assisted imports work without cloud credentials.
 
 | UI action | Route and shape |

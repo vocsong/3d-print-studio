@@ -751,7 +751,7 @@ fn picked_parts_go_into_one_stl_file_where_they_are() {
 #[test]
 fn exact_shapes_go_into_step_files() {
     let library = Library::new();
-    let cylinder = repository().join("tests/fixtures/solid-bounds-cylinder.step");
+    let cylinder = repository().join("rust/reference/inputs/solid-bounds-cylinder.step");
     let mut project = Project::import(&fs::read(cylinder).unwrap(), "Step");
     project.scene.objects[0].name = "Rod".to_owned();
     let recipe = Recipe {

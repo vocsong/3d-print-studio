@@ -9,7 +9,7 @@ const FIRST_USE: &str = "STUDIO_CAD_FIRST_USE";
 #[test]
 fn two_threads_can_be_the_first_to_use_it() {
     if env::var_os(FIRST_USE).is_some() {
-        let file = include_bytes!("../../../../tests/fixtures/solid-bounds-cylinder.step");
+        let file = include_bytes!("../../../reference/inputs/solid-bounds-cylinder.step");
         let read = || drop(Solid::from_step(file).unwrap());
         thread::scope(|scope| {
             scope.spawn(read);

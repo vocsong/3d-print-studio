@@ -23,7 +23,7 @@ fn the_app_reads_models_in_a_second_copy_of_itself() {
     let store = Store::open(folder.path()).unwrap();
     let worker = worker();
     for name in ["solid-bounds-cylinder.step", "part-assignment.3mf"] {
-        let path = repository().join("tests/fixtures").join(name);
+        let path = repository().join("rust/reference/inputs").join(name);
         let mut file = fs::File::open(path).unwrap();
         queue_import(&store, &mut file, name, Unit::Millimetre, None, None).unwrap();
         let job = store.run_next_job(IMPORT, |job| import(&store, job, &worker), save_import);
