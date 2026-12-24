@@ -4,6 +4,7 @@
 mod arrival;
 mod backups;
 mod closing;
+mod commands;
 mod discover;
 mod engine;
 mod exports;
@@ -31,6 +32,7 @@ pub use reach::{LookAt, Reach};
 use arrival::{Arrival, Next};
 use backups::Backups;
 use closing::{Closing, Work, show_window};
+use commands::{Answer, Command, Palette};
 use discover::DiscoverPage;
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
@@ -145,6 +147,24 @@ fn describe(graphics: Option<&RenderState>) -> String {
     parts.collect::<Vec<_>>().join(", ")
 }
 
+/// What the search and the keys can do, whatever page is open.
+enum Do {
+    Go(Go),
+    NewProject,
+    Import,
+    FindInLibrary,
+    Search,
+    /// On the page of the open project.
+    Project(project::Do),
+}
+
+/// The search, and what it can find besides what's always there.
+struct Searching {
+    palette: Palette,
+    /// Everything in the library.
+    projects: Vec<(ProjectId, String)>,
+}
+
 /// What the user wanted when a page asked whether unsaved work may be lost.
 enum Leaving {
     Page(Go),
@@ -174,6 +194,7 @@ pub struct StudioApp {
     before: Option<Page>,
     /// Asks where to print something, over whatever page is open.
     print: Option<PrintDialog>,
+    searching: Option<Searching>,
     /// For the line about printers in the sidebar, and which news it's from.
     printers: Vec<View>,
     printers_made: Option<(u64, f64)>,
@@ -214,6 +235,7 @@ impl StudioApp {
             page: Page::Library,
             before: None,
             print: None,
+            searching: None,
             printers: Vec::new(),
             printers_made: None,
             leaving: None,
@@ -384,6 +406,7 @@ impl StudioApp {
     fn start_over(&mut self) {
         self.page = Page::Library;
         (self.before, self.print, self.leaving) = (None, None, None);
+        self.searching = None;
         self.news = News::default();
         self.library = library::LibraryPage::default();
         self.imports = imports::Imports::default();
@@ -407,6 +430,98 @@ impl StudioApp {
         }
         self.engine = opened.map_err(|error| error.to_string());
         self.waiting = None;
+    }
+
+    /// Everything that can be done now, also from the keyboard.
+    fn commands(&self) -> Vec<Command<Do>> {
+        let mut all = Vec::new();
+        if let Page::Project(project) = &self.page {
+            let here = project.commands().into_iter();
+            all.extend(here.map(|command| command.map(Do::Project)));
+        }
+        for (name, keys, to) in [
+            ("Library", commands::LIBRARY, Go::Library),
+            ("Find a model", commands::DISCOVER, Go::Discover),
+            ("History", commands::HISTORY, Go::History),
+            ("Prints in the history", commands::NONE, Go::Prints),
+            ("Printers", commands::PRINTERS, Go::Printers(None)),
+            ("Settings", commands::SETTINGS, Go::Settings),
+        ] {
+            all.push(Command::new(name, keys, Do::Go(to)));
+        }
+        // A project has these keys too, and is asked first.
+        all.push(Command::new("Import model", commands::IMPORT, Do::Import));
+        all.push(Command::new("New project", commands::NEW, Do::NewProject));
+        let find = Do::FindInLibrary;
+        all.push(Command::new("Search the library", commands::FIND, find));
+        all
+    }
+
+    /// Does what the user picked in the search or pressed a key for. Says where that leads.
+    fn perform(&mut self, what: Do) -> Option<Go> {
+        let Ok(engine) = &self.engine else {
+            return None;
+        };
+        match what {
+            Do::Go(to) => return Some(to),
+            Do::Project(what) => {
+                if let Page::Project(project) = &mut self.page {
+                    project.do_next(what);
+                }
+            }
+            Do::Import => {
+                let choose = &mut self.outside.choose_file;
+                self.imports.choose(engine, choose, None, None);
+            }
+            Do::Search => {
+                let projects = engine.store.projects().unwrap_or_default().into_iter();
+                let projects = projects.filter(|project| project.binned_at.is_none());
+                self.searching = Some(Searching {
+                    palette: Palette::default(),
+                    projects: projects.map(|p| (p.id, p.title)).collect(),
+                });
+            }
+            Do::NewProject => {
+                self.library.ask_for_new();
+                return Some(Go::Library);
+            }
+            Do::FindInLibrary => {
+                self.library.focus_search();
+                return Some(Go::Library);
+            }
+        }
+        None
+    }
+
+    /// Shows the search if it's open, and otherwise listens to the keys.
+    fn listen(&mut self, context: &egui::Context) -> Option<Go> {
+        let Some(mut searching) = self.searching.take() else {
+            let asking = context.memory(|memory| memory.top_modal_layer().is_some());
+            // The project's own keys only count on its page, and it looks at them itself.
+            let mut all = self.commands();
+            all.retain(|command| !matches!(command.act, Do::Project(_)));
+            all.push(Command::new("Search", commands::SEARCH, Do::Search));
+            let what = (!asking).then(|| commands::pressed(context, all)).flatten();
+            return what.and_then(|what| self.perform(what));
+        };
+        let mut all = self.commands();
+        // Otherwise a large library would be all there is to see.
+        if !searching.palette.words.trim().is_empty() {
+            let projects = searching.projects.iter();
+            all.extend(projects.map(|(id, title)| {
+                let open = Do::Go(Go::Project(*id));
+                Command::new(format!("Open {title}"), commands::NONE, open)
+            }));
+        }
+        match searching.palette.show(context, all) {
+            Answer::Open => self.searching = Some(searching),
+            Answer::Closed => {}
+            Answer::Chosen(what) => {
+                context.request_repaint();
+                return self.perform(what);
+            }
+        }
+        None
     }
 
     fn go(&mut self, to: Go) {
@@ -536,7 +651,7 @@ impl eframe::App for StudioApp {
             }
         }
 
-        let mut go = None;
+        let (mut go, mut search_now) = (None, false);
         let side = Frame::new()
             .fill(theme::SIDEBAR)
             .inner_margin(Margin::symmetric(14, 20));
@@ -546,9 +661,16 @@ impl eframe::App for StudioApp {
             .frame(side)
             .show(ui, |ui| {
                 ui.label(RichText::new(TITLE).strong().size(17.0));
-                ui.add_space(18.0);
+                ui.add_space(10.0);
                 let wide = egui::Layout::top_down_justified(egui::Align::Min);
                 ui.with_layout(wide, |ui| {
+                    let keys = commands::written(ui.ctx(), commands::SEARCH);
+                    let search = egui::Button::new("Search…").shortcut_text(keys);
+                    let about = "Find anything you can do here, and every project";
+                    if ui.add(search).on_hover_text(about).clicked() {
+                        search_now = true;
+                    }
+                    ui.add_space(6.0);
                     let here = matches!(self.page, Page::Library);
                     if ui.selectable_label(here, "Library").clicked() {
                         go = Some(Go::Library);
@@ -649,6 +771,11 @@ impl eframe::App for StudioApp {
             };
             go = next.or(go.take());
         });
+        if search_now {
+            self.perform(Do::Search);
+        }
+        go = self.listen(ui.ctx()).or(go);
+        let Ok(engine) = &self.engine else { return };
         if let Some(Go::Print(slice, again)) = go {
             self.print = Some(PrintDialog::new(engine, slice, again));
             go = None;

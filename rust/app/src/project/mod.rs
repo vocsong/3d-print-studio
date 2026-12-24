@@ -2,6 +2,7 @@
 
 mod boxes;
 mod checks;
+mod commands;
 mod facts;
 mod filaments;
 mod form;
@@ -11,6 +12,7 @@ mod tool;
 mod versions;
 
 pub(crate) use boxes::number;
+pub use commands::Do;
 
 use crate::{
     Choose, ChooseFile, Go,
@@ -24,10 +26,7 @@ use crate::{
 };
 use checks::Checks;
 use eframe::{
-    egui::{
-        Align, Id, Key, KeyboardShortcut, Layout, Modal, Modifiers, RichText, ScrollArea,
-        TextStyle, Ui, vec2,
-    },
+    egui::{Align, Id, Layout, Modal, RichText, ScrollArea, TextStyle, Ui, vec2},
     egui_wgpu::RenderState,
 };
 use filaments::Wish;
@@ -39,7 +38,6 @@ use studio_core::{AssetId, Error, Project, ProjectId, Steps, Version};
 use studio_edit::{Edit, File, Preview, Saved};
 use studio_export::Export;
 use studio_import::Place;
-use studio_inspect::Settings;
 use studio_mesh::Mesh;
 use studio_scene::{Object, Plate, Scene};
 use tool::{Context, Start, Tool};
@@ -72,6 +70,8 @@ pub struct ProjectPage {
     tool: Option<Tool>,
     /// What to open next.
     start: Option<Start>,
+    /// What the user found in the search.
+    todo: Option<Do>,
     /// The user just closed a tool although that lost work.
     gave_up: bool,
     /// What the checks found, while that's open.
@@ -123,14 +123,14 @@ enum Card {
 }
 
 /// What the user wants to do with files.
-enum Files {
+pub enum Files {
     Import,
     Export(Export),
     /// The whole project, for another computer.
     Save,
 }
 
-enum Dialog {
+pub enum Dialog {
     Versions,
     Filaments(filaments::Rows),
     RenamePlate { name: String },
@@ -138,7 +138,7 @@ enum Dialog {
 
 /// What the user wants done.
 #[derive(Debug, Clone, PartialEq)]
-enum Act {
+pub enum Act {
     /// Show it, but don't save it yet.
     Draft(Edit),
     DropDraft,
@@ -163,6 +163,7 @@ impl ProjectPage {
             draft: None,
             tool: None,
             start: None,
+            todo: None,
             gave_up: false,
             checks: None,
             measure: None,
@@ -173,6 +174,11 @@ impl ProjectPage {
             form: Form::default(),
             dialog: None,
         }
+    }
+
+    /// Does this as soon as it can.
+    pub fn do_next(&mut self, what: Do) {
+        self.todo = Some(what);
     }
 
     /// Which plate's slicing card is open.
@@ -255,36 +261,24 @@ impl ProjectPage {
         let mut act = None;
         match self.loaded.take() {
             Some(Ok(loaded)) => {
-                let mut wish = None;
-                act = self.show_header(ui, &loaded, &mut wish, &mut go);
-                match wish {
-                    None => {}
-                    Some(Files::Import) => {
-                        let place = Place {
-                            project: self.id.0,
-                            plate: self.plate.clone(),
-                        };
-                        imports.choose(engine, choose_file, Some(place), None);
-                    }
-                    Some(Files::Export(what)) => {
-                        let name = self.export_name(&loaded, &what);
-                        exports.choose(engine, choose_file, &loaded.scene, what, &name);
-                    }
-                    Some(Files::Save) => {
-                        exports.choose_project(engine, choose_file, &loaded.project);
-                    }
-                }
+                self.close_other_cards();
+                let mut todo = self.show_header(ui, &loaded, &mut go);
                 if loaded.project.binned_at.is_some() {
                     self.show_binned(ui, engine);
                 }
                 self.show_problem(ui);
-                act = self.show_plates(ui, engine, &loaded).or(act);
+                todo = self.show_plates(ui, &loaded).or(todo);
                 act = self.show_body(ui, engine, &loaded).or(act);
                 act = self.show_dialog(ui, &loaded).or(act);
-                if act.is_none() && !tool_open {
-                    act = self.shortcuts(ui, &loaded.scene);
-                }
                 self.loaded = Some(Ok(loaded));
+                if act.is_none() && !tool_open {
+                    todo = self.shortcuts(ui).or(todo);
+                }
+                if let Some(todo) = self.todo.take().or(todo) {
+                    let files = &mut (&mut *imports, &mut *exports, &mut *choose_file);
+                    act = self.run(engine, todo, files).or(act);
+                    ui.ctx().request_repaint();
+                }
             }
             Some(Err(problem)) => {
                 if ui.button("Back to library").clicked() {
@@ -311,6 +305,36 @@ impl ProjectPage {
             ui.ctx().request_repaint();
         }
         go.or(self.next.take())
+    }
+
+    /// Does everything but what changes the project, and gives that back.
+    fn run(
+        &mut self,
+        engine: &Engine,
+        what: Do,
+        (imports, exports, choose_file): &mut (&mut Imports, &mut Exports, &mut ChooseFile),
+    ) -> Option<Act> {
+        let Some(Ok(loaded)) = self.loaded.take() else {
+            return None;
+        };
+        let (act, files) = self.begin(engine, &loaded, what);
+        match files {
+            None => {}
+            Some(Files::Import) => {
+                let place = Place {
+                    project: self.id.0,
+                    plate: self.plate.clone(),
+                };
+                imports.choose(engine, choose_file, Some(place), None);
+            }
+            Some(Files::Export(what)) => {
+                let name = self.export_name(&loaded, &what);
+                exports.choose(engine, choose_file, &loaded.scene, what, &name);
+            }
+            Some(Files::Save) => exports.choose_project(engine, choose_file, &loaded.project),
+        }
+        self.loaded = Some(Ok(loaded));
+        act
     }
 
     fn open(&mut self, start: Start, choose_file: &mut ChooseFile) {
@@ -541,14 +565,8 @@ impl ProjectPage {
         });
     }
 
-    fn show_header(
-        &mut self,
-        ui: &mut Ui,
-        loaded: &Loaded,
-        files: &mut Option<Files>,
-        go: &mut Option<Go>,
-    ) -> Option<Act> {
-        let mut act = None;
+    fn show_header(&self, ui: &mut Ui, loaded: &Loaded, go: &mut Option<Go>) -> Option<Do> {
+        let mut todo = None;
         ui.horizontal(|ui| {
             if ui.button("Back to library").clicked() {
                 *go = Some(Go::Library);
@@ -558,27 +576,31 @@ impl ProjectPage {
                     ui.disable();
                 }
                 if main_button(ui, "Import here").clicked() {
-                    *files = Some(Files::Import);
+                    todo = Some(Do::Files(Files::Import));
                 }
-                self.start = tool::show_add(ui).or(self.start.take());
+                if let Some(start) = tool::show_add(ui) {
+                    todo = Some(Do::Start(start));
+                }
                 if theme::named_button(ui, "Ask", "Ask for a change") {
-                    self.start = Some(Start::tool(tool::Ask::new(self.selected.clone())));
+                    let ask = tool::Ask::new(self.selected.clone());
+                    todo = Some(Do::Start(Start::tool(ask)));
                 }
                 let plate = find_plate(&loaded.scene, &self.plate);
-                let export = tool::show_export(ui, &loaded.scene, plate, &self.selected);
-                *files = export.or(files.take());
+                if let Some(files) = tool::show_export(ui, &loaded.scene, plate, &self.selected) {
+                    todo = Some(Do::Files(files));
+                }
                 if ui.button("Versions").clicked() {
-                    self.dialog = Some(Dialog::Versions);
+                    todo = Some(Do::Show(Dialog::Versions));
                 }
                 let step = |ui: &mut Ui, name: &str, to: Option<i64>| {
                     ui.add_enabled(to.is_some(), eframe::egui::Button::new(name))
                         .clicked()
                 };
                 if step(ui, "Redo", loaded.steps.redo) {
-                    act = Some(Act::Redo);
+                    todo = Some(Do::Act(Act::Redo));
                 }
                 if step(ui, "Undo", loaded.steps.undo) {
-                    act = Some(Act::Undo);
+                    todo = Some(Do::Act(Act::Undo));
                 }
             });
         });
@@ -593,7 +615,7 @@ impl ProjectPage {
                 chip(ui, tag);
             }
         });
-        act
+        todo
     }
 
     /// What to call the file, before the user has a say.
@@ -633,70 +655,65 @@ impl ProjectPage {
         });
     }
 
-    fn show_plates(&mut self, ui: &mut Ui, engine: &Engine, loaded: &Loaded) -> Option<Act> {
+    fn show_plates(&self, ui: &mut Ui, loaded: &Loaded) -> Option<Do> {
         let scene = &loaded.scene;
-        let mut act = None;
-        let before = self.plate.clone();
+        let mut todo = None;
         ui.horizontal_wrapped(|ui| {
             if self.tool.is_some() {
                 ui.disable();
             }
             for (position, plate) in scene.plates.iter().enumerate() {
                 let name = plate_name(plate, position);
-                ui.selectable_value(&mut self.plate, plate.id.clone(), name);
+                let here = plate.id == self.plate;
+                if ui.selectable_label(here, name).clicked() && !here {
+                    todo = Some(Do::Plate(plate.id.clone()));
+                }
             }
             let plate = find_plate(scene, &self.plate);
             if ui.button("Add plate").clicked() {
-                act = Some(Act::Do(Edit::AddPlate));
+                todo = Some(Do::Act(Act::Do(Edit::AddPlate)));
             }
             if ui.button("Rename plate").clicked() {
-                self.dialog = Some(Dialog::RenamePlate {
-                    name: plate.name.clone().unwrap_or_default(),
-                });
+                let name = plate.name.clone().unwrap_or_default();
+                todo = Some(Do::Show(Dialog::RenamePlate { name }));
             }
-            let spare = plate.objects.is_empty() && scene.plates.len() > 1;
-            if spare && ui.button("Remove plate").clicked() {
-                act = Some(Act::Do(Edit::RemovePlate {
-                    plate: plate.id.clone(),
-                }));
+            if plate.objects.is_empty() {
+                if scene.plates.len() > 1 && ui.button("Remove plate").clicked() {
+                    let plate = plate.id.clone();
+                    todo = Some(Do::Act(Act::Do(Edit::RemovePlate { plate })));
+                }
+                return;
             }
-            if !plate.objects.is_empty() && ui.button("Arrange").clicked() {
-                act = Some(Act::Do(Edit::Arrange {
-                    plate: plate.id.clone(),
-                    bed: [BED; 2],
-                    gap: GAP,
-                    margin: MARGIN,
-                }));
+            if ui.button("Arrange").clicked() {
+                todo = Some(Do::Act(Act::Do(self.arrange())));
             }
-            if !plate.objects.is_empty() && ui.button("Check").clicked() {
-                let revision = loaded.project.current_revision;
-                let settings = Settings::default();
-                let checks = Checks::start(engine, scene, revision, &self.plate, settings);
-                self.open_card(Card::Checks(checks));
+            if ui.button("Check").clicked() {
+                todo = Some(Do::Check);
             }
-            if !plate.objects.is_empty() && self.view.is_some() && ui.button("Measure").clicked() {
-                let revision = loaded.project.current_revision;
-                self.open_card(Card::Measure(Measure::new(&self.plate, revision)));
+            if self.view.is_some() && ui.button("Measure").clicked() {
+                todo = Some(Do::Measure);
             }
-            if !plate.objects.is_empty() && ui.button("Slice").clicked() {
-                self.open_card(Card::Slicing(Slicing::new(&self.plate)));
+            if ui.button("Slice").clicked() {
+                todo = Some(Do::Slice);
             }
         });
-        if self
-            .checks
-            .as_ref()
-            .is_some_and(|checks| checks.plate != self.plate)
-        {
-            self.checks = None;
-        }
-        self.measure = self.measure.take().filter(|m| m.plate == self.plate);
-        self.slicing = self.slicing.take().filter(|s| s.plate == self.plate);
-        if self.plate != before {
-            self.selected.clear();
-            self.draft = None;
-            ui.ctx().request_repaint();
-        }
-        act
+        todo
+    }
+
+    /// Goes to another plate. What's open is about the old one.
+    fn show_plate(&mut self, id: String) {
+        self.plate = id;
+        self.selected.clear();
+        self.draft = None;
+        self.close_other_cards();
+    }
+
+    /// Closes the cards that are about another plate than the one that's shown.
+    fn close_other_cards(&mut self) {
+        let plate = &self.plate;
+        self.checks = self.checks.take().filter(|open| open.plate == *plate);
+        self.measure = self.measure.take().filter(|open| open.plate == *plate);
+        self.slicing = self.slicing.take().filter(|open| open.plate == *plate);
     }
 
     fn show_body(&mut self, ui: &mut Ui, engine: &Engine, loaded: &Loaded) -> Option<Act> {
@@ -982,47 +999,6 @@ impl ProjectPage {
             self.dialog = Some(dialog);
         }
         act
-    }
-
-    fn shortcuts(&mut self, ui: &Ui, scene: &Scene<i64>) -> Option<Act> {
-        // While something is held, such as a part that's being dragged, only that can change it.
-        let held = ui.input(|input| input.pointer.any_down());
-        if held || self.dialog.is_some() || ui.ctx().egui_wants_keyboard_input() {
-            return None;
-        }
-        let pressed = |modifiers, key| {
-            let shortcut = KeyboardShortcut::new(modifiers, key);
-            ui.input_mut(|input| input.consume_shortcut(&shortcut))
-        };
-        // The longer one first, or the shorter one would use it up.
-        if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
-            || pressed(Modifiers::COMMAND, Key::Y)
-        {
-            return Some(Act::Redo);
-        }
-        if pressed(Modifiers::COMMAND, Key::Z) {
-            return Some(Act::Undo);
-        }
-        if pressed(Modifiers::COMMAND, Key::A) {
-            self.selected
-                .clone_from(&find_plate(scene, &self.plate).objects);
-        }
-        if pressed(Modifiers::NONE, Key::Escape) {
-            if self.measure.is_none() {
-                self.selected.clear();
-            } else if !self.measure.as_mut().is_some_and(Measure::clear) {
-                self.measure = None;
-            }
-        }
-        // While measuring, nothing shows which parts are picked, so no key should change them.
-        if self.selected.is_empty() || self.measure.is_some() {
-            return None;
-        }
-        let objects = self.selected.clone();
-        if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace) {
-            return Some(Act::Do(Edit::Delete { objects }));
-        }
-        pressed(Modifiers::COMMAND, Key::D).then(|| Act::Do(form::copy(objects)))
     }
 }
 

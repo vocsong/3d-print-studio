@@ -36,6 +36,8 @@ pub struct LibraryPage {
     bin: Option<Bin>,
     /// What just went there, so that it can come back at once.
     binned: Option<(ProjectId, String)>,
+    /// The user wants to type in the search box.
+    searching: bool,
 }
 
 /// What the screen shows, read again when something changes.
@@ -125,10 +127,7 @@ impl LibraryPage {
                     imports.choose(engine, choose_file, None, None);
                 }
                 if ui.button("New project").clicked() {
-                    self.dialog = Some(Dialog::NewProject {
-                        title: String::new(),
-                        problem: None,
-                    });
+                    self.ask_for_new();
                 }
                 let bin = self.loaded.as_ref().map_or(0, |loaded| loaded.bin);
                 if bin > 0 && ui.button(format!("Bin ({bin})")).clicked() {
@@ -151,6 +150,19 @@ impl LibraryPage {
     /// Goes from the bin to the projects, if it's open.
     pub fn close_bin(&mut self) {
         self.bin = None;
+    }
+
+    /// Asks for the name of a new project.
+    pub fn ask_for_new(&mut self) {
+        self.dialog = Some(Dialog::NewProject {
+            title: String::new(),
+            problem: None,
+        });
+    }
+
+    /// Lets the user type what they're looking for.
+    pub fn focus_search(&mut self) {
+        self.searching = true;
     }
 
     fn show_binned(&mut self, ui: &mut Ui, engine: &Engine) {
@@ -209,7 +221,10 @@ impl LibraryPage {
         let labels = self.loaded.as_ref().map(|loaded| loaded.labels.clone());
         let labels = labels.unwrap_or_default();
         ui.columns_const(|[search, collection, tag]| {
-            field(search, "Search", &mut self.filter.text, 200);
+            let words = field(search, "Search", &mut self.filter.text, 200);
+            if std::mem::take(&mut self.searching) {
+                words.request_focus();
+            }
             choose(
                 collection,
                 "Collection",
