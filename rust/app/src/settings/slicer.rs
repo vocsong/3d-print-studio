@@ -41,7 +41,8 @@ pub fn show(
         ui.horizontal_wrapped(|ui| {
             let mut choice = None;
             if ui.button("Choose its folder…").clicked() {
-                choice = choose_file(Choose::Folder).map(Some);
+                let title = "Choose the folder with Bambu Studio in it";
+                choice = choose_file(Choose::Folder(title)).map(Some);
             }
             if place.folder.is_some() && ui.button("Use the usual place").clicked() {
                 choice = Some(None);

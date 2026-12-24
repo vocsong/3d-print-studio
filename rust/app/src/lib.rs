@@ -1,6 +1,7 @@
 //! The desktop window. Product rules belong in crates that don't depend on this one,
 //! so they can be reused without a window.
 
+mod arrival;
 mod backups;
 mod closing;
 mod discover;
@@ -24,6 +25,7 @@ mod view;
 pub use engine::{Engine, Slicer, Wake};
 pub use reach::{LookAt, Reach};
 
+use arrival::{Arrival, Next};
 use backups::Backups;
 use closing::{Closing, Work, show_window};
 use discover::DiscoverPage;
@@ -37,14 +39,15 @@ use project::ProjectPage;
 use settings::SettingsPage;
 use std::{
     mem,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };
-use studio_core::{Error, JobId, ProjectId, RecordId};
+use studio_core::{Error, JobId, ProjectId, RecordId, finish_move};
+use studio_ops::{Place, Places};
 use studio_printer::View;
 
 pub const TITLE: &str = "Vocs 3D Studio";
@@ -60,8 +63,8 @@ pub enum Choose {
     PrintFile,
     /// A copy of a whole library.
     Backup,
-    /// Where the slicer is.
-    Folder,
+    /// A folder. This is what the system's window should say.
+    Folder(&'static str),
     /// Where to save something. `name` is only a suggestion.
     Save {
         name: String,
@@ -72,13 +75,16 @@ pub enum Choose {
 /// Asks the user for a file. Tests put their own in place of the system's window.
 pub type ChooseFile = Box<dyn FnMut(Choose) -> Option<PathBuf>>;
 
-/// Opens the library. That happens again after another one took its place.
-pub type OpenLibrary = Box<dyn FnMut() -> Result<Engine, Error>>;
+/// Opens the library in this folder. That happens again after another one took its place, or after
+/// it moved.
+pub type OpenLibrary = Box<dyn FnMut(&Path) -> Result<Engine, Error>>;
 
 /// What a screen wants the window to do next.
 enum Go {
     /// Closes the library and opens it again. Another one may be in its place then.
     StartOver,
+    /// The same, and it moves to this folder in between.
+    Move(PathBuf),
     Library,
     Discover,
     Settings,
@@ -133,7 +139,12 @@ enum Leaving {
 pub struct StudioApp {
     /// Or why the library couldn't be opened.
     engine: Result<Engine, String>,
+    places: Places,
     open: OpenLibrary,
+    /// There's no library yet, or it isn't there.
+    arrival: Option<Arrival>,
+    /// Where the library goes before it's opened again.
+    moving: Option<PathBuf>,
     /// Since when it has been waiting to open the library again.
     waiting: Option<Instant>,
     choose_file: ChooseFile,
@@ -164,13 +175,17 @@ pub struct StudioApp {
 impl StudioApp {
     pub fn new(
         context: &CreationContext<'_>,
-        mut open: OpenLibrary,
+        places: Places,
+        open: OpenLibrary,
         choose_file: ChooseFile,
     ) -> Self {
         theme::apply(&context.egui_ctx);
-        Self {
-            engine: open().map_err(|error| error.to_string()),
+        let mut app = Self {
+            engine: Err(String::new()),
+            places,
             open,
+            arrival: None,
+            moving: None,
             waiting: None,
             choose_file,
             library: library::LibraryPage::default(),
@@ -189,6 +204,64 @@ impl StudioApp {
             busy: (0, false),
             problems: Vec::new(),
             graphics: context.wgpu_render_state.clone(),
+        };
+        app.open_library();
+        app
+    }
+
+    /// Opens the library, if it's where it should be.
+    fn open_library(&mut self) {
+        let opened = self.try_to_open();
+        self.engine = opened.map_err(|error| error.to_string());
+    }
+
+    fn try_to_open(&mut self) -> Result<Engine, Error> {
+        self.arrival = None;
+        let folder = match self.places.look() {
+            Place::There(folder) => folder,
+            Place::New(folder) => {
+                self.arrival = Some(Arrival::new(folder));
+                return Err(Error::NotFound("library"));
+            }
+            Place::Gone(folder) => {
+                self.arrival = Some(Arrival::gone(folder));
+                return Err(Error::NotFound("library"));
+            }
+        };
+        let Some(to) = self.moving.clone() else {
+            return (self.open)(&folder);
+        };
+        let moved = finish_move(&folder, &to).and_then(|()| self.places.choose(&to));
+        let now = match moved {
+            // Something still uses it. See `open_again`.
+            Err(Error::InUse) => return Err(Error::InUse),
+            Err(error) => {
+                let text = format!("The library stays where it was. {error}");
+                self.problems.push(text);
+                folder
+            }
+            Ok(()) => to,
+        };
+        self.moving = None;
+        (self.open)(&now)
+    }
+
+    /// What the user said about where the library is.
+    fn arrive(&mut self, next: Next) {
+        match next {
+            Next::Again => self.open_library(),
+            Next::Use(folder) => {
+                let opened = (self.open)(&folder);
+                let opened = opened.and_then(|engine| {
+                    self.places.choose(&folder)?;
+                    Ok(engine)
+                });
+                match (opened, &mut self.arrival) {
+                    (Ok(engine), arrival) => (self.engine, *arrival) = (Ok(engine), None),
+                    (Err(error), Some(arrival)) => arrival.fail(&error),
+                    (Err(error), None) => self.engine = Err(error.to_string()),
+                }
+            }
         }
     }
 
@@ -262,7 +335,7 @@ impl StudioApp {
     /// A question to a service can't be taken back, and until it's over the old library stays open.
     fn open_again(&mut self) {
         let patient = self.waiting.is_some_and(|since| since.elapsed() < PATIENCE);
-        let opened = (self.open)();
+        let opened = self.try_to_open();
         if patient && matches!(opened, Err(Error::InUse)) {
             return;
         }
@@ -274,6 +347,11 @@ impl StudioApp {
         let new = |id| Box::new(ProjectPage::new(id, self.graphics.clone()));
         let page = match to {
             Go::StartOver => {
+                self.start_over();
+                return;
+            }
+            Go::Move(to) => {
+                self.moving = Some(to);
                 self.start_over();
                 return;
             }
@@ -346,6 +424,13 @@ impl eframe::App for StudioApp {
                 ui.weak("Something that was sent before has to come back first. That can take a minute.");
             });
             ui.ctx().request_repaint_after(Duration::from_millis(250));
+            return;
+        }
+        if let Some(arrival) = &mut self.arrival {
+            if let Some(next) = arrival.show(ui, &mut self.choose_file) {
+                self.arrive(next);
+                ui.ctx().request_repaint();
+            }
             return;
         }
         let engine = match &self.engine {
@@ -457,8 +542,8 @@ impl eframe::App for StudioApp {
                 }
                 Page::Settings(settings) => {
                     let page = ScrollArea::vertical().auto_shrink(false);
-                    let backups = &mut self.backups;
-                    page.show(ui, |ui| settings.show(ui, engine, backups, choose));
+                    let (backups, places) = (&mut self.backups, &self.places);
+                    page.show(ui, |ui| settings.show(ui, engine, places, backups, choose));
                     None
                 }
                 Page::History(history) => {

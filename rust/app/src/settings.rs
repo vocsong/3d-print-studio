@@ -18,6 +18,7 @@ use library::LibraryFacts;
 use meshy::MeshyForm;
 use report::ReportForm;
 use studio_core::Secret;
+use studio_ops::Places;
 use studio_providers::{Connection, MOST_KEY, Service};
 
 #[derive(Default)]
@@ -75,10 +76,11 @@ impl SettingsPage {
         &mut self,
         ui: &mut Ui,
         engine: &Engine,
+        places: &Places,
         backups: &mut Backups,
         choose_file: &mut ChooseFile,
     ) {
-        self.load(engine);
+        self.load(engine, places);
         ui.heading("Settings");
         ui.add_space(6.0);
         ui.strong("Your library");
@@ -139,13 +141,13 @@ impl SettingsPage {
         });
     }
 
-    fn load(&mut self, engine: &Engine) {
+    fn load(&mut self, engine: &Engine, places: &Places) {
         let changes = engine.changes();
         if self.changes == Some(changes) {
             return;
         }
         self.changes = Some(changes);
-        match LibraryFacts::read(engine) {
+        match LibraryFacts::read(engine, places) {
             Ok(library) => self.library = Some(library),
             Err(error) => self.problem = Some(error.to_string()),
         }

@@ -12,16 +12,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const NEW: &str = "new-library";
-const OLD: &str = "old-libraries";
+pub(crate) const NEW: &str = "new-library";
+pub(crate) const OLD: &str = "old-libraries";
 /// In a new library that's complete. It says what the old one will be called.
 const READY: &str = "ready";
 /// In a new library that was an old one before. It says what that was called.
 const WAS: &str = "was";
-const DATABASE: &str = "studio.sqlite3";
-const FILES: &str = "assets";
+pub(crate) const DATABASE: &str = "studio.sqlite3";
+pub(crate) const FILES: &str = "assets";
 /// What SQLite keeps next to a database.
-const BESIDE: [&str; 3] = ["-wal", "-shm", "-journal"];
+pub(crate) const BESIDE: [&str; 3] = ["-wal", "-shm", "-journal"];
 const RESTORED: &str = "This library was restored from a backup, so it didn't go on.";
 
 /// A library that isn't used any more.
@@ -63,7 +63,7 @@ fn put_back(new: &Path) -> Result<(), Error> {
     Ok(fs::remove_dir_all(new)?)
 }
 
-fn remove_file(path: &Path) -> Result<(), Error> {
+pub(crate) fn remove_file(path: &Path) -> Result<(), Error> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
         _ => Ok(()),
@@ -79,7 +79,7 @@ fn is_name(text: &str) -> bool {
         && text.ends_with(|c: char| c.is_ascii_digit())
 }
 
-fn beside(path: &Path, ending: &str) -> PathBuf {
+pub(crate) fn beside(path: &Path, ending: &str) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_owned();
     name.push(ending);
     path.with_file_name(name)
@@ -300,7 +300,7 @@ impl Store {
     }
 
     /// Whether the database is sound and every file is there, with the right size.
-    fn check_all(&self) -> Result<(), Error> {
+    pub(crate) fn check_all(&self) -> Result<(), Error> {
         let db = self.db()?;
         let sound: String = db.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
         let strays = db

@@ -15,7 +15,7 @@ use std::{
 };
 use studio_app::{Choose, ChooseFile, Engine, StudioApp, TITLE};
 use studio_core::{Error, Store};
-use studio_ops::Log;
+use studio_ops::{Log, Places, closed, watch};
 use studio_worker::{Failure, Output, WORKER_FLAG, Worker, run_worker};
 
 /// Opens the window, waits until it has drawn, then closes it. Tests and installers use this
@@ -32,25 +32,20 @@ struct WindowCheck<'a> {
     frames: &'a Cell<u32>,
 }
 
-/// The app, and a note about it each time it closes.
-struct Noted {
-    app: StudioApp,
-    log: Option<Log>,
-}
+/// The app, and a note in the log when it closes.
+struct Noted(StudioApp);
 
 impl eframe::App for Noted {
     fn logic(&mut self, context: &egui::Context, frame: &mut eframe::Frame) {
-        self.app.logic(context, frame);
+        self.0.logic(context, frame);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.app.ui(ui, frame);
+        self.0.ui(ui, frame);
     }
 
     fn on_exit(&mut self) {
-        if let Some(log) = &self.log {
-            log.closed();
-        }
+        closed();
     }
 }
 
@@ -121,7 +116,7 @@ fn show_window(check: bool) -> eframe::Result {
                 #[cfg(target_os = "macos")]
                 mac::ask_before_quitting(&context.egui_ctx, Arc::new(true.into()));
                 Ok(Box::new(WindowCheck {
-                    app: open(context, Some(folder.clone()), None),
+                    app: open(context, Places::fixed(folder.clone())),
                     frames: &frames,
                 }))
             }),
@@ -136,22 +131,24 @@ fn show_window(check: bool) -> eframe::Result {
         println!("window drew");
         return Ok(());
     }
-    let folder = env::var_os(DATA_FOLDER)
-        .filter(|folder| !folder.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| Some(app_data()?.join(TITLE)));
-    let log = folder.as_deref().map(Log::new);
-    if let Some(log) = &log {
-        log.watch();
-    }
+    let given = env::var_os(DATA_FOLDER).filter(|folder| !folder.is_empty());
+    let places = match (given, app_data()) {
+        (Some(folder), _) => Places::fixed(folder.into()),
+        (None, Some(data)) => Places::new(data.join(TITLE)),
+        (None, None) => {
+            eprintln!("this computer has no folder for app data");
+            std::process::exit(1);
+        }
+    };
+    watch();
     eframe::run_native(
         TITLE,
         options,
         Box::new(|context| {
-            let app = open(context, folder, log.clone());
+            let app = open(context, places);
             #[cfg(target_os = "macos")]
             mac::ask_before_quitting(&context.egui_ctx, app.asks());
-            Ok(Box::new(Noted { app, log }))
+            Ok(Box::new(Noted(app)))
         }),
     )
 }
@@ -176,26 +173,20 @@ fn app_data() -> Option<PathBuf> {
     folder.is_absolute().then_some(folder)
 }
 
-fn open(
-    context: &eframe::CreationContext<'_>,
-    folder: Option<PathBuf>,
-    log: Option<Log>,
-) -> StudioApp {
+fn open(context: &eframe::CreationContext<'_>, places: Places) -> StudioApp {
     let egui = context.egui_ctx.clone();
-    let start = move || {
-        let folder = folder.as_ref();
-        let store = Store::open(folder.ok_or(Error::NotFound("folder for app data"))?)?;
+    let start = move |folder: &Path| {
+        let store = Store::open(folder)?;
         let context = egui.clone();
         let wake = Arc::new(move || context.request_repaint());
         let slicer = env::var_os(SLICER_FOLDER).filter(|folder| !folder.is_empty());
         let slicer = slicer.map(PathBuf::from);
         Engine::start(store, Worker::this_program()?, slicer, wake)
     };
-    let engine = Box::new(move || {
-        let Some(log) = &log else { return start() };
-        // Another library may be in its place now.
-        log.closed();
-        let engine = start();
+    let engine = Box::new(move |folder: &Path| {
+        // Another library may be there now, or it's in another place.
+        closed();
+        let (log, engine) = (Log::new(folder), start(folder));
         match &engine {
             Ok(_) => log.opened(),
             // Then another window has it open, and the log is that one's.
@@ -235,9 +226,7 @@ fn open(
                 .set_title("Restore a backup")
                 .add_filter("Studio backups", &[studio_ops::BACKUP_ENDING])
                 .pick_file(),
-            Choose::Folder => window
-                .set_title("Choose the folder with Bambu Studio in it")
-                .pick_folder(),
+            Choose::Folder(title) => window.set_title(title).pick_folder(),
             Choose::Save { name, ending } => window
                 .set_title("Save")
                 .add_filter(kind_of_file(ending), &[ending])
@@ -245,5 +234,5 @@ fn open(
                 .save_file(),
         }
     });
-    StudioApp::new(context, engine, choose_file)
+    StudioApp::new(context, places, engine, choose_file)
 }

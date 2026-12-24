@@ -70,7 +70,8 @@ pub fn file_size(bytes: u64) -> String {
     match bytes {
         0..1024 => format!("{bytes} bytes"),
         1024..1_048_576 => format!("{:.0} KB", bytes as f64 / 1024.0),
-        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
+        1_048_576..1_073_741_824 => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
+        _ => format!("{:.1} GB", bytes as f64 / 1_073_741_824.0),
     }
 }
 
@@ -193,8 +194,8 @@ mod tests {
             ["0", "999", "1,000", "1,234,567"]
         );
         assert_eq!(
-            [12, 2048, 5_452_595].map(file_size),
-            ["12 bytes", "2 KB", "5.2 MB"]
+            [12, 2048, 5_452_595, 470_534_000_000].map(file_size),
+            ["12 bytes", "2 KB", "5.2 MB", "438.2 GB"]
         );
     }
 }

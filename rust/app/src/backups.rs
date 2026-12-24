@@ -3,21 +3,24 @@
 
 use crate::{
     Choose, ChooseFile, Go,
+    arrival::{free_at, pick},
     engine::{Engine, Working},
     text::{ago, file_size, plural, today},
     theme::{self, main_button},
 };
 use eframe::egui::{Id, Modal, ProgressBar, Ui};
 use std::{
+    mem,
     path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
 };
-use studio_core::{Error, OldLibrary, Store, Unused};
+use studio_core::{Error, OldLibrary, Store, Unused, delete_library};
 use studio_ops::{
-    BACKUP_ENDING, BackupFacts, backup_name, go_back, look_at_backup, restore_backup, write_backup,
+    BACKUP_ENDING, BackupFacts, Room, backup_name, go_back, look_at_backup, restore_backup,
+    write_backup,
 };
 
 #[derive(Default)]
@@ -28,6 +31,18 @@ pub struct Backups {
     asking: Option<Asking>,
     /// Another library is ready to be used.
     ready: Option<bool>,
+    moving: Moving,
+}
+
+/// Where the library goes, if it does.
+#[derive(Default)]
+enum Moving {
+    #[default]
+    No,
+    /// Its files are being copied there.
+    Copying(PathBuf),
+    /// Only the last step is left.
+    Ready(PathBuf),
 }
 
 /// What's going on.
@@ -50,6 +65,9 @@ enum Asking {
     Delete(OldLibrary),
     /// Files that nothing uses.
     Tidy(Unused),
+    Move(PathBuf),
+    /// A library that was there before it moved.
+    Before(PathBuf),
 }
 
 /// When a library was replaced, such as `2026-12-24 12:35`. Its name also has seconds, and no colons
@@ -75,7 +93,8 @@ impl Steps {
 impl Backups {
     /// Whether something is going on, or waits for the user.
     pub fn is_busy(&self) -> bool {
-        self.now.is_some() || self.asking.is_some()
+        let moving = matches!(self.moving, Moving::Ready(_));
+        self.now.is_some() || self.asking.is_some() || moving || self.ready == Some(true)
     }
 
     fn start(
@@ -150,6 +169,36 @@ impl Backups {
         self.asking = Some(Asking::Delete(old));
     }
 
+    /// Lets the user pick another folder for the library, and asks whether it should go there.
+    pub fn choose_place(&mut self, engine: &Engine, choose_file: &mut ChooseFile) {
+        self.ended = None;
+        let picked = match pick(choose_file) {
+            None => return,
+            Some(Ok(Room::Free(folder))) => Ok(folder),
+            Some(Ok(Room::Library(folder))) => Err(format!(
+                "There's a library in {} already. Pick another folder.",
+                folder.display()
+            )),
+            Some(Err(error)) => Err(error.to_string()),
+        };
+        let inside = |folder: &PathBuf| {
+            let whole = folder.ancestors().find_map(|f| f.canonicalize().ok());
+            whole.is_some_and(|folder| folder.starts_with(engine.store.root()))
+        };
+        match picked {
+            Ok(folder) if inside(&folder) => {
+                let text = "That's inside the library. Pick another folder.";
+                self.ended = Some(Err(text.to_owned()));
+            }
+            Ok(folder) => self.asking = Some(Asking::Move(folder)),
+            Err(problem) => self.ended = Some(Err(problem)),
+        }
+    }
+
+    pub fn ask_to_delete_before(&mut self, folder: PathBuf) {
+        self.asking = Some(Asking::Before(folder));
+    }
+
     pub fn ask_to_tidy(&mut self, unused: Unused) {
         self.asking = Some(Asking::Tidy(unused));
     }
@@ -157,6 +206,10 @@ impl Backups {
     /// Notices when it's done.
     pub fn receive(&mut self) {
         if let Some(answer) = self.now.as_ref().and_then(|now| now.work.answer()) {
+            self.moving = match (mem::take(&mut self.moving), &answer) {
+                (Moving::Copying(to), Ok(_)) => Moving::Ready(to),
+                _ => Moving::No,
+            };
             (self.now, self.ended, self.ready) = (None, Some(answer), None);
         }
     }
@@ -193,7 +246,7 @@ impl Backups {
                     .request_repaint_after(std::time::Duration::from_millis(200));
             });
             if stop {
-                self.now = None;
+                (self.now, self.moving) = (None, Moving::No);
             }
         }
         if let Some(ended) = &self.ended {
@@ -208,6 +261,20 @@ impl Backups {
             });
             if seen {
                 self.ended = None;
+            }
+        }
+        if let Moving::Ready(to) = &self.moving {
+            let mut stay = false;
+            theme::card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label("Your library can move now. Studio has to start over for that.");
+                if main_button(ui, "Move it now").clicked() {
+                    go = Some(Go::Move(to.clone()));
+                }
+                stay = ui.button("Leave it here").clicked();
+            });
+            if stay {
+                self.moving = Moving::No;
             }
         }
         if ready && self.now.is_none() {
@@ -269,6 +336,27 @@ impl Backups {
                     ));
                     "Delete them"
                 }
+                Asking::Move(to) => {
+                    ui.strong("Move your library?");
+                    ui.label(format!("It goes to {}.", to.display()));
+                    let free = free_at(to).map(file_size);
+                    ui.weak(free.map_or(String::new(), |free| format!("There's {free} free.")));
+                    ui.label(
+                        "Studio copies everything first, and you can go on working. Then it starts \
+                         over with the library in its new place. The one that's here now stays \
+                         until you delete it.",
+                    );
+                    "Move it"
+                }
+                Asking::Before(folder) => {
+                    ui.strong("Delete the library from before it moved?");
+                    ui.label(format!(
+                        "It's in {}. Your library isn't there any more, and nothing uses this one. \
+                         There's no way back.",
+                        folder.display()
+                    ));
+                    "Delete it for good"
+                }
             };
             let mut choice = None;
             ui.horizontal(|ui| {
@@ -304,6 +392,24 @@ impl Backups {
                     let gone = store.delete_unused()?;
                     let (files, size) = (plural(gone.files, "file"), file_size(gone.bytes));
                     Ok(format!("Studio deleted {files} of {size}."))
+                });
+            }
+            (Some(true), Asking::Move(to)) => {
+                self.moving = Moving::Copying(to.clone());
+                self.start(
+                    engine,
+                    "Copying your library…",
+                    move |store, steps, check| {
+                        let progress = |done, all| steps.set(done, all);
+                        store.copy_files(&to, &progress, check)?;
+                        Ok("Everything is copied.".to_owned())
+                    },
+                );
+            }
+            (Some(true), Asking::Before(folder)) => {
+                self.start(engine, "Deleting the old library…", move |_, _, _| {
+                    delete_library(&folder)?;
+                    Ok("The old library is gone.".to_owned())
                 });
             }
             (None, asking) if !shown.should_close() => self.asking = Some(asking),

@@ -9,7 +9,9 @@ use crate::{
     theme::{self, named_button},
 };
 use eframe::egui::Ui;
+use std::path::PathBuf;
 use studio_core::{Error, OldLibrary, Unused};
+use studio_ops::Places;
 
 pub struct LibraryFacts {
     files: usize,
@@ -18,10 +20,13 @@ pub struct LibraryFacts {
     /// Stored files that nothing uses. Counting them can take a moment.
     counting: Working<Unused>,
     unused: Unused,
+    can_move: bool,
+    /// Libraries that are still where this one was before it moved.
+    before: Vec<PathBuf>,
 }
 
 impl LibraryFacts {
-    pub fn read(engine: &Engine) -> Result<Self, Error> {
+    pub fn read(engine: &Engine, places: &Places) -> Result<Self, Error> {
         let files = engine.store.files()?;
         Ok(Self {
             files: files.len(),
@@ -29,6 +34,8 @@ impl LibraryFacts {
             old: engine.store.old_libraries()?,
             counting: engine.count_unused(),
             unused: Unused::default(),
+            can_move: !places.is_fixed(),
+            before: places.before(),
         })
     }
 
@@ -55,7 +62,23 @@ impl LibraryFacts {
                 let database = place.join("studio.sqlite3");
                 *problem = reveal(&database).err().map(|error| error.to_string());
             }
+            let button = eframe::egui::Button::new("Move it…");
+            if self.can_move && ui.add_enabled(!backups.is_busy(), button).clicked() {
+                backups.choose_place(engine, choose_file);
+            }
         });
+        for before in &self.before {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!(
+                    "One from before it moved is still in {}.",
+                    before.display()
+                ));
+                let button = eframe::egui::Button::new("Delete that one…");
+                if ui.add_enabled(!backups.is_busy(), button).clicked() {
+                    backups.ask_to_delete_before(before.clone());
+                }
+            });
+        }
         if let Some(Ok(unused)) = self.counting.answer() {
             self.unused = unused;
         }

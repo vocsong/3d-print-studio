@@ -15,6 +15,7 @@ use std::{
 };
 use studio_app::{Choose, Engine, StudioApp, Wake};
 use studio_core::Store;
+use studio_ops::Places;
 use studio_reference::repository;
 use studio_slicer::{SLICE, SliceRequest, made_up_slice, queue_slice, save_slice};
 use studio_worker::{Limits, Worker};
@@ -83,24 +84,32 @@ pub fn open_with(
 /// The same, for a library that's closed and opened again in between.
 pub fn open_often(
     folder: &Path,
+    start: impl FnMut(Store, Worker, Wake) -> Result<Engine, studio_core::Error> + 'static,
+) -> (Window, Picked) {
+    open_somewhere(Places::fixed(folder.to_owned()), start)
+}
+
+/// The same, for a library that isn't always in the same place.
+pub fn open_somewhere(
+    places: Places,
     mut start: impl FnMut(Store, Worker, Wake) -> Result<Engine, studio_core::Error> + 'static,
 ) -> (Window, Picked) {
     let picked = Picked::default();
-    let (choice, folder) = (picked.clone(), folder.to_owned());
+    let choice = picked.clone();
     let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let harness = Harness::builder()
         .with_size([1280.0, 800.0])
         .wgpu()
         .build_eframe(move |context| {
             let egui = context.egui_ctx.clone();
-            let engine = move || {
+            let engine = move |folder: &Path| {
                 let worker = Worker {
                     program: env!("CARGO_BIN_EXE_vocs-3d-studio").into(),
                     limits: Limits::default(),
                 };
                 let egui = egui.clone();
                 let wake = Arc::new(move || egui.request_repaint());
-                Store::open(&folder).and_then(|store| start(store, worker, wake))
+                Store::open(folder).and_then(|store| start(store, worker, wake))
             };
             let choose = Box::new(move |kind| {
                 let path = choice.lock().unwrap().take()?;
@@ -109,7 +118,7 @@ pub fn open_often(
                     _ => Some(path),
                 }
             });
-            StudioApp::new(context, Box::new(engine), choose)
+            StudioApp::new(context, places, Box::new(engine), choose)
         });
     let window = Window {
         harness,
