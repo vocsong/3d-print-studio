@@ -1,85 +1,198 @@
 //! Level faces that look down and have nothing between them and the bed. They'd be printed in the
 //! air.
 
-use crate::{boxes::Boxes, surface::Placed};
+use crate::{
+    distance::middle,
+    groups::Groups,
+    relation::{Point, Triangle},
+    surface::Placed,
+};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, ops::ControlFlow};
+use std::{collections::HashMap, ops::ControlFlow};
 use studio_mesh::{Mesh, Transform};
 
+/// A face still counts as level if its corners differ this much in height. Turning a part leaves
+/// tiny differences, and files round their numbers.
+pub const LEVEL: f64 = 0.001;
 /// Something this close to the line straight down counts as in the way. Rounding could make the
 /// line slip through between two triangles otherwise.
 const CLOSE: f64 = 1e-6;
+/// How many places of one face are looked at, about, and how much each of them stands for at
+/// least, in square millimetres.
+const LOOKS: f64 = 600.0;
+const LEAST: f64 = 0.2;
 
 /// Faces at one height that touch each other.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Overhang {
+    /// In order.
     pub triangles: Vec<u32>,
+    /// The piece of the part that it belongs to.
+    pub piece: usize,
     /// Above the bed.
     pub height: f64,
-    /// In square millimetres.
+    /// How much of it has nothing below it, in square millimetres. That's an estimate unless it's
+    /// all of it.
     pub area: f64,
+    /// All of it has nothing below it.
+    pub whole: bool,
 }
 
-/// Looks at the parts of a plate, each with its mesh and place. `floor` is as high as the first
-/// layer goes: what's lower than that rests on the bed. Only parts for which `solid` is true have
-/// an outside to look at.
+/// A part to look at.
+pub struct Part<'a> {
+    pub mesh: &'a Mesh,
+    pub place: &'a Transform,
+    pub placed: &'a Placed,
+    /// Which piece each triangle is in.
+    pub pieces: &'a [u32],
+    /// It has an outside. Without one, there's no telling which faces look down.
+    pub solid: bool,
+}
+
+/// Looks at the parts of a plate. `floor` is as high as the first layer goes: what's lower than
+/// that rests on the bed. Faces of which less than `least` square millimetres hang are left out.
 pub fn overhangs<E>(
-    parts: &[(&Mesh, &Transform, &Placed, bool)],
+    parts: &[Part<'_>],
     floor: f64,
+    least: f64,
     check: &dyn Fn() -> Result<(), E>,
 ) -> Result<Vec<Vec<Overhang>>, E> {
     let mut found = Vec::new();
-    for (own, (mesh, place, placed, solid)) in parts.iter().enumerate() {
-        let mut open = Vec::new();
-        if *solid {
-            for (number, corners) in (0u32..).zip(&placed.triangles) {
-                if number.is_multiple_of(256) {
-                    check()?;
-                }
-                let Some((height, area)) = facing_down(corners, place.mirrors()) else {
-                    continue;
-                };
-                let middle = [0, 1].map(|axis| corners.iter().map(|c| c[axis]).sum::<f64>() / 3.0);
-                let clear = height > floor
-                    && parts.iter().enumerate().all(|(other, (_, _, below, _))| {
-                        let but = (other == own).then_some(number);
-                        is_clear(&below.triangles, &below.boxes, middle, height, but)
+    for (own, part) in parts.iter().enumerate() {
+        check()?;
+        let mut hanging = Vec::new();
+        if part.solid {
+            for mut face in faces(part, floor) {
+                let (mut clear, mut whole) = (0.0, true);
+                for (number, (place, area)) in face.looks(part).into_iter().enumerate() {
+                    if number.is_multiple_of(64) {
+                        check()?;
+                    }
+                    let free = parts.iter().enumerate().all(|(other, below)| {
+                        let own = other == own;
+                        let itself = |number| own && face.triangles.binary_search(&number).is_ok();
+                        is_clear(below.placed, place, face.height, itself)
                     });
-                if clear {
-                    open.push((number, height, area));
+                    clear += if free { area } else { 0.0 };
+                    whole &= free;
+                }
+                face.whole = whole;
+                if !whole {
+                    face.area = clear;
+                }
+                if face.area >= least {
+                    hanging.push(face);
                 }
             }
         }
-        found.push(together(mesh, &open));
+        found.push(hanging);
     }
     Ok(found)
 }
 
 /// How high a level face is and how large, if it looks down.
-fn facing_down([a, b, c]: &[[f64; 3]; 3], mirrored: bool) -> Option<(f64, f64)> {
-    if a[2] != b[2] || b[2] != c[2] {
+fn facing_down([a, b, c]: &Triangle, mirrored: bool) -> Option<(f64, f64)> {
+    let (low, high) = (a[2].min(b[2]).min(c[2]), a[2].max(b[2]).max(c[2]));
+    if high - low > LEVEL {
         return None;
     }
     let twice = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     let twice = if mirrored { -twice } else { twice };
-    (twice < 0.0).then_some((a[2], -twice / 2.0))
+    (twice < 0.0).then_some((low, -twice / 2.0))
+}
+
+/// The level faces above the first layer that look down, whatever is below them. Triangles of one
+/// piece that share corners are one face.
+fn faces(part: &Part<'_>, floor: f64) -> Vec<Overhang> {
+    let mut level = Vec::new();
+    for (number, corners) in (0u32..).zip(&part.placed.triangles) {
+        let down = facing_down(corners, part.place.mirrors());
+        if let Some((height, area)) = down.filter(|(height, _)| *height > floor) {
+            level.push((number, height, area));
+        }
+    }
+    let mut groups = Groups::new(level.len());
+    let mut corners: HashMap<(u32, u32), usize> = HashMap::new();
+    for (position, (number, ..)) in level.iter().enumerate() {
+        let piece = part.pieces[*number as usize];
+        for corner in part.mesh.triangles()[*number as usize] {
+            if let Some(other) = corners.insert((piece, corner), position) {
+                groups.join(position, other);
+            }
+        }
+    }
+    let mut found: Vec<Overhang> = Vec::new();
+    let mut numbers: HashMap<usize, usize> = HashMap::new();
+    for (position, (number, height, area)) in level.iter().enumerate() {
+        let face = *numbers.entry(groups.root(position)).or_insert_with(|| {
+            found.push(Overhang {
+                triangles: Vec::new(),
+                piece: part.pieces[*number as usize] as usize,
+                height: *height,
+                area: 0.0,
+                whole: true,
+            });
+            found.len() - 1
+        });
+        found[face].triangles.push(*number);
+        found[face].height = found[face].height.min(*height);
+        found[face].area += area;
+    }
+    found
+}
+
+impl Overhang {
+    /// Places all over the face, each with the area it stands for. A small triangle is looked at
+    /// in the middle, a large one in several places, and of very many only some are looked at.
+    fn looks(&self, part: &Part<'_>) -> Vec<([f64; 2], f64)> {
+        let each = (self.area / LOOKS).max(LEAST);
+        let many = self.triangles.len() as f64 > LOOKS;
+        let (mut looks, mut waiting) = (Vec::new(), each / 2.0);
+        for triangle in &self.triangles {
+            let corners = &part.placed.triangles[*triangle as usize];
+            let area = facing_down(corners, part.place.mirrors()).map_or(0.0, |(_, area)| area);
+            let (count, share) = if many {
+                waiting += area;
+                let count = (waiting / each) as usize;
+                waiting -= count as f64 * each;
+                (count, each)
+            } else {
+                let count = (area / each).ceil().max(1.0);
+                (count as usize, area / count)
+            };
+            looks.extend((0..count).map(|number| (spread(corners, number), share)));
+        }
+        looks
+    }
+}
+
+/// Places in a triangle that are spread evenly, however many there are. The first is the middle.
+fn spread(triangle: &Triangle, number: usize) -> [f64; 2] {
+    if number == 0 {
+        let [x, y, _] = middle(triangle);
+        return [x, y];
+    }
+    // Steps that never repeat and fill a square evenly. The far half of the square is folded back
+    // onto the triangle.
+    let step = |by: f64| (0.5 + number as f64 * by).fract();
+    let (mut s, mut t) = (step(0.754_877_666_246_692_7), step(0.569_840_290_998_053_2));
+    if s + t > 1.0 {
+        (s, t) = (1.0 - s, 1.0 - t);
+    }
+    let [a, b, c] = triangle;
+    [0, 1].map(|axis| a[axis] + s * (b[axis] - a[axis]) + t * (c[axis] - a[axis]))
 }
 
 /// Whether nothing is between a place and the bed, apart from the face it's on.
-fn is_clear(
-    triangles: &[[[f64; 3]; 3]],
-    boxes: &Boxes,
-    middle: [f64; 2],
-    height: f64,
-    but: Option<u32>,
-) -> bool {
-    let [x, y] = middle;
+fn is_clear(below: &Placed, place: [f64; 2], height: f64, itself: impl Fn(u32) -> bool) -> bool {
+    let [x, y] = place;
+    let top = height + LEVEL;
     let low = [x - CLOSE, y - CLOSE, 0.0];
-    let high = [x + CLOSE, y + CLOSE, height + CLOSE];
-    let blocked = boxes.meeting(low, high, &mut |number| {
-        let there = Some(number) != but && blocks(&triangles[number as usize], middle, height);
-        if there {
+    let high = [x + CLOSE, y + CLOSE, top];
+    let blocked = below.boxes.meeting(low, high, &mut |number| {
+        let triangle = &below.triangles[number as usize];
+        if blocks(triangle, place, top) && !itself(number) {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
@@ -89,8 +202,8 @@ fn is_clear(
 }
 
 /// Whether a triangle is on the way straight down from here.
-fn blocks(triangle: &[[f64; 3]; 3], [x, y]: [f64; 2], height: f64) -> bool {
-    let flat = triangle.map(|corner| [corner[0] - x, corner[1] - y]);
+fn blocks(triangle: &Triangle, [x, y]: [f64; 2], height: f64) -> bool {
+    let flat = triangle.map(|corner: Point| [corner[0] - x, corner[1] - y]);
     let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
     let shares = [(1, 2), (2, 0), (0, 1)].map(|(i, j)| cross(flat[i], flat[j]));
     let whole: f64 = shares.iter().sum();
@@ -99,7 +212,7 @@ fn blocks(triangle: &[[f64; 3]; 3], [x, y]: [f64; 2], height: f64) -> bool {
         let there = (0..3)
             .map(|i| shares[i] / whole * triangle[i][2])
             .sum::<f64>();
-        return there <= height + CLOSE;
+        return there <= height;
     }
     // It may still pass a side closely, or the triangle stands upright.
     [(0, 1), (1, 2), (2, 0)].into_iter().any(|(i, j)| {
@@ -118,40 +231,6 @@ fn blocks(triangle: &[[f64; 3]; 3], [x, y]: [f64; 2], height: f64) -> bool {
         } else {
             one.min(other)
         };
-        near[0].hypot(near[1]) <= CLOSE && there <= height + CLOSE
+        near[0].hypot(near[1]) <= CLOSE && there <= height
     })
-}
-
-/// Joins faces that share corners and are at the same height.
-fn together(mesh: &Mesh, open: &[(u32, f64, f64)]) -> Vec<Overhang> {
-    let mut group: Vec<usize> = (0..open.len()).collect();
-    fn root(group: &mut [usize], mut item: usize) -> usize {
-        while group[item] != item {
-            group[item] = group[group[item]];
-            item = group[item];
-        }
-        item
-    }
-    let mut corners: BTreeMap<u32, usize> = BTreeMap::new();
-    for (position, (number, ..)) in open.iter().enumerate() {
-        for corner in mesh.triangles()[*number as usize] {
-            if let Some(other) = corners.insert(corner, position) {
-                let (a, b) = (root(&mut group, position), root(&mut group, other));
-                group[a.max(b)] = a.min(b);
-            }
-        }
-    }
-    let mut found: BTreeMap<usize, Overhang> = BTreeMap::new();
-    for (position, (number, height, area)) in open.iter().enumerate() {
-        let face = found
-            .entry(root(&mut group, position))
-            .or_insert_with(|| Overhang {
-                triangles: Vec::new(),
-                height: *height,
-                area: 0.0,
-            });
-        face.triangles.push(*number);
-        face.area += area;
-    }
-    found.into_values().collect()
 }

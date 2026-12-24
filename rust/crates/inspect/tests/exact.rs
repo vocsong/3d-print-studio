@@ -319,6 +319,72 @@ fn every_triangle_belongs_to_the_side_it_was_made_from() {
     assert_eq!(solid.side_of(point), None);
 }
 
+/// The triangles of a part that was made from dimensions have flat sides where it's round. Where a
+/// hole cuts those off, their corners aren't on the real surface.
+#[test]
+fn every_place_on_a_part_with_a_hole_across_it_is_exact() {
+    let base = Base::Cylinder {
+        diameter: 20.0,
+        height: 30.0,
+    };
+    let middle = build(&Recipe::new(base)).unwrap().bounds();
+    let middle = [0, 1, 2].map(|axis| f64::midpoint(middle.min[axis], middle.max[axis]));
+    let recipe = Recipe {
+        base,
+        edges: None,
+        holes: vec![Holes {
+            start: [middle[0] - 20.0, middle[1], middle[2]],
+            direction: [1.0, 0.0, 0.0],
+            diameter: 6.0,
+            depth: 40.0,
+            count: 1,
+            step: [0.0; 3],
+        }],
+    };
+    let solid = build_exact(&recipe).unwrap().remove(0);
+    let surface = Surface::new(Arc::new(build(&recipe).unwrap()));
+    let mut kinds = [0; 3];
+    for triangle in 0..surface.mesh().triangles().len() as u32 {
+        let corners = surface.corners(triangle, &Transform::IDENTITY);
+        let (out, at) = facing(corners);
+        let found = solid.side_of(corners);
+        let found = found.unwrap_or_else(|| panic!("nothing exact at {at}"));
+        match found.form {
+            studio_cad::SideForm::Flat { .. } => {
+                assert!(out.z.abs() > 0.999, "{at} isn't on an end");
+                close(found.area, PI * 100.0, 1e-9);
+                assert_eq!(found.openings, 0);
+                kinds[0] += 1;
+            }
+            studio_cad::SideForm::Round {
+                radius,
+                length,
+                whole,
+                hollow,
+                ..
+            } => {
+                let away = (at.x - middle[0]).hypot(at.y - middle[1]);
+                assert_eq!(hollow, away < 9.9, "{at}");
+                close(radius, if hollow { 3.0 } else { 10.0 }, 1e-12);
+                close(length, if hollow { 20.0 } else { 30.0 }, 1e-6);
+                assert!(whole);
+                kinds[1 + usize::from(hollow)] += 1;
+            }
+            studio_cad::SideForm::Other => panic!("{at}"),
+        }
+        // The triangles say about the same.
+        let rough = side(&surface, triangle, &Transform::IDENTITY).map(|found| found.side.form);
+        match rough {
+            Some(Form::Round { radius, hollow, .. }) => {
+                close(radius, if hollow { 3.0 } else { 10.0 }, 1e-3);
+            }
+            Some(Form::Flat { .. }) => assert!(out.z.abs() > 0.999, "{at} isn't flat"),
+            other => assert_eq!(other, None),
+        }
+    }
+    assert!(kinds.iter().all(|kind| *kind > 60), "{kinds:?}");
+}
+
 #[test]
 fn what_has_no_exact_numbers_says_why() {
     let library = Library::new();

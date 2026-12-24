@@ -126,11 +126,17 @@ impl Measure {
         });
         let asking = is_exact(object).then(|| context.engine.measure(object.clone(), corners));
         let (known, transform) = (self.surface(object.mesh), object.transform);
+        // It's closed, but everything looks inwards. So what looks like a hole is a rod.
+        let report = &object.report;
+        let inside_out = report.watertight && report.winding_consistent && report.volume.is_none();
         let looking = context.engine.work(false, move |_, _| {
             let surface = known.get_or_init(|| Surface::new(mesh));
             let reach = REACH * pixel;
             let (at, near) = snap(surface, hit.triangle, hit.point, reach, &transform);
-            let side = side(surface, hit.triangle, &transform);
+            let mut side = side(surface, hit.triangle, &transform);
+            if let Some(side) = side.as_mut().filter(|_| inside_out) {
+                side.side.form = side.side.form.turned_over();
+            }
             Ok(Looked { at, near, side })
         });
         self.places.push(Place {
@@ -293,22 +299,8 @@ impl Place {
             Some(Ok(exact)) => exact.side,
             _ => None,
         };
-        let Some(mut exact) = exact else {
-            return rough.map(|side| (side, false));
-        };
-        // Only the triangles say how far around and along it goes.
-        if let (
-            Form::Round { length, whole, .. },
-            Some(Form::Round {
-                length: long,
-                whole: all,
-                ..
-            }),
-        ) = (&mut exact.form, rough.map(|side| side.form))
-        {
-            (*length, *whole) = (long, all);
-        }
-        Some((exact, true))
+        let exact = exact.map(|side| (side, true));
+        exact.or(rough.map(|side| (side, false)))
     }
 
     fn show(&self, ui: &mut Ui, number: usize) {
@@ -360,7 +352,15 @@ impl Place {
                     ui.weak("Working it out…");
                 });
             }
-            Some(Ok(_)) => drop(ui.weak("Exact, from the CAD shape.")),
+            Some(Ok(exact)) if exact.side.is_some() => {
+                ui.weak("Exact, from the CAD shape.");
+            }
+            Some(Ok(_)) if self.side.is_some() => {
+                let text =
+                    "Only the size of the part is exact. This side was measured on triangles.";
+                ui.weak(text);
+            }
+            Some(Ok(_)) => drop(ui.weak("The size is exact, from the CAD shape.")),
             Some(Err(problem)) => drop(ui.weak(format!("Not exact. {problem}"))),
             None => {}
         }
@@ -385,23 +385,22 @@ fn show_side(side: &Side, decimals: usize, fact: &mut dyn FnMut(&str, String)) {
             hollow,
             ..
         } => {
-            if whole == Some(false) {
-                fact(
-                    "Side",
-                    if hollow { "Rounded inwards" } else { "Rounded" }.to_owned(),
-                );
-                fact("Radius", length(radius, decimals));
-            } else {
-                fact(
-                    "Side",
-                    if hollow { "Round hole" } else { "Round" }.to_owned(),
-                );
+            // Only what goes all the way around is a hole or a rod. The rest is a groove, a rounded
+            // edge, or one end of a slot.
+            let what = match (whole, hollow) {
+                (true, true) => "Round hole",
+                (true, false) => "Round",
+                (false, true) => "Rounded inwards",
+                (false, false) => "Rounded",
+            };
+            fact("Side", what.to_owned());
+            if whole {
                 fact("Across", length(radius * 2.0, decimals));
+            } else {
+                fact("Radius", length(radius, decimals));
             }
-            if let Some(long) = long {
-                let name = if hollow { "Depth" } else { "Length" };
-                fact(name, length(long, ROUGH));
-            }
+            let name = if whole && hollow { "Depth" } else { "Length" };
+            fact(name, length(long, decimals));
         }
         Form::Other => fact("Side", "Bent".to_owned()),
     }
