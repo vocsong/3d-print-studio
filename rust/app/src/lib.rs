@@ -2,6 +2,7 @@
 //! so they can be reused without a window.
 
 mod backups;
+mod closing;
 mod discover;
 mod engine;
 mod exports;
@@ -24,6 +25,7 @@ pub use engine::{Engine, Slicer, Wake};
 pub use reach::{LookAt, Reach};
 
 use backups::Backups;
+use closing::{Closing, Work, show_window};
 use discover::DiscoverPage;
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
@@ -36,6 +38,10 @@ use settings::SettingsPage;
 use std::{
     mem,
     path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use studio_core::{Error, JobId, ProjectId, RecordId};
@@ -145,6 +151,11 @@ pub struct StudioApp {
     printers: Vec<View>,
     printers_made: Option<(u64, f64)>,
     leaving: Option<Leaving>,
+    closing: Closing,
+    /// Closing the window would ask something. The system wants to know that before it can.
+    asks: Arc<AtomicBool>,
+    /// Which news the engine's part of that is from, and what it was.
+    busy: (u64, bool),
     problems: Vec<String>,
     /// For drawing in 3D. Some computers can't.
     graphics: Option<RenderState>,
@@ -173,6 +184,9 @@ impl StudioApp {
             printers: Vec::new(),
             printers_made: None,
             leaving: None,
+            closing: Closing::No,
+            asks: Arc::default(),
+            busy: (0, false),
             problems: Vec::new(),
             graphics: context.wgpu_render_state.clone(),
         }
@@ -184,6 +198,48 @@ impl StudioApp {
             Page::Project(project) => project.may_leave(),
             _ => true,
         }
+    }
+
+    /// Whether closing the window would ask the user something. It changes while the app runs.
+    pub fn asks(&self) -> Arc<AtomicBool> {
+        self.asks.clone()
+    }
+
+    fn note_whether_it_asks(&mut self) {
+        let unsaved = match &self.page {
+            Page::Project(project) => project.has_unsaved(),
+            _ => false,
+        };
+        if let Ok(engine) = &self.engine
+            && self.busy.0 != engine.changes()
+        {
+            let going_on = engine.going_on().unwrap_or_default();
+            self.busy = (engine.changes(), !going_on.is_empty());
+        }
+        let busy = self.busy.1
+            || self.backups.going_on().is_some()
+            || self.exports.going_on().next().is_some()
+            || self.imports.going_on().next().is_some();
+        let closing = matches!(self.closing, Closing::Now);
+        self.asks
+            .store(unsaved || busy && !closing, Ordering::Release);
+    }
+
+    /// How it's closing, and what's going on. `None` if there's no library.
+    fn closing(&mut self) -> Option<(&mut Closing, Work<'_>)> {
+        let work = Work {
+            engine: self.engine.as_ref().ok()?,
+            backups: &mut self.backups,
+            exports: &mut self.exports,
+            imports: &mut self.imports,
+        };
+        Some((&mut self.closing, work))
+    }
+
+    /// Whether the window can close without stopping anything. If not, it asks the user about that.
+    fn may_stop(&mut self) -> bool {
+        self.closing()
+            .is_none_or(|(closing, work)| closing.may_close(work))
     }
 
     /// Everything here is about the library that was open until now, so nothing of it stays.
@@ -261,17 +317,23 @@ impl eframe::App for StudioApp {
             let window = input.viewport();
             (window.close_requested(), window.minimized == Some(true))
         });
-        if !closing || self.may_leave() {
-            return;
+        if closing {
+            if !self.may_leave() {
+                self.leaving = Some(Leaving::Window);
+                self.closing = Closing::No;
+            } else if self.may_stop() {
+                return;
+            }
+            context.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if minimized {
+                // Nobody would see the question.
+                show_window(context);
+            }
+            context.request_repaint();
+        } else if let Some((closing, work)) = self.closing() {
+            closing.go_on(context, work);
         }
-        self.leaving = Some(Leaving::Window);
-        context.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-        if minimized {
-            // Nobody would see the question.
-            context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-            context.send_viewport_cmd(egui::ViewportCommand::Focus);
-        }
-        context.request_repaint();
+        self.note_whether_it_asks();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -345,7 +407,9 @@ impl eframe::App for StudioApp {
                 let (imports, exports) = (&mut self.imports, &mut self.exports);
                 let (slices, backups) = (&mut self.slices, &mut self.backups);
                 let news = ScrollArea::vertical().max_height(ui.available_height() - 70.0);
+                let closing = &mut self.closing;
                 let next = news.show(ui, |ui| {
+                    closing.show(ui);
                     let over = backups.show(ui, engine);
                     exports.show(ui);
                     let slice = slices.show(ui, engine, slicing);
@@ -443,6 +507,9 @@ impl eframe::App for StudioApp {
         }
         if let Some(to) = go {
             self.go(to);
+        }
+        if let Some((closing, work)) = self.closing() {
+            closing.ask(ui.ctx(), work);
         }
     }
 }

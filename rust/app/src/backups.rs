@@ -154,12 +154,26 @@ impl Backups {
         self.asking = Some(Asking::Tidy(unused));
     }
 
-    /// Goes in the sidebar, like imports.
-    pub(crate) fn show(&mut self, ui: &mut Ui, engine: &Engine) -> Option<Go> {
-        self.ask(ui, engine);
+    /// Notices when it's done.
+    pub fn receive(&mut self) {
         if let Some(answer) = self.now.as_ref().and_then(|now| now.work.answer()) {
             (self.now, self.ended, self.ready) = (None, Some(answer), None);
         }
+    }
+
+    pub fn going_on(&self) -> Option<String> {
+        let now = self.now.as_ref()?;
+        Some(now.what.trim_end_matches('…').to_owned())
+    }
+
+    pub fn failures(&self) -> usize {
+        usize::from(matches!(self.ended, Some(Err(_))))
+    }
+
+    /// Goes in the sidebar, like imports.
+    pub(crate) fn show(&mut self, ui: &mut Ui, engine: &Engine) -> Option<Go> {
+        self.ask(ui, engine);
+        self.receive();
         let ready = *self
             .ready
             .get_or_insert_with(|| engine.store.is_new_library_ready());

@@ -204,9 +204,12 @@ impl Tool {
     /// Whether it can close without losing work. If not, it asks the user about that.
     pub fn may_leave(&mut self) -> bool {
         // What's being saved is safe, whatever happens to the tool.
-        let safe = self.saving.is_some() || self.form.losing().is_none();
-        self.leaving = !safe;
-        safe
+        self.leaving = self.has_unsaved();
+        !self.leaving
+    }
+
+    pub fn has_unsaved(&self) -> bool {
+        self.saving.is_none() && self.form.losing().is_some()
     }
 
     pub fn is_asking(&self) -> bool {

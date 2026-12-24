@@ -203,6 +203,11 @@ impl ProjectPage {
         !readable || self.tool.as_mut().is_none_or(Tool::may_leave)
     }
 
+    /// Whether closing it would lose work.
+    pub fn has_unsaved(&self) -> bool {
+        self.tool.as_ref().is_some_and(Tool::has_unsaved)
+    }
+
     /// Whether the user just said that work may be lost. `None` while the page is asking.
     pub fn answered(&mut self) -> Option<bool> {
         let asking = self.tool.as_ref().is_some_and(Tool::is_asking);

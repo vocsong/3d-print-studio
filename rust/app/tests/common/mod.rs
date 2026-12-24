@@ -363,3 +363,24 @@ pub fn can_click(window: &Window, label: &str) -> bool {
     let button = window.get_by_role_and_label(Role::Button, label);
     !button.accesskit_node().is_disabled()
 }
+
+/// Draws once, and gives back what the app wants the system to do with the window.
+pub fn step(window: &mut Window) -> Vec<egui::ViewportCommand> {
+    window.run_steps(1);
+    let output = &window.output().viewport_output[&egui::ViewportId::ROOT];
+    output.commands.clone()
+}
+
+/// What the system does when somebody closes the window.
+pub fn close(window: &mut Window, minimized: bool) -> Vec<egui::ViewportCommand> {
+    let viewports = &mut window.input_mut().viewports;
+    let info = viewports.entry(egui::ViewportId::ROOT).or_default();
+    info.events.push(egui::ViewportEvent::Close);
+    info.minimized = Some(minimized);
+    let commands = step(window);
+    let viewports = &mut window.input_mut().viewports;
+    let info = viewports.entry(egui::ViewportId::ROOT).or_default();
+    info.minimized = Some(false);
+    window.run_steps(2);
+    commands
+}

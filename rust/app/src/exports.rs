@@ -115,14 +115,37 @@ impl Exports {
         });
     }
 
-    /// Goes in the sidebar, like imports.
-    pub fn show(&mut self, ui: &mut Ui) {
-        self.0.retain_mut(|one| {
+    /// Notices what's done.
+    pub fn receive(&mut self) {
+        for one in &mut self.0 {
             if let State::Writing(work) = &one.state
                 && let Some(answer) = work.answer()
             {
                 one.state = answer.map_or_else(State::Failed, State::Done);
             }
+        }
+    }
+
+    pub fn going_on(&self) -> impl Iterator<Item = String> {
+        let writing = self.0.iter();
+        let writing = writing.filter(|one| matches!(one.state, State::Writing(_)));
+        writing.map(|one| {
+            let name = one.path.file_name().unwrap_or_default();
+            format!("Writing {}", name.to_string_lossy())
+        })
+    }
+
+    pub fn failures(&self) -> usize {
+        let failed = self.0.iter();
+        failed
+            .filter(|one| matches!(one.state, State::Failed(_)))
+            .count()
+    }
+
+    /// Goes in the sidebar, like imports.
+    pub fn show(&mut self, ui: &mut Ui) {
+        self.receive();
+        self.0.retain_mut(|one| {
             let frame = theme::card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 one.show(ui)
