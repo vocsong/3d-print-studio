@@ -13,7 +13,7 @@ use studio_ops::filament::{Loaded, save_spool};
 use studio_printer::{
     Basis, View,
     link::{Contact, Look, Place, Tray},
-    records::CheckedSpool,
+    records::{CheckedSpool, Kind},
 };
 
 /// Bambu Lab sells these. A printer that knows a spool names it itself.
@@ -79,6 +79,9 @@ pub fn show(
             let saved = put(engine, known, view.id, tray, there, chosen);
             *problem = saved.err().map(|error| error.to_string());
         }
+    }
+    if view.record.kind == Kind::Simulator && !all.is_empty() {
+        ui.weak("This printer isn't real, so it takes nothing from your spools.");
     }
     let unknown = || "Unknown".to_owned();
     let nozzle = view
