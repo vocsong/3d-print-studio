@@ -84,6 +84,8 @@ A model can be opened from outside, by a double-click or by dropping it on the w
 
 When a slice, a print or a model at Meshy ends while the user is in another program, the system shows a message, and the window's button asks for attention. The same goes for a print that pauses, and for one that may have started or not. Everything is said once, and nothing that was already so when Studio opened. A click on the message leads to Studio. Whoever doesn't want that turns it off under **Settings**. On Windows, only an installed Studio can show messages, because the setup program tells Windows whose they are.
 
+**Search**, or Ctrl+K (⌘K on a Mac), finds everything that can be done on the open page, every page, and every project by its name. What's done often has a key of its own, and **Settings** lists them. Buttons, keys and the search all lead to the same code, so nothing is offered in one place that wouldn't work in another. While a question is open or somebody is typing, a letter is only a letter.
+
 ## Test seams
 
 | Seam | Catches | Misses |

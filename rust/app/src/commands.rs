@@ -2,7 +2,8 @@
 
 use crate::theme::{self, field};
 use eframe::egui::{
-    Button, Context, Event, Id, Key, KeyboardShortcut, Modal, Modifiers, ScrollArea, Ui, vec2,
+    Button, Context, Event, Id, Key, KeyboardShortcut, Modal, Modifiers, Response, Role,
+    ScrollArea, Ui, WidgetInfo, vec2,
 };
 use std::cmp::Reverse;
 
@@ -114,10 +115,13 @@ impl<T> Command<T> {
     }
 }
 
-/// How these keys are written on this system, such as `Ctrl+K`.
-pub fn written(context: &Context, keys: Keys) -> String {
-    let first = keys.first().map(|keys| context.format_shortcut(keys));
-    first.unwrap_or_default()
+/// A button that also says which keys do the same. Those aren't a part of its name.
+pub fn with_keys(ui: &mut Ui, button: Button<'_>, name: &str, keys: Keys) -> Response {
+    let keys = keys.first().map(|keys| ui.ctx().format_shortcut(keys));
+    let button = ui.add(button.shortcut_text(keys.unwrap_or_default()));
+    let enabled = ui.is_enabled();
+    button.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
+    button
 }
 
 /// What the key that was just pressed does.
@@ -226,9 +230,9 @@ impl Palette {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for (position, command) in found.iter().enumerate() {
                     let here = position == self.chosen;
-                    let keys = written(context, command.keys);
-                    let row = Button::selectable(here, &command.name).shortcut_text(keys);
-                    let row = ui.add(row.min_size(vec2(ui.available_width(), 0.0)));
+                    let row = Button::selectable(here, &command.name);
+                    let row = row.min_size(vec2(ui.available_width(), 0.0));
+                    let row = with_keys(ui, row, &command.name, command.keys);
                     if here && (up || down) {
                         row.scroll_to_me(None);
                     }

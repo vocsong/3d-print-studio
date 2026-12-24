@@ -32,7 +32,7 @@ pub use reach::{LookAt, Reach};
 use arrival::{Arrival, Next};
 use backups::Backups;
 use closing::{Closing, Work, show_window};
-use commands::{Answer, Command, Palette};
+use commands::{Answer, Command, Palette, with_keys};
 use discover::DiscoverPage;
 use eframe::egui::{self, CentralPanel, Frame, Margin, Panel, RichText, ScrollArea};
 use eframe::{CreationContext, egui_wgpu::RenderState};
@@ -664,10 +664,10 @@ impl eframe::App for StudioApp {
                 ui.add_space(10.0);
                 let wide = egui::Layout::top_down_justified(egui::Align::Min);
                 ui.with_layout(wide, |ui| {
-                    let keys = commands::written(ui.ctx(), commands::SEARCH);
-                    let search = egui::Button::new("Search…").shortcut_text(keys);
+                    let search = egui::Button::new("Search…");
+                    let search = with_keys(ui, search, "Search…", commands::SEARCH);
                     let about = "Find anything you can do here, and every project";
-                    if ui.add(search).on_hover_text(about).clicked() {
+                    if search.on_hover_text(about).clicked() {
                         search_now = true;
                     }
                     ui.add_space(6.0);

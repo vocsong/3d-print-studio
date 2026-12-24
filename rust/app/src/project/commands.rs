@@ -27,12 +27,15 @@ pub enum Do {
 }
 
 impl ProjectPage {
-    /// Everything that can be done now.
+    /// Everything that can be done now. What's needed most comes first.
     pub fn commands(&self) -> Vec<Command<Do>> {
         let mut all = Vec::new();
         let Some(Ok(loaded)) = &self.loaded else {
             return all;
         };
+        if !self.is_busy() {
+            self.add_work(loaded, &mut all);
+        }
         if self.view.is_some() {
             for (name, keys, place) in [
                 (
@@ -46,9 +49,14 @@ impl ProjectPage {
                 all.push(Command::new(name, keys, Do::LookFrom(place)));
             }
         }
-        if self.is_busy() {
-            return all;
+        if !self.is_busy() {
+            self.add_plates(loaded, &mut all);
         }
+        all
+    }
+
+    /// What changes something, or needs the whole page.
+    fn add_work(&self, loaded: &Loaded, all: &mut Vec<Command<Do>>) {
         let mut add = |name: &str, keys, what| all.push(Command::new(name, keys, what));
         let (scene, steps) = (&loaded.scene, &loaded.steps);
         if steps.undo.is_some() {
@@ -124,8 +132,6 @@ impl ProjectPage {
         add("Add plate", NONE, Do::Act(Act::Do(Edit::AddPlate)));
         let name = plate.name.clone().unwrap_or_default();
         add("Rename plate", NONE, Do::Show(Dialog::RenamePlate { name }));
-        self.add_plates(loaded, &mut all);
-        all
     }
 
     /// The ways to the other plates.
@@ -199,7 +205,9 @@ impl ProjectPage {
     pub(super) fn shortcuts(&mut self, ui: &Ui) -> Option<Do> {
         // While something is held, such as a part that's being dragged, only that can change it.
         let held = ui.input(|input| input.pointer.any_down());
-        if held || self.dialog.is_some() || ui.ctx().egui_wants_keyboard_input() {
+        // And a question over the page gets the keys, whoever asks it.
+        let asking = ui.memory(|memory| memory.top_modal_layer().is_some());
+        if held || asking || ui.ctx().egui_wants_keyboard_input() {
             return None;
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {

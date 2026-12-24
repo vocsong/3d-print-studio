@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use eframe::egui::{self, Key, Modifiers};
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use studio_core::{Filter, Store};
 use studio_reference::repository;
 
@@ -28,13 +28,12 @@ fn search(window: &mut Window, words: &str) {
 
 /// What the search found, from the top.
 fn found(window: &Window) -> Vec<String> {
-    let top = window.get_by_label(ASK).rect().bottom();
-    let dialog = window.get_by_role_and_label(egui::accesskit::Role::TextInput, ASK);
-    let wide = dialog.rect();
+    let words = window.get_by_role_and_label(egui::accesskit::Role::TextInput, ASK);
+    let words = words.rect();
     let rows = window.query_all_by_role(egui::accesskit::Role::Button);
     let rows = rows.filter(|row| {
         let at = row.rect();
-        at.top() > top && (at.width() - wide.width()).abs() < 20.0
+        at.top() > words.center().y && (at.width() - words.width()).abs() < 20.0
     });
     let mut rows: Vec<_> = rows
         .map(|row| (row.rect().top(), row.accesskit_node().label()))
@@ -63,7 +62,12 @@ fn anything_can_be_found_by_its_name() {
     window.get_by_label("Apply");
     // In the middle of that, only what doesn't get in its way is there.
     search(&mut window, "a");
-    assert!(says(&window, "Look from above") && !says(&window, "Arrange"));
+    let all = found(&window);
+    let is_there = |name: &str| all.iter().any(|other| other == name);
+    assert!(
+        is_there("Look from above") && !is_there("Arrange"),
+        "{all:?}"
+    );
     window.key_press(Key::Escape);
     window.run_steps(4);
     click(&mut window, "Cancel");
@@ -99,7 +103,7 @@ fn what_is_done_often_has_a_key() {
     let version = || saved(folder.path()).0;
     // Every key is on the list in the settings.
     command(&mut window, Key::Num5);
-    window.get_by_label("Settings");
+    window.get_by_label("Your library");
     window
         .get_by_label("Search for anything you can do")
         .scroll_to_me();
@@ -130,17 +134,17 @@ fn what_is_done_often_has_a_key() {
     click(&mut window, "Open cube-binary");
 
     let before = version();
-    press_keys(&mut window, Modifiers::NONE, Key::A);
-    wait_until(&mut window, |_| version() == before + 1);
-    // Whoever holds it down wants that once.
-    window.event(egui::Event::Key {
-        key: Key::A,
-        physical_key: None,
-        pressed: true,
-        repeat: true,
-        modifiers: Modifiers::NONE,
-    });
-    window.run_steps(3);
+    // Whoever holds a key down wants that once.
+    for pressed in [true, true, true, false] {
+        window.event(egui::Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        });
+        window.run_steps(3);
+    }
     assert_eq!(version(), before + 1);
     press_keys(&mut window, Modifiers::NONE, Key::C);
     assert!(says(&window, "Check"));

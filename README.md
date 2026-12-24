@@ -15,6 +15,8 @@ One app for 3D printing: find models, change them, slice them, and keep track of
 - **Ask.** Say in your own words what should change. A language model of your choice suggests an edit, and you see what it does before you apply it.
 - **Take it with you.** Export 3MF, STL, STEP and GLB files, or a whole project with all its versions. Back up the library to one file, and restore it on the other system.
 
+Press Ctrl+K (⌘K on a Mac) to find anything you can do, and any project. **Settings** lists the other keys.
+
 Nothing goes to a service until you turn it on with a key of your own. Keys are kept in the system's password store.
 
 ## What it can't do yet
