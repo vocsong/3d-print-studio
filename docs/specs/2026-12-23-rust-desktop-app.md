@@ -172,6 +172,8 @@ When something is stopped before it's finished, its files can stay behind althou
 
 When the window is closed while Studio is importing, slicing or writing a file, it says what's going on and asks. **Close when it's done** minimizes the window, and it closes by itself at the end. If something goes wrong by then, it comes back instead, because nobody would hear about it otherwise. On a Mac, quitting from the menu, the Dock or the system would end the app without asking about unsaved work. There Studio closes its window first, if that would ask something.
 
+The first time it opens, Studio asks where the library should be and says how much room there is. It can move to another drive later. The files are copied while Studio is in use, because they never change. Then Studio starts over, copies what's new and the database, checks all of it, and only then uses the new place. The library that was there stays until the user deletes it. If the library isn't where it was, because its drive isn't connected, Studio says so and never starts an empty one instead. In Python a setting outside the app says where it is.
+
 - [x] S1 Workspace and CI
 - [x] S2 CAD crate
 - [x] S3 Storage and jobs

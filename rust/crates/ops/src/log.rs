@@ -8,10 +8,7 @@ use std::{
     io::Write as _,
     panic::{self, PanicHookInfo},
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Mutex, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
 use studio_core::{Error, day};
@@ -26,16 +23,16 @@ const CLOSED: &str = "closed";
 #[derive(Debug, Clone)]
 pub struct Log {
     path: PathBuf,
-    /// This program has the library open, so it's the one that says when it's closed.
-    open: Arc<AtomicBool>,
 }
+
+/// The one of the library that this program has open.
+static OPEN: Mutex<Option<Log>> = Mutex::new(None);
 
 impl Log {
     /// The one that goes with the library in this folder.
     pub fn new(folder: &Path) -> Self {
         Self {
             path: folder.join(NAME),
-            open: Arc::default(),
         }
     }
 
@@ -65,13 +62,7 @@ impl Log {
         } else {
             "opened. The last time it didn't close the usual way"
         });
-        self.open.store(true, Ordering::Release);
-    }
-
-    pub fn closed(&self) {
-        if self.open.swap(false, Ordering::AcqRel) {
-            self.note(CLOSED);
-        }
+        *OPEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(self.clone());
     }
 
     pub fn did_not_open(&self, error: &Error) {
@@ -87,15 +78,6 @@ impl Log {
             fixed => fixed.to_string(),
         };
         self.note(&format!("the library didn't open: {why}"));
-    }
-
-    /// From now on it says where this program crashes. Everything else that happens then still does.
-    pub fn watch(&self) {
-        let (log, before) = (self.clone(), panic::take_hook());
-        panic::set_hook(Box::new(move |crash| {
-            log.note(&describe(crash));
-            before(crash);
-        }));
     }
 
     fn note(&self, what: &str) {
@@ -116,6 +98,29 @@ impl Log {
         // There's nobody to tell if this fails.
         let _ = file.and_then(|mut file| file.write_all(line.as_bytes()));
     }
+}
+
+/// The library isn't open any more, if it was.
+pub fn closed() {
+    let log = OPEN.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if let Some(log) = log {
+        log.note(CLOSED);
+    }
+}
+
+/// From now on the log says where this program crashes, as long as a library is open. Everything
+/// else that happens then still does.
+pub fn watch() {
+    let before = panic::take_hook();
+    panic::set_hook(Box::new(move |crash| {
+        // If that's where it crashed, waiting would never end.
+        if let Ok(open) = OPEN.try_lock()
+            && let Some(log) = &*open
+        {
+            log.note(&describe(crash));
+        }
+        before(crash);
+    }));
 }
 
 fn now() -> i64 {
@@ -158,6 +163,9 @@ mod tests {
     use super::*;
     use std::io;
 
+    /// Only one library is open in a program, so these take turns.
+    static TURN: Mutex<()> = Mutex::new(());
+
     #[test]
     fn a_source_file_does_not_say_who_built_it() {
         for (file, said) in [
@@ -179,6 +187,7 @@ mod tests {
 
     #[test]
     fn it_says_how_the_last_time_ended() {
+        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         let folder = tempfile::tempdir().unwrap();
         let log = Log::new(folder.path());
         let said = |log: &Log| {
@@ -191,9 +200,9 @@ mod tests {
             words.collect::<Vec<_>>()
         };
         log.opened();
-        log.closed();
+        closed();
         // One that didn't have it open says nothing at its end.
-        Log::new(folder.path()).closed();
+        closed();
         let secret = io::Error::other("D:/somebody/library is odd");
         log.did_not_open(&Error::Io(secret));
         log.did_not_open(&Error::Job("somebody's lamp".to_owned()));
@@ -214,6 +223,7 @@ mod tests {
 
     #[test]
     fn old_lines_are_forgotten() {
+        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         let folder = tempfile::tempdir().unwrap();
         let log = Log::new(folder.path());
         let line = |seconds: i64, what: &str| format!("{} 10:20:30 0.1.0 {what}\n", day(seconds));

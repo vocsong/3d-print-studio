@@ -5,6 +5,7 @@ mod backup;
 mod computer;
 mod log;
 mod pack;
+mod places;
 mod project;
 mod report;
 
@@ -12,7 +13,9 @@ pub use backup::{
     BACKUP_ENDING, BackupFacts, backup_name, go_back, look_at_backup, restore_backup, write_backup,
 };
 
-pub use log::Log;
+pub use computer::free_space;
+pub use log::{Log, closed, watch};
+pub use places::{Place, Places, Room, find_room};
 pub use project::{PROJECT_ENDING, open_project, save_project};
 pub use report::{Seen, report};
 

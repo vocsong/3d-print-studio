@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use std::{panic, sync::Arc, thread};
 use studio_core::{MemorySecrets, Store};
-use studio_ops::{Log, Seen, report};
+use studio_ops::{Log, Seen, closed, report, watch};
 use studio_providers::Connections;
 
 /// The only test here, because it changes what happens when anything in this program crashes.
@@ -23,7 +23,7 @@ fn a_report_says_nothing_about_the_user() {
     };
     let (store, secrets) = library(folder.path(), "Grandma's lamp");
     log.opened();
-    log.watch();
+    watch();
     // What a crash says can have anything in it, unless it's fixed in the program.
     let secret = format!("the key is {KEY}, and the lamp's in {:?}", folder.path());
     let crash = thread::spawn(move || panic!("{secret}"));
@@ -31,7 +31,7 @@ fn a_report_says_nothing_about_the_user() {
     let crash = thread::spawn(|| panic!("nobody thought of that"));
     assert!(crash.join().is_err());
     let _ = panic::take_hook();
-    log.closed();
+    closed();
     let staged = store.stage(&mut &b"left behind"[..], "secret.stl", "mesh");
     drop(staged.unwrap());
 
