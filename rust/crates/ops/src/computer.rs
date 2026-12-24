@@ -20,6 +20,14 @@ pub fn free_space(folder: &Path) -> Option<u64> {
     platform::free_space(folder)
 }
 
+/// Whether both folders are on the same drive, so that they'd be lost together.
+pub fn on_same_drive(one: &Path, other: &Path) -> bool {
+    match (platform::drive(one), platform::drive(other)) {
+        (Some(one), Some(other)) => one == other,
+        _ => false,
+    }
+}
+
 fn system() -> String {
     platform::system().unwrap_or_else(|| env::consts::OS.to_owned())
 }
@@ -31,7 +39,13 @@ fn memory() -> Option<u64> {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod platform {
-    use std::{mem, os::windows::ffi::OsStrExt as _, path::Path, ptr};
+    use std::{
+        ffi::OsString,
+        mem,
+        os::windows::ffi::OsStrExt as _,
+        path::{Component, Path},
+        ptr,
+    };
     use windows_sys::{
         Wdk::System::SystemServices::RtlGetVersion,
         Win32::{
@@ -69,6 +83,15 @@ mod platform {
         (worked != 0).then_some(found.ullTotalPhys)
     }
 
+    /// Its letter, or its name in the network.
+    pub fn drive(folder: &Path) -> Option<OsString> {
+        let whole = folder.canonicalize().ok()?;
+        match whole.components().next()? {
+            Component::Prefix(drive) => Some(drive.as_os_str().to_ascii_uppercase()),
+            _ => None,
+        }
+    }
+
     pub fn free_space(folder: &Path) -> Option<u64> {
         let folder: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
         let mut free = 0;
@@ -83,7 +106,7 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    use std::{path::Path, process::Command};
+    use std::{fs, os::unix::fs::MetadataExt as _, path::Path, process::Command};
 
     fn said(program: &str, arguments: &[&str]) -> Option<String> {
         let done = Command::new(program).args(arguments).output().ok()?;
@@ -100,6 +123,11 @@ mod platform {
         said("/usr/sbin/sysctl", &["-n", "hw.memsize"])?
             .parse()
             .ok()
+    }
+
+    /// The system's number for it.
+    pub fn drive(folder: &Path) -> Option<u64> {
+        Some(fs::metadata(folder).ok()?.dev())
     }
 
     pub fn free_space(folder: &Path) -> Option<u64> {
@@ -124,6 +152,10 @@ mod tests {
         assert!(!said.contains(" 0 "), "{said}");
         let folder = tempfile::tempdir().unwrap();
         assert!(free_space(folder.path()).unwrap() > 1_000_000);
-        assert_eq!(free_space(&folder.path().join("nowhere")), None);
+        let nowhere = folder.path().join("nowhere");
+        assert_eq!(free_space(&nowhere), None);
+        let other = tempfile::tempdir().unwrap();
+        assert!(on_same_drive(folder.path(), other.path()));
+        assert!(!on_same_drive(folder.path(), &nowhere));
     }
 }

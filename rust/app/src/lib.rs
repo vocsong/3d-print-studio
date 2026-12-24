@@ -598,6 +598,9 @@ impl eframe::App for StudioApp {
         }
         self.take_opened(context);
         self.tell(context);
+        if let (Ok(engine), Closing::No) = (&self.engine, &self.closing) {
+            self.backups.make_if_due(context, engine);
+        }
         self.note_whether_it_asks();
     }
 

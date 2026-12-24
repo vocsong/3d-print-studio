@@ -1,17 +1,17 @@
 //! Where the library is, how large it is, and its backups.
 
 use crate::{
-    ChooseFile,
+    Choose, ChooseFile,
     backups::{Backups, until},
     engine::{Engine, Working},
     exports::reveal,
-    text::{OLD_WORK, days_ago, file_size, plural},
+    text::{OLD_WORK, ago_seconds, days_ago, file_size, plural},
     theme::{self, named_button},
 };
-use eframe::egui::Ui;
+use eframe::egui::{DragValue, Role, Ui, WidgetInfo};
 use std::path::PathBuf;
 use studio_core::{Amount, Error, OldLibrary};
-use studio_ops::Places;
+use studio_ops::{Places, Plan, backup_plan, last_backup, on_same_drive, plan_backups};
 
 pub struct LibraryFacts {
     files: usize,
@@ -26,12 +26,28 @@ pub struct LibraryFacts {
     can_move: bool,
     /// Libraries that are still where this one was before it moved.
     before: Vec<PathBuf>,
+    /// The backups that Studio makes by itself, and when the last one was.
+    plan: Option<Plan>,
+    /// How many of them to keep, while that's being changed.
+    keep: usize,
+    last: Option<i64>,
+    /// They'd be lost together with the library.
+    same_drive: bool,
 }
+
+/// What it does until the user says otherwise.
+const USUAL: (u32, usize) = (7, 3);
 
 impl LibraryFacts {
     pub fn read(engine: &Engine, places: &Places) -> Result<Self, Error> {
         let files = engine.store.files()?;
+        let plan = backup_plan(&engine.store)?;
+        let same_drive = |plan: &Plan| on_same_drive(&plan.folder, engine.store.root());
         Ok(Self {
+            same_drive: plan.as_ref().is_some_and(same_drive),
+            keep: plan.as_ref().map_or(USUAL.1, |plan| plan.keep),
+            plan,
+            last: last_backup(&engine.store)?,
             files: files.len(),
             bytes: files.iter().map(|(_, size)| size).sum(),
             old: engine.store.old_libraries()?,
@@ -125,6 +141,11 @@ impl LibraryFacts {
                     backups.choose(choose_file);
                 }
             });
+            if let Some(plan) = self.show_plan(ui, engine, choose_file, problem) {
+                let saved = engine.step(|changes| plan_backups(changes, plan.as_ref()));
+                *problem = saved.err().map(|error| error.to_string());
+                backups.look_now();
+            }
             if !self.old.is_empty() {
                 ui.separator();
                 ui.label("Libraries that were replaced");
@@ -147,5 +168,65 @@ impl LibraryFacts {
         if let Some(problem) = problem {
             ui.colored_label(theme::ERROR, problem);
         }
+    }
+
+    /// Gives back what the user wants from now on, if that's something else.
+    fn show_plan(
+        &mut self,
+        ui: &mut Ui,
+        engine: &Engine,
+        choose_file: &mut ChooseFile,
+        problem: &mut Option<String>,
+    ) -> Option<Option<Plan>> {
+        let mut choose = || {
+            let folder = choose_file(Choose::Folder("Where should backups go?"))?;
+            let whole = folder.canonicalize().unwrap_or_else(|_| folder.clone());
+            if whole.starts_with(engine.store.root()) {
+                let text = "That's inside the library. A backup is only of use somewhere else.";
+                *problem = Some(text.to_owned());
+                return None;
+            }
+            Some(folder)
+        };
+        let mut on = self.plan.is_some();
+        let turned = ui.checkbox(&mut on, "Make backups by itself").changed();
+        let Some(plan) = &self.plan else {
+            let (days, keep) = USUAL;
+            let folder = turned.then(&mut choose).flatten()?;
+            return Some(Some(Plan { folder, days, keep }));
+        };
+        if turned {
+            return Some(None);
+        }
+        let mut new = plan.clone();
+        ui.horizontal_wrapped(|ui| {
+            for (days, name) in [(1, "Every day"), (7, "Every week")] {
+                ui.radio_value(&mut new.days, days, name);
+            }
+            ui.label("Keep the last");
+            let keep = DragValue::new(&mut self.keep).range(1..=30).speed(0.1);
+            let keep = ui.add(keep);
+            keep.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, "Backups to keep"));
+            // Not at every number on the way there.
+            if !keep.dragged() && !keep.has_focus() {
+                new.keep = self.keep;
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(plan.folder.display().to_string());
+            if ui.button("Another folder…").clicked() {
+                new.folder = choose().unwrap_or(new.folder.clone());
+            }
+        });
+        let last = self.last.map(|at| ago_seconds(at as f64));
+        ui.weak(last.map_or_else(
+            || "The first one comes in a moment.".to_owned(),
+            |last| format!("Studio last did that {last}. It skips one if nothing changed."),
+        ));
+        if self.same_drive {
+            let text = "They're on the same drive as your library. If it breaks, both are gone.";
+            ui.colored_label(theme::WARNING, text);
+        }
+        (new != *plan).then_some(Some(new))
     }
 }

@@ -10,17 +10,19 @@ mod pass_on;
 mod places;
 mod project;
 mod report;
+mod schedule;
 
 pub use backup::{
     BACKUP_ENDING, BackupFacts, backup_name, go_back, look_at_backup, restore_backup, write_backup,
 };
 
-pub use computer::free_space;
+pub use computer::{free_space, on_same_drive};
 pub use discard::{count_old_work, delete_old_work, delete_projects};
 pub use log::{Log, closed, watch};
 pub use places::{Place, Places, Room, find_room};
 pub use project::{PROJECT_ENDING, open_project, save_project};
 pub use report::{Seen, report};
+pub use schedule::{Plan, back_up, backup_plan, is_backup_due, last_backup, plan_backups};
 
 use studio_core::Error;
 

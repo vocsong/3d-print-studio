@@ -4,6 +4,8 @@
 
 Under **Settings > Your library**, choose **Make a backup**. It's one file with every project, all versions, your files, what was printed, and your settings. Keep it on another drive. Keys and printer codes aren't in it, and it isn't encrypted, so keep it somewhere only you can get to.
 
+With **Make backups by itself**, Studio does that every day or every week while it's open, and deletes its own old ones. Pick a folder on another drive.
+
 You can go on working while it's written. If Studio or the computer stops in the middle, the backup from before is still there.
 
 ## Restore a backup
