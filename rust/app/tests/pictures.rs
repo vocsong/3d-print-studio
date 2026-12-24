@@ -65,7 +65,7 @@ fn projects_show_what_they_look_like() {
     let (mut window, _) = open(folder.path());
     window.run_steps(3);
     click(&mut window, "Open two-cubes");
-    click(&mut window, "Slice");
+    wait_until(&mut window, |window| !says(window, "Reading the shapes"));
     window.key_combination_modifiers(eframe::egui::Modifiers::COMMAND, &[eframe::egui::Key::A]);
     window.run_steps(3);
     click(&mut window, "Copy");
