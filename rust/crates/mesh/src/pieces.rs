@@ -111,6 +111,18 @@ impl Mesh {
         seen > 2.0 * std::f64::consts::PI
     }
 
+    /// A triangle at every edge that keeps the surface from being closed: where it ends, or where
+    /// neighbours face different ways.
+    pub fn unclosed(&self) -> Vec<u32> {
+        let sides = sides(self.triangles());
+        let loose = edges(&sides).filter(|edge| {
+            // An edge from a corner to itself has no direction.
+            let forward = edge.iter().filter(|side| side.forward).count();
+            edge[0].low != edge[0].high && 2 * forward != edge.len()
+        });
+        loose.map(|edge| edge[0].triangle).collect()
+    }
+
     /// One mesh for each piece.
     pub fn split_pieces(&self) -> Result<Vec<Self>, MeshError> {
         let pieces = self.pieces();

@@ -371,8 +371,9 @@ impl Solid {
         let widest = self.0.iter_face().map(radius_of).fold(0.0, f64::max);
         let room = ROOM + widest * FLAT_STRIPS;
         // All its corners can be on the rim between two sides. Then it's on the one that faces the
-        // same way, and among those on the nearest.
-        let mut best: Option<(f64, &cadrum::Face, DVec3)> = None;
+        // same way. Where two sides hardly bend from one to the other, both do, but its middle is
+        // only near one of them.
+        let mut best: Option<([f64; 2], &cadrum::Face, DVec3)> = None;
         for face in self.0.iter_face() {
             let far = |corner: &DVec3| face.project(*corner).0.distance(*corner);
             let mut away = 0.0;
@@ -382,11 +383,16 @@ impl Solid {
                     break;
                 }
             }
-            if away > room || best.is_some_and(|(least, ..)| away >= least) {
+            if away > room {
                 continue;
             }
-            let facing = face.project(middle).1;
-            if facing.dot(out).abs() >= SAME_WAY.to_radians().cos() {
+            let (near, facing) = face.project(middle);
+            let away = [away, near.distance(middle)];
+            let nearer = best.is_none_or(|(least, ..)| {
+                let same = (away[0] - least[0]).abs() < ROOM;
+                away[usize::from(same)] < least[usize::from(same)]
+            });
+            if nearer && facing.dot(out) >= SAME_WAY.to_radians().cos() {
                 best = Some((away, face, facing));
             }
         }
@@ -560,18 +566,19 @@ fn extent(faces: &[&cadrum::Face], on: DVec3, axis: DVec3, radius: f64) -> Optio
 /// Whether arcs leave no gap that's wider than `gap` in a circle. Each goes from its first angle up
 /// to its second, in radians. The first is from 0 to a full turn.
 pub fn goes_around(mut arcs: Vec<(f64, f64)>, gap: f64) -> bool {
+    // What goes on after a full turn is at the beginning again.
+    let again = arcs.iter().filter(|(_, end)| *end > TAU);
+    let again: Vec<_> = again.map(|(start, end)| (start - TAU, end - TAU)).collect();
+    arcs.extend(again);
     arcs.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let Some((first, _)) = arcs.first().copied() else {
-        return false;
-    };
-    let mut reached = first;
+    let mut reached = 0.0;
     for (start, end) in arcs {
         if start - reached > gap {
             return false;
         }
-        reached = reached.max(end);
+        reached = f64::max(reached, end);
     }
-    first + TAU - reached <= gap
+    TAU - reached <= gap
 }
 
 /// A closed line around some faces.

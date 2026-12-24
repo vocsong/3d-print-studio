@@ -1,8 +1,9 @@
 //! Expected numbers come from the Python version (CadQuery 2.8.0, OCCT 7.9.3) or from
 //! geometry worked out by hand, never from this crate.
 
+use glam::DVec3;
 use std::{collections::HashMap, f64::consts::PI};
-use studio_cad::{CadError, FaceKind, MAX_FILE_BYTES, Side, SideForm, Solid};
+use studio_cad::{CadError, FaceKind, MAX_FILE_BYTES, Side, SideForm, Solid, goes_around};
 
 /// Radius 20 mm, height 35 mm, based at (4, -3, 8).
 const CYLINDER: &[u8] = include_bytes!("../../../../tests/fixtures/solid-bounds-cylinder.step");
@@ -396,6 +397,48 @@ fn pieces_of_one_side_count_together() {
     println!("the joined one has {pieces} round pieces");
 }
 
+/// Where two round sides meet, all corners of a triangle can be on both.
+#[test]
+fn a_triangle_is_on_the_side_that_its_middle_is_on() {
+    let rod = |on, along, radius| Solid::cylinder(on, along, radius).unwrap();
+    // A hole that only grazes a rod, and one that goes down into a rod lying on its side.
+    let upright = rod([20.0, 20.0, 0.0], [0.0, 0.0, 10.0], 16.5);
+    let lying = rod([22.0, 26.0, 12.0], [14.5, 0.0, 0.0], 12.5);
+    let holes = [
+        (upright, rod([0.0, 0.0, 1.0], [0.0, 40.0, 0.0], 5.0)),
+        (lying, rod([27.0, 22.0, 9.0], [0.0, 0.0, 17.0], 9.5)),
+    ];
+    for (rod, hole) in holes {
+        let solid = rod.cut(&hole).unwrap();
+        let mesh = solid.mesh().unwrap();
+        let mut kinds = [0; 2];
+        for triangle in &mesh.triangles {
+            let corners = triangle.map(|corner| mesh.vertices[corner]);
+            let [a, b, c] = corners.map(DVec3::from);
+            let (middle, out) = ((a + b + c) / 3.0, (b - a).cross(c - a));
+            let Some(side) = solid.side_of(corners) else {
+                // A speck can lean so much that it's on neither.
+                assert!(out.length() < 0.05, "{middle}");
+                continue;
+            };
+            if let SideForm::Round {
+                axis,
+                on,
+                radius,
+                hollow,
+                ..
+            } = side.form
+            {
+                let away = (middle - DVec3::from(on)).reject_from_normalized(DVec3::from(axis));
+                close(away.length(), radius, radius * 0.003 + 2e-3);
+                assert_eq!(hollow, out.dot(away) < 0.0, "{middle}");
+                kinds[usize::from(hollow)] += 1;
+            }
+        }
+        assert!(kinds.iter().all(|kind| *kind > 20), "{kinds:?}");
+    }
+}
+
 /// Every different side that the triangles of a solid's mesh are on.
 fn sides(solid: &Solid) -> Vec<Side> {
     let mesh = solid.mesh().unwrap();
@@ -528,4 +571,24 @@ fn what_stands_on_a_side_isnt_a_hole_in_it() {
         .unwrap();
     let holes = holes.cut(&rod([6.0, 6.0, -1.0], 20.0, 1.0)).unwrap();
     assert_eq!(top(&holes), 2);
+}
+
+#[test]
+fn arcs_go_around_if_nothing_is_missing() {
+    let quarter = |n: f64| (n * PI / 2.0, (n + 1.0) * PI / 2.0);
+    let all = vec![quarter(0.0), quarter(1.0), quarter(2.0), quarter(3.0)];
+    assert!(goes_around(all.clone(), 1e-6));
+    for missing in 0..4 {
+        let mut some = all.clone();
+        some.remove(missing);
+        assert!(!goes_around(some, 1e-6), "{missing}");
+    }
+    // One that starts right before the end of the circle, and one that starts exactly there.
+    let turned = [0.5, 1.5, 2.5, 3.5].map(quarter);
+    assert!(goes_around(turned.to_vec(), 1e-6));
+    let last = [quarter(1.0), quarter(2.0), quarter(3.0), quarter(4.0)];
+    assert!(goes_around(last.to_vec(), 1e-6));
+    assert!(!goes_around(vec![(0.0, 2.0 * PI - 0.01)], 1e-3));
+    assert!(goes_around(vec![(3.0, 3.0 + 2.0 * PI)], 1e-6));
+    assert!(!goes_around(Vec::new(), 1e-6));
 }
