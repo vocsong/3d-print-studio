@@ -279,7 +279,7 @@ fn every_recorded_model_imports_as_in_python() {
             }
         }
     }
-    assert_eq!((made, refused), (24, 21));
+    assert_eq!((made, refused), (33, 21));
 }
 
 const TRIANGLE: &str = "solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\n\

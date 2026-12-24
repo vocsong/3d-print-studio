@@ -74,7 +74,7 @@ fn every_recorded_stl_matches_python() {
             }
         }
     }
-    assert_eq!((read, refused), (12, 5));
+    assert_eq!((read, refused), (20, 5));
 }
 
 fn text_stl(facets: &str) -> Vec<u8> {

@@ -1,0 +1,92 @@
+{
+ "input": "rust/reference/inputs/pieces-one-raised.stl",
+ "scene": {
+  "filaments": [],
+  "objects": [
+   {
+    "bounds": [
+     [
+      40.0,
+      40.0,
+      0.0
+     ],
+     [
+      70.0,
+      50.0,
+      15.0
+     ]
+    ],
+    "dimensions": [
+     30.0,
+     10.0,
+     15.0
+    ],
+    "geometryReport": {
+     "boundaryEdges": 0,
+     "components": 2,
+     "degenerateFaces": 0,
+     "nonManifoldEdges": 0,
+     "selfIntersections": "notTested",
+     "supportNeeds": "notTested",
+     "thinFeatures": "notTested",
+     "triangles": 24,
+     "vertices": 16,
+     "volumeMm3": 2000.0,
+     "watertight": true,
+     "windingConsistent": true
+    },
+    "kind": "mesh",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "pieces-one-raised",
+    "objectId": "obj-1ff27a51e9c5793bdcea-0001",
+    "storedFiles": [
+     "mesh",
+     "preview"
+    ],
+    "trianglesSha256": "33ae67021919890c1512f6a6b6e7c0c8517b36cf5b1b991bf0a3651ad62cede5"
+   }
+  ],
+  "plates": [
+   {
+    "id": "1",
+    "objectIds": [
+     "obj-1ff27a51e9c5793bdcea-0001"
+    ]
+   }
+  ],
+  "preservation": {
+   "features": [
+    {
+     "detail": "STL is unitless; the declared input unit was converted to millimetres.",
+     "feature": "units",
+     "status": "transformed"
+    }
+   ],
+   "format": "stl",
+   "originalFilename": "pieces-one-raised.stl",
+   "schemaVersion": 1,
+   "sourceUnits": "mm",
+   "unitsAssumed": true
+  },
+  "schemaVersion": 1
+ },
+ "sha256": "a495662a1d2e2b27cb2383c22e53c75235d1ed33f2b230c90204dba6011b20a3",
+ "units": "mm"
+}

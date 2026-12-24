@@ -19,6 +19,7 @@ studio-core = { path = "../crates/core" }
 studio-edit = { path = "../crates/edit" }
 studio-export = { path = "../crates/export" }
 studio-import = { path = "../crates/import" }
+studio-inspect = { path = "../crates/inspect" }
 studio-mesh = { path = "../crates/mesh" }
 studio-scene = { path = "../crates/scene" }
 studio-worker = { path = "../crates/worker" }

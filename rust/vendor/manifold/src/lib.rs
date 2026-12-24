@@ -12,6 +12,12 @@ mod ffi {
         triangles: Vec<u32>,
     }
 
+    /// Closed lines, one after another. `lengths` says how many points each has.
+    struct Outlines {
+        points: Vec<f64>,
+        lengths: Vec<usize>,
+    }
+
     struct Halves {
         front: UniquePtr<Shape>,
         back: UniquePtr<Shape>,
@@ -29,6 +35,7 @@ mod ffi {
         fn to_mesh(shape: &Shape) -> Result<Triangles>;
         fn simplify(shape: &Shape, tolerance: f64) -> Result<UniquePtr<Shape>>;
         fn split(shape: &Shape, x: f64, y: f64, z: f64, offset: f64) -> Result<Halves>;
+        fn slice(shape: &Shape, height: f64) -> Result<Outlines>;
 
         fn cuboid(x: f64, y: f64, z: f64) -> Result<UniquePtr<Shape>>;
         fn cylinder(height: f64, radius: f64, sides: i32) -> Result<UniquePtr<Shape>>;
@@ -137,6 +144,19 @@ impl Solid {
         let [x, y, z] = normal;
         let halves = ffi::split(&self.0, x, y, z, offset)?;
         Ok((Self(halves.front), Self(halves.back)))
+    }
+
+    /// The rims of a level cut at this height, as closed lines. Holes go around the other way.
+    pub fn slice(&self, height: f64) -> Result<Vec<Vec<[f64; 2]>>, Error> {
+        let outlines = ffi::slice(&self.0, height)?;
+        let mut rest = outlines.points.as_chunks().0;
+        let mut lines = Vec::with_capacity(outlines.lengths.len());
+        for length in outlines.lengths {
+            let (line, after) = rest.split_at(length);
+            lines.push(line.to_vec());
+            rest = after;
+        }
+        Ok(lines)
     }
 
     /// Only the part that's inside the other one too.

@@ -1,0 +1,221 @@
+{
+ "bed": {
+  "max": [
+   256,
+   256,
+   256
+  ],
+  "min": [
+   0,
+   0,
+   0
+  ]
+ },
+ "hints": {
+  "firstLayerHeightMm": 0.2,
+  "outerWallWidthMm": 0.42
+ },
+ "horizontalCentroidPath": {
+  "reason": "multi-object-plate",
+  "state": "unavailable"
+ },
+ "model": "touching-parts.3mf",
+ "objects": [
+  {
+   "aboveFirstLayerCount": 0,
+   "componentCount": 1,
+   "components": [
+    {
+     "boundsMm": {
+      "max": [
+       60.0,
+       60.0,
+       10.0
+      ],
+      "min": [
+       50.0,
+       50.0,
+       0.0
+      ]
+     },
+     "id": "c:0",
+     "triangles": 12
+    }
+   ],
+   "coplanarContact": {
+    "state": "unconfirmed",
+    "testedPairs": 0
+   },
+   "coplanarOverlap": {
+    "state": "unconfirmed",
+    "testedPairs": 54
+   },
+   "noncoplanarContact": {
+    "broadSteps": 62,
+    "state": "unconfirmed",
+    "testedPairs": 6
+   },
+   "object": 0,
+   "sectionResidual": {
+    "state": "unconfirmed"
+   },
+   "sectionReview": {
+    "examinedIslands": 7,
+    "narrowIslands": 0,
+    "planes": 7,
+    "state": "sampled"
+   },
+   "sectionSeparation": {
+    "reason": "multi-object-plate",
+    "state": "unavailable"
+   },
+   "surfaceCrossing": {
+    "state": "unconfirmed",
+    "testedPairs": 54
+   }
+  },
+  {
+   "aboveFirstLayerCount": 0,
+   "componentCount": 1,
+   "components": [
+    {
+     "boundsMm": {
+      "max": [
+       70.0,
+       64.0,
+       10.0
+      ],
+      "min": [
+       60.0,
+       54.0,
+       0.0
+      ]
+     },
+     "id": "c:0",
+     "triangles": 12
+    }
+   ],
+   "coplanarContact": {
+    "state": "unconfirmed",
+    "testedPairs": 0
+   },
+   "coplanarOverlap": {
+    "state": "unconfirmed",
+    "testedPairs": 54
+   },
+   "noncoplanarContact": {
+    "broadSteps": 62,
+    "state": "unconfirmed",
+    "testedPairs": 6
+   },
+   "object": 1,
+   "sectionResidual": {
+    "state": "unconfirmed"
+   },
+   "sectionReview": {
+    "examinedIslands": 7,
+    "narrowIslands": 0,
+    "planes": 7,
+    "state": "sampled"
+   },
+   "sectionSeparation": {
+    "reason": "multi-object-plate",
+    "state": "unavailable"
+   },
+   "surfaceCrossing": {
+    "state": "unconfirmed",
+    "testedPairs": 54
+   }
+  },
+  {
+   "aboveFirstLayerCount": 1,
+   "componentCount": 1,
+   "components": [
+    {
+     "boundsMm": {
+      "max": [
+       58.0,
+       58.0,
+       16.0
+      ],
+      "min": [
+       52.0,
+       52.0,
+       10.0
+      ]
+     },
+     "id": "c:0",
+     "triangles": 6
+    }
+   ],
+   "coplanarContact": {
+    "state": "unconfirmed",
+    "testedPairs": 0
+   },
+   "coplanarOverlap": {
+    "state": "unconfirmed",
+    "testedPairs": 15
+   },
+   "noncoplanarContact": {
+    "broadSteps": 15,
+    "state": "unconfirmed",
+    "testedPairs": 0
+   },
+   "object": 2,
+   "sectionResidual": {
+    "state": "unconfirmed"
+   },
+   "sectionReview": {
+    "examinedIslands": 7,
+    "narrowIslands": 0,
+    "planes": 7,
+    "state": "sampled"
+   },
+   "sectionSeparation": {
+    "reason": "multi-object-plate",
+    "state": "unavailable"
+   },
+   "surfaceCrossing": {
+    "state": "unconfirmed",
+    "testedPairs": 15
+   }
+  }
+ ],
+ "placedCoplanar": {
+  "broadSteps": 77,
+  "contactKind": "point",
+  "state": "contact",
+  "testedPairs": 17,
+  "witnesses": [
+   {
+    "faceIndex": 8,
+    "object": 0
+   },
+   {
+    "faceIndex": 8,
+    "object": 1
+   }
+  ]
+ },
+ "placedCrossing": {
+  "broadSteps": 148,
+  "state": "unconfirmed",
+  "testedPairs": 60
+ },
+ "placedNoncoplanarContact": {
+  "broadSteps": 39,
+  "contactKind": "point",
+  "state": "contact",
+  "testedPairs": 1,
+  "witnesses": [
+   {
+    "faceIndex": 6,
+    "object": 0
+   },
+   {
+    "faceIndex": 0,
+    "object": 1
+   }
+  ]
+ }
+}

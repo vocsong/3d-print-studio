@@ -17,8 +17,9 @@ use studio_core::{Changes, Error, JobId, JobState, ProjectId, Store};
 use studio_edit::{Edit, Preview, Saved, record};
 use studio_export::{Export, Exported, export};
 use studio_import::{IMPORT, Place, import, queue_import, save_import};
+use studio_inspect::{Report, Settings, inspect_plate};
 use studio_mesh::Unit;
-use studio_scene::Scene;
+use studio_scene::{Plate, Scene};
 use studio_worker::Worker;
 
 /// Enough to notice every import that's waiting or has just ended.
@@ -45,6 +46,9 @@ struct Shared {
     changes: AtomicU64,
     problems: Mutex<Vec<String>>,
     closing: AtomicBool,
+    /// How often work in the background asked whether anybody still wants it.
+    #[cfg(test)]
+    asked: AtomicU64,
 }
 
 /// Something slow that's going on in the background.
@@ -99,6 +103,8 @@ impl Engine {
             changes: AtomicU64::new(1),
             problems: Mutex::default(),
             closing: AtomicBool::new(false),
+            #[cfg(test)]
+            asked: AtomicU64::new(0),
         });
         let (files, new_files) = channel::<(PathBuf, Unit, Option<Place>)>();
         let (jobs, new_jobs) = channel::<()>();
@@ -238,6 +244,14 @@ impl Engine {
         self.work(true, move |store, _| preview.save(store, project, expected))
     }
 
+    /// Looks for things on a plate that often go wrong. Dropping the answer stops it.
+    pub fn inspect(&self, scene: Scene<i64>, plate: Plate, settings: Settings) -> Working<Report> {
+        let worker = self.worker.clone();
+        self.work(false, move |store, check| {
+            inspect_plate(store, &worker, &scene, &plate, settings, check)
+        })
+    }
+
     /// Writes a file for other programs. Dropping the answer stops it, and then there's no file.
     pub fn export(&self, scene: Scene<i64>, what: Export, path: PathBuf) -> Working<Exported> {
         let worker = self.worker.clone();
@@ -258,6 +272,8 @@ impl Engine {
         let (store, shared) = (self.store.clone(), self.shared.clone());
         let thread = thread::spawn(move || {
             let check = || {
+                #[cfg(test)]
+                shared.asked.fetch_add(1, Ordering::Relaxed);
                 if shared.closing.load(Ordering::Acquire) {
                     Err(Error::Closing)
                 } else if still_wanted.strong_count() == 0 {
@@ -308,7 +324,7 @@ impl Drop for Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
+    use std::{cell::Cell, time::Duration};
     use studio_reference::repository;
     use studio_scene::FileKind;
 
@@ -319,15 +335,44 @@ mod tests {
         let cube = repository().join("rust/reference/inputs/cube-binary.stl");
         let staged = store.stage(&mut File::open(cube).unwrap(), "cube.stl", "mesh");
         let staged = staged.unwrap();
-        // Enough of them that a busy computer can't hide the difference.
-        const FILES: usize = 2000;
+        const FILES: usize = 20;
         let add = |changes: &Changes<'_>| -> Result<Wanted, Error> {
             let add = |_| Ok((changes.add_asset(&staged)?.0, FileKind::Mesh));
             (0..FILES).map(add).collect()
         };
         let files = store.save(add).unwrap();
+        // It asks before each file, so it stops at the next one.
+        let asked = Cell::new(0);
+        let check = || {
+            asked.set(asked.get() + 1);
+            match asked.get() {
+                1..4 => Ok(()),
+                _ => Err(Error::Cancelled),
+            }
+        };
+        assert!(matches!(
+            Shapes::read(&store, &files, &check),
+            Err(Error::Cancelled)
+        ));
+        assert_eq!(asked.get(), 4);
+
         let engine = Engine::start(store, Worker::this_program().unwrap(), Arc::new(|| {}));
         let engine = engine.unwrap();
+        // The answer to that question changes as soon as nobody waits.
+        let (tell, told) = channel();
+        let working = engine.work(false, move |_, check| {
+            tell.send(check().is_ok()).unwrap();
+            while check().is_ok() {
+                thread::yield_now();
+            }
+            tell.send(false).unwrap();
+            Ok(())
+        });
+        let long = Duration::from_secs(20);
+        assert_eq!(told.recv_timeout(long), Ok(true));
+        drop(working);
+        assert_eq!(told.recv_timeout(long), Ok(false));
+
         let wait = |loading: &Working<Shapes>| {
             loop {
                 if let Some(answer) = loading.answer() {
@@ -336,29 +381,13 @@ mod tests {
                 thread::yield_now();
             }
         };
-
-        let started = Instant::now();
+        // And that's the question that's asked before each file.
+        let before = engine.shared.asked.load(Ordering::Relaxed);
         let meshes = wait(&engine.load_shapes(files.clone())).unwrap().meshes;
-        let whole = started.elapsed();
         assert_eq!(meshes.len(), FILES);
+        let asked = engine.shared.asked.load(Ordering::Relaxed) - before;
+        assert!(asked >= FILES as u64, "{asked}");
         assert_eq!(meshes[&files.first().unwrap().0].triangles().len(), 12);
-
-        let started = Instant::now();
-        drop(engine.load_shapes(files));
-        // Only the two threads that run all the time are left.
-        while {
-            let threads = engine.threads.lock().unwrap();
-            threads
-                .iter()
-                .filter(|thread| !thread.is_finished())
-                .count()
-                > 2
-        } {
-            thread::yield_now();
-        }
-        let stopped = started.elapsed();
-        assert!(stopped < whole / 2, "{stopped:?} of {whole:?}");
-
         let missing = Wanted::from([(9999, FileKind::Mesh)]);
         let error = wait(&engine.load_shapes(missing)).err().unwrap();
         assert!(error.contains("wasn't found"), "{error}");

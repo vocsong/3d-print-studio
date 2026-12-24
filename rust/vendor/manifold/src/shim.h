@@ -21,6 +21,7 @@ class Shape {
 };
 
 struct Halves;
+struct Outlines;
 struct Triangles;
 
 std::unique_ptr<Shape> from_mesh(rust::Slice<const float> vertices,
@@ -28,6 +29,7 @@ std::unique_ptr<Shape> from_mesh(rust::Slice<const float> vertices,
 Triangles to_mesh(const Shape& shape);
 std::unique_ptr<Shape> simplify(const Shape& shape, double tolerance);
 Halves split(const Shape& shape, double x, double y, double z, double offset);
+Outlines slice(const Shape& shape, double height);
 std::unique_ptr<Shape> cuboid(double x, double y, double z);
 std::unique_ptr<Shape> cylinder(double height, double radius, int32_t sides);
 std::unique_ptr<Shape> sphere(double radius, int32_t sides);

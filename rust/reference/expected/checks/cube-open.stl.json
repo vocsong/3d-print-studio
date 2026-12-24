@@ -1,0 +1,92 @@
+{
+ "bed": {
+  "max": [
+   256,
+   256,
+   256
+  ],
+  "min": [
+   0,
+   0,
+   0
+  ]
+ },
+ "hints": {
+  "firstLayerHeightMm": 0.2,
+  "outerWallWidthMm": 0.42
+ },
+ "horizontalCentroidPath": {
+  "reason": "surface-unverified",
+  "state": "unavailable"
+ },
+ "model": "cube-open.stl",
+ "objects": [
+  {
+   "aboveFirstLayerCount": 0,
+   "componentCount": 1,
+   "components": [
+    {
+     "boundsMm": {
+      "max": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "min": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "id": "c:0",
+     "triangles": 11
+    }
+   ],
+   "coplanarContact": {
+    "state": "unconfirmed",
+    "testedPairs": 0
+   },
+   "coplanarOverlap": {
+    "state": "unconfirmed",
+    "testedPairs": 45
+   },
+   "noncoplanarContact": {
+    "broadSteps": 51,
+    "state": "unconfirmed",
+    "testedPairs": 5
+   },
+   "object": 0,
+   "sectionResidual": {
+    "reason": "unsupported-topology",
+    "state": "unavailable"
+   },
+   "sectionReview": {
+    "reason": "unsupported-topology",
+    "state": "unavailable"
+   },
+   "sectionSeparation": {
+    "reason": "unsupported-topology",
+    "state": "unavailable"
+   },
+   "surfaceCrossing": {
+    "state": "unconfirmed",
+    "testedPairs": 45
+   }
+  }
+ ],
+ "placedCoplanar": {
+  "broadSteps": 0,
+  "state": "not-applicable",
+  "testedPairs": 0
+ },
+ "placedCrossing": {
+  "broadSteps": 0,
+  "state": "not-applicable",
+  "testedPairs": 0
+ },
+ "placedNoncoplanarContact": {
+  "broadSteps": 0,
+  "state": "not-applicable",
+  "testedPairs": 0
+ }
+}

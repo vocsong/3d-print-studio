@@ -1,0 +1,25 @@
+[package]
+name = "studio-inspect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+clipper2-rust = "2.0.4"
+robust = "1.2.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+studio-core = { path = "../core" }
+studio-edit = { path = "../edit" }
+studio-manifold = { path = "../../vendor/manifold" }
+studio-mesh = { path = "../mesh" }
+studio-scene = { path = "../scene" }
+studio-worker = { path = "../worker" }
+
+[dev-dependencies]
+num-bigint = "0.5.1"
+studio-reference = { path = "../../reference" }
+
+[lints]
+workspace = true

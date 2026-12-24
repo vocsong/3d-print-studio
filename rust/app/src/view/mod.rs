@@ -206,6 +206,12 @@ impl View {
         self.targets = Some(targets);
     }
 
+    /// Turns to a place on the plate and gets close to it.
+    pub fn look_at(&mut self, place: &Bounds) {
+        self.fitting = false;
+        self.camera = self.camera.close_to(place);
+    }
+
     fn sees_something(&self) -> bool {
         // Roughly is enough, so this pretends the view is square.
         let screen = self.camera.matrix(1.0);
