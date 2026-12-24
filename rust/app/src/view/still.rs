@@ -4,7 +4,6 @@
 use super::{Item, Skin, camera::Camera, pick::as_matrix};
 use glam::{DVec3, DVec4, Vec2, Vec3};
 use std::cell::OnceCell;
-use studio_mesh::Bounds;
 
 /// Every pixel is the average of this many, squared, so that edges are smooth.
 const FINER: usize = 2;
@@ -34,15 +33,8 @@ struct Corner {
 
 /// `None` if there's nothing to see.
 pub fn draw_still(items: &[Item], size: [usize; 2]) -> Option<Still> {
-    let bounds = items.iter().map(|item| item.bounds).reduce(|all, one| {
-        let pick = |how: fn(f64, f64) -> f64, a: [f64; 3], b: [f64; 3]| {
-            std::array::from_fn(|axis| how(a[axis], b[axis]))
-        };
-        Bounds {
-            min: pick(f64::min, all.min, one.min),
-            max: pick(f64::max, all.max, one.max),
-        }
-    })?;
+    let bounds = items.iter().map(|item| item.bounds);
+    let bounds = bounds.reduce(|all, one| all.with(&one))?;
     let finer = size.map(|side| side * FINER);
     let mut canvas = Canvas {
         size: finer,
