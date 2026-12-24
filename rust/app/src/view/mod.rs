@@ -8,7 +8,8 @@ mod pick;
 mod skins;
 mod still;
 
-use camera::{Camera, Ray};
+pub use camera::Camera;
+use camera::Ray;
 use draw::{Painter, pixels};
 use eframe::{
     egui::{Color32, CursorIcon, Image, Key, PointerButton, Pos2, Response, Sense, Ui, Vec2},
@@ -237,6 +238,15 @@ impl View {
     /// works on, while the view shows what it would make of them.
     pub fn pick_from(&mut self, targets: Vec<Item>) {
         self.targets = Some(targets);
+    }
+
+    pub fn camera(&self) -> Camera {
+        self.camera
+    }
+
+    /// Looks from here from now on.
+    pub fn set_camera(&mut self, camera: Camera) {
+        (self.camera, self.fitting) = (camera, false);
     }
 
     /// Turns to a place on the plate and gets close to it.
