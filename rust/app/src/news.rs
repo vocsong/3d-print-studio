@@ -236,7 +236,8 @@ mod tests {
         let store = Store::open(folder.path()).unwrap();
         slice(&store, "Old", None);
         let worker = Worker::this_program().unwrap();
-        let engine = Engine::start(store, worker, None, Arc::new(|| {})).unwrap();
+        let engine = Engine::start(store, worker, None, Arc::new(|| {}));
+        let engine = engine.unwrap().at_rest();
         let mut news = News::default();
         let mut said = || {
             engine.changed();
