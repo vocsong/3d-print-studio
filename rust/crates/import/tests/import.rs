@@ -527,7 +527,9 @@ fn a_file_stays_with_where_it_is_from() {
     let scene: Scene<i64> = serde_json::from_value(scene).unwrap();
     let origins: Vec<_> = scene.imports.iter().map(|i| i.origin.clone()).collect();
     assert_eq!(origins, [Some(origin("One")), Some(origin("Two")), None]);
-    let files: Vec<_> = scene.imports.iter().map(|i| i.file.unwrap()).collect();
+    let hash = |file: i64| store.asset(AssetId(file)).unwrap().sha256;
+    let files = scene.imports.iter().map(|i| hash(i.file.unwrap()));
+    let files: Vec<_> = files.collect();
     assert!(files.iter().all(|file| *file == files[0]));
 }
 
