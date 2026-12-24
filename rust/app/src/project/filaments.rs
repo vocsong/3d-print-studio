@@ -140,7 +140,8 @@ pub fn show_card(ui: &mut Ui, scene: &Scene<i64>, selected: &[u32]) -> Option<Wi
                 }
             });
         });
-        ui.horizontal(|ui| {
+        // All three don't fit in one row, and they mustn't make the card wider than the others.
+        ui.horizontal_wrapped(|ui| {
             let one = match chosen[..] {
                 [object] => Some(object),
                 _ => None,

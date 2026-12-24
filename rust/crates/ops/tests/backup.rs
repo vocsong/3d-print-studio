@@ -213,3 +213,45 @@ fn a_damaged_library_makes_no_backup() {
     assert_eq!(fs::read_dir(place.path()).unwrap().count(), 0);
     write(&store, &path).unwrap();
 }
+
+/// Backups that `make_a_backup_to_keep` made, one on each system. They never change, so they also
+/// show that a newer Studio can still restore them.
+const KEPT: [(&str, &[u8]); 2] = [
+    ("Windows", include_bytes!("kept/windows.studio-backup")),
+    ("a Mac", include_bytes!("kept/mac.studio-backup")),
+];
+
+#[test]
+fn a_backup_from_the_other_system_is_restored() {
+    for (system, bytes) in KEPT {
+        let (folder, place) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let path = place.path().join("a.studio-backup");
+        fs::write(&path, bytes).unwrap();
+        let store = Store::open(folder.path()).unwrap();
+        assert_eq!(restore(&store, &path).unwrap().projects, 1, "{system}");
+        drop(store);
+        let store = Store::open(folder.path()).unwrap();
+        assert_eq!(title(&store), "Lamp", "{system}");
+        assert_eq!(store.read_asset(AssetId(1)).unwrap(), b"Lamp");
+        assert_eq!(store.read_asset(AssetId(2)).unwrap().len(), 700_000);
+        let revision = store.revision(ProjectId(1), 1).unwrap();
+        assert_eq!(revision.scene, json!({"title": "Lamp"}));
+        // The print that was waiting is still there, and so is its printer. It's on hold.
+        let printers: Vec<Record<PrinterRecord>> = store.records(PRINTER, None).unwrap();
+        assert!(printers[0].body.held, "{system}");
+        let prints: Vec<Record<PrintRecord>> = store.records(PRINT, Some(printers[0].id)).unwrap();
+        assert_eq!(prints[0].body, print(), "{system}");
+        let jobs = store.recent_jobs(10).unwrap();
+        assert!(jobs.iter().all(|job| job.state == JobState::Cancelled));
+    }
+}
+
+/// Makes one of those. Everything in it is made up.
+#[test]
+#[ignore = "only makes a backup to keep. STUDIO_KEEP_BACKUP says where"]
+fn make_a_backup_to_keep() {
+    let to = std::env::var_os("STUDIO_KEEP_BACKUP").expect("STUDIO_KEEP_BACKUP says where");
+    let folder = tempfile::tempdir().unwrap();
+    let (store, _) = library(folder.path(), "Lamp");
+    write(&store, Path::new(&to)).unwrap();
+}
