@@ -277,6 +277,9 @@ fn a_large_model_is_looked_at_quickly() {
     };
     let sound = time("a ring", &[(ring(60.0), at(0.0))]);
     assert!(sound.parts[0].trouble.is_empty());
+    // Nearly as many triangles as there can be.
+    let large = time("a fine ring", &[(divided::<1396, 710>(60.0), at(0.0))]);
+    assert!(large.parts[0].trouble.is_empty());
     // So narrow in the middle that it meets itself there.
     let tight = time("a ring that meets itself", &[(ring(15.0), at(0.0))]);
     assert!(!tight.parts[0].trouble.is_empty());

@@ -760,6 +760,7 @@ fn a_click_on_a_large_model_is_answered_quickly() {
         ("waves", waves),
         ("a ball", ball(100.0, 400)),
         ("a ring", ring(100.0, 30.0, 400, 200)),
+        ("a fine ring", ring(100.0, 30.0, 1396, 710)),
         ("a rod", turned(&rod[..2], 2_000)),
         ("a coarse ball", ball(100.0, 24)),
     ] {

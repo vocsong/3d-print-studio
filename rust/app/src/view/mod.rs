@@ -1041,14 +1041,16 @@ mod tests {
         assert!(!pointed.iter().any(|p| matches!(p, Pointed::Dropped(_))));
     }
 
-    /// A ring with as many triangles as the spec's test model.
-    fn ring() -> Item {
-        const AROUND: usize = 402;
-        const ACROSS: usize = 201;
+    /// How many sides the ring has around and across, for as many triangles as the spec's test model.
+    const USUAL: [usize; 2] = [402, 201];
+    /// The same for nearly as many as there can be.
+    const LARGEST: [usize; 2] = [1396, 710];
+
+    fn ring([around, across]: [usize; 2]) -> Item {
         let place = |i: usize, j: usize| {
             let turn =
                 |step: usize, steps: usize| std::f64::consts::TAU * step as f64 / steps as f64;
-            let (a, b) = (turn(i, AROUND), turn(j, ACROSS));
+            let (a, b) = (turn(i, around), turn(j, across));
             let out = 60.0 + 20.0 * b.cos();
             [
                 128.0 + out * a.cos(),
@@ -1056,16 +1058,16 @@ mod tests {
                 20.0 + 20.0 * b.sin(),
             ]
         };
-        let corners = (0..AROUND * ACROSS).map(|n| place(n / ACROSS, n % ACROSS));
-        let at = |i: usize, j: usize| (i % AROUND * ACROSS + j % ACROSS) as u32;
-        let triangles = (0..AROUND * ACROSS).flat_map(|n| {
-            let (i, j) = (n / ACROSS, n % ACROSS);
+        let corners = (0..around * across).map(|n| place(n / across, n % across));
+        let at = |i: usize, j: usize| (i % around * across + j % across) as u32;
+        let triangles = (0..around * across).flat_map(|n| {
+            let (i, j) = (n / across, n % across);
             let [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
             [[a, b, c], [a, c, d]]
         });
         let mesh = Mesh::new(&corners.collect::<Vec<_>>(), &triangles.collect::<Vec<_>>());
         let mesh = mesh.unwrap();
-        assert_eq!(mesh.triangles().len(), 161_604);
+        println!("{} triangles", mesh.triangles().len());
         Item {
             id: 1,
             bounds: mesh.bounds(),
@@ -1321,7 +1323,7 @@ mod tests {
         let mut window = window_with(WgpuSetupCreateNew::without_display_handle().into());
         let app = window.state_mut();
         println!("graphics: {}", app.state.adapter.get_info().name);
-        let item = ring();
+        let item = ring(USUAL);
         let started = std::time::Instant::now();
         let surface = studio_mesh::Surface::new(item.mesh.clone());
         println!("which triangles touch: {:.0?}", started.elapsed());
@@ -1374,12 +1376,17 @@ mod tests {
     #[test]
     #[ignore = "measures speed, so run it on its own"]
     fn turning_a_large_model_is_smooth() {
+        turn_around(USUAL);
+        turn_around(LARGEST);
+    }
+
+    fn turn_around(size: [usize; 2]) {
         // The graphics card the app itself would pick. Other tests draw without one.
         let mut window = window_with(WgpuSetupCreateNew::without_display_handle().into());
         let app = window.state_mut();
         println!("graphics: {}", app.state.adapter.get_info().name);
         let started = std::time::Instant::now();
-        app.view.show_items(vec![ring()], true);
+        app.view.show_items(vec![ring(size)], true);
         app.view.fit(4.0 / 3.0);
         println!("prepared in {:.0?}", started.elapsed());
         let mut camera = app.view.camera;

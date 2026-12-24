@@ -11,7 +11,7 @@ use std::{borrow::Cow, collections::BTreeMap, io::Cursor, sync::Arc};
 
 pub const MAX_OBJECTS: usize = 128;
 /// Counts a shared mesh once for each object that uses it.
-pub const MAX_MODEL_TRIANGLES: usize = 500_000;
+pub const MAX_MODEL_TRIANGLES: usize = 4_000_000;
 /// Painted triangles in the whole model.
 pub const MAX_PAINTED: usize = 30_000;
 

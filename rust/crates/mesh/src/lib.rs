@@ -33,7 +33,8 @@ pub use transform::Transform;
 
 use std::fmt;
 
-pub const MAX_TRIANGLES: usize = 250_000;
+/// In one shape. Much of what people download has more than a few hundred thousand.
+pub const MAX_TRIANGLES: usize = 2_000_000;
 /// No coordinate may be further than this from the origin.
 pub const MAX_COORDINATE: f64 = 1_000_000.0;
 
@@ -65,7 +66,9 @@ impl fmt::Display for MeshError {
             Self::ThreeMf(reason) => return write!(f, "This 3MF file can't be used: {reason}."),
             Self::Edit(reason) => return write!(f, "This can't be done: {reason}."),
             Self::NoTriangles => "The model has no triangles.",
-            Self::TooManyTriangles => "The model has more than 250,000 triangles.",
+            Self::TooManyTriangles => {
+                "The model has more than 2,000,000 triangles. Simplify it in another program first."
+            }
             Self::BadCoordinate => "The model has a coordinate that isn't usable.",
             Self::MissingVertex => "The model refers to a corner that doesn't exist.",
             Self::Flat => "The model is completely flat.",

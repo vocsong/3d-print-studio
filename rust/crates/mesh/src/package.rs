@@ -11,12 +11,12 @@ use std::{
     io::Read as _,
 };
 
-pub const MAX_3MF_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_3MF_BYTES: usize = 256 * 1024 * 1024;
 const MAX_ENTRIES: usize = 256;
 const MAX_DIRECTORY: usize = 1024 * 1024;
 /// One file inside, such as the model.
-pub const MAX_PART: usize = 48 * 1024 * 1024;
-const MAX_UNPACKED: usize = 112 * 1024 * 1024;
+pub const MAX_PART: usize = 512 * 1024 * 1024;
+const MAX_UNPACKED: usize = 1024 * 1024 * 1024;
 /// For everything except the model itself.
 pub(crate) const MAX_CONFIG: usize = 2 * 1024 * 1024;
 /// What Studio adds to the 3MF files it writes. With much paint it's larger than other parts.
@@ -336,7 +336,7 @@ fn data_start(bytes: &[u8], record: &Record<'_>, next: usize) -> Option<usize> {
 
 impl<'a> Package<'a> {
     pub(crate) fn open(bytes: &'a [u8]) -> Result<Self> {
-        need(bytes.len() <= MODEL.packed, "it is larger than 64 MiB")?;
+        need(bytes.len() <= MODEL.packed, "it is larger than 256 MiB")?;
         Self::open_within(bytes, &MODEL)
     }
 

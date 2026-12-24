@@ -24,15 +24,17 @@ use std::{
     sync::Arc,
 };
 
-pub const MAX_GLTF_BYTES: usize = 64 * 1024 * 1024;
+/// Room for as many triangles as a whole project can have, each with corners of its own.
+pub const MAX_GLTF_BYTES: usize = 512 * 1024 * 1024;
 const MAX_JSON: usize = 4 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) const MAX_IMAGE_SIDE: u32 = 2048;
 const MAX_PIXELS: u32 = 16_777_216;
 const MAX_VIEWS: usize = 4096;
-/// Rows to check in all tables together. More than a 64 MiB file can hold without describing the
-/// same data over and over, which could otherwise keep us busy for hours.
-const MAX_ROWS: usize = 25_000_000;
+/// Rows to check in all tables together. That's room for every corner of the largest project, with
+/// its colour and its place on a picture. A file could also describe the same data over and over,
+/// and keep us busy for hours.
+const MAX_ROWS: usize = 100_000_000;
 
 type Json = Map<String, Value>;
 type Result<T> = std::result::Result<T, MeshError>;
@@ -991,13 +993,13 @@ fn read_nodes<'a>(root: &'a Json, meshes: &[Vec<Part>]) -> Result<Nodes<'a>> {
 
 impl Model {
     pub fn from_glb(bytes: &[u8]) -> Result<Self> {
-        need(bytes.len() <= MAX_GLTF_BYTES, "it is larger than 64 MiB")?;
+        need(bytes.len() <= MAX_GLTF_BYTES, "it is larger than 512 MiB")?;
         let (doc, data) = split_glb(bytes)?;
         read(&doc, data)
     }
 
     pub fn from_gltf(bytes: &[u8]) -> Result<Self> {
-        need(bytes.len() <= MAX_GLTF_BYTES, "it is larger than 64 MiB")?;
+        need(bytes.len() <= MAX_GLTF_BYTES, "it is larger than 512 MiB")?;
         let (doc, data) = split_gltf(bytes)?;
         read(&doc, data)
     }

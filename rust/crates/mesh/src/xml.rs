@@ -7,9 +7,9 @@ use crate::{
 };
 use roxmltree::{Document, Node, ParsingOptions};
 
-const MAX_ELEMENTS: usize = 1_250_000;
+const MAX_ELEMENTS: usize = 8_000_000;
 /// Elements, and the text and comments between them.
-const MAX_NODES: u32 = 4_000_000;
+const MAX_NODES: u32 = 20_000_000;
 const MAX_DEPTH: usize = 40;
 const MAX_ATTRIBUTES: usize = 32;
 const MAX_NAMESPACES: usize = 256;
