@@ -13,6 +13,7 @@ use crate::{
     engine::Engine,
     news::show_choice,
     theme::{self, main_button, named_button, secret_field},
+    watching::Watching,
 };
 use chat::ChatForm;
 use eframe::egui::Ui;
@@ -34,6 +35,7 @@ pub struct SettingsPage {
     /// Something about the slicer's folder that didn't work.
     slicer_trouble: Option<String>,
     news_trouble: Option<String>,
+    watch_trouble: Option<String>,
     report: ReportForm,
     about_trouble: Option<String>,
     /// Which state of the library this is from.
@@ -81,7 +83,7 @@ impl SettingsPage {
         ui: &mut Ui,
         engine: &Engine,
         places: &Places,
-        backups: &mut Backups,
+        (backups, watching): (&mut Backups, &mut Watching),
         choose_file: &mut ChooseFile,
         tell: &mut Tell,
     ) {
@@ -95,6 +97,12 @@ impl SettingsPage {
                 library.show(ui, engine, backups, choose_file, &mut self.trouble);
             });
         }
+        ui.add_space(10.0);
+        ui.strong("New models");
+        theme::panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            watching.show(ui, engine, choose_file, &mut self.watch_trouble);
+        });
         ui.add_space(10.0);
         ui.strong("Slicing");
         theme::panel().show(ui, |ui| {

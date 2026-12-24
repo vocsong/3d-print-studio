@@ -3,7 +3,7 @@
 
 use eframe::egui::{self, accesskit::Role};
 use egui_kittest::{
-    Harness,
+    Harness, Node,
     kittest::{NodeT as _, Queryable as _},
 };
 use std::{
@@ -180,7 +180,25 @@ pub fn open_slicing(window: &mut Window) {
     window.run_steps(2);
 }
 
+fn find<'a>(window: &'a Window, role: Option<Role>, label: &'a str) -> Node<'a> {
+    match role {
+        Some(role) => window.get_by_role_and_label(role, label),
+        None => window.get_by_label(label),
+    }
+}
+
+/// Scrolls until this can be seen, as people do before they click something. The page moves there by
+/// itself.
+pub fn see(window: &mut Window, role: Option<Role>, label: &str) {
+    let screen = window.ctx.content_rect();
+    if !screen.contains_rect(find(window, role, label).rect()) {
+        find(window, role, label).scroll_to_me();
+        window.run_steps(12);
+    }
+}
+
 pub fn click(window: &mut Window, label: &str) {
+    see(window, None, label);
     window.get_by_label(label).click();
     window.run_steps(4);
 }
@@ -189,6 +207,7 @@ pub fn type_into(window: &mut Window, label: &str, text: &str) {
     // Codes have a box of their own kind, which hides them.
     let secret = window.query_by_role_and_label(Role::PasswordInput, label);
     let role = secret.map_or(Role::TextInput, |_| Role::PasswordInput);
+    see(window, Some(role), label);
     window.get_by_role_and_label(role, label).focus();
     window.run_steps(2);
     window.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
@@ -257,6 +276,7 @@ pub fn import(window: &mut Window, picked: &Picked, path: &Path) {
 }
 
 pub fn press(window: &mut Window, label: &str) {
+    see(window, Some(Role::Button), label);
     window.get_by_role_and_label(Role::Button, label).click();
     window.run_steps(4);
 }

@@ -95,6 +95,8 @@ A print that somebody started without Studio has no grams. The user can say whic
 
 The library shows what each project looks like: the first plate with anything on it, with its filaments, paint and pictures. That's drawn by the processor in the background, so it needs no graphics card, and kept in the database. When a project changes, its picture is drawn again the next time the library shows it.
 
+Studio can watch a folder, such as the one for downloads, and import each new model as a project. What's there when the user picks the folder isn't new. A file counts once it stayed the same for two seconds, so nothing half is taken. What came while Studio was closed is taken the next time it opens. The files stay where they are. An STL file counts as millimetres, because nobody is asked.
+
 ## Test seams
 
 | Seam | Catches | Misses |

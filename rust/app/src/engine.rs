@@ -27,7 +27,9 @@ use studio_import::{IMPORT, Place, import, import_request, queue_import, save_im
 use studio_inspect::{Exact, Report, Settings, exact, inspect_plate};
 use studio_mesh::Unit;
 use studio_ops::filament::print_ended;
-use studio_ops::{Log, Seen, count_old_work, delete_projects, open_project, report, save_project};
+use studio_ops::{
+    Log, Seen, Watcher, count_old_work, delete_projects, open_project, report, save_project,
+};
 use studio_printer::{Printers, link::Picture, p2s::Certificate};
 use studio_providers::{
     Connections, Search, Site,
@@ -535,6 +537,24 @@ impl Engine {
                 slicer: slicer.map(|slicer| slicer.version),
             };
             report(store, &connections, &Log::new(store.root()), &seen)
+        })
+    }
+
+    /// Imports what's new in the folder that the user wants watched.
+    pub fn take_new_files(&self, watcher: &Arc<Mutex<Watcher>>) -> Working<()> {
+        let (watcher, shared, jobs) = (watcher.clone(), self.shared.clone(), self.jobs.clone());
+        self.work(false, move |store, check| {
+            let mut watcher = watcher.lock().unwrap_or_else(PoisonError::into_inner);
+            let taken = watcher.take_new(store, check)?;
+            if taken.files > 0 {
+                shared.changed();
+                // This fails only while closing. Then it runs next time.
+                let _ = jobs.map(|jobs| jobs.send(()));
+            }
+            for refused in taken.refused {
+                shared.problem(refused);
+            }
+            Ok(())
         })
     }
 

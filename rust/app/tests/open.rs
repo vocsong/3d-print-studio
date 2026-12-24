@@ -222,3 +222,38 @@ fn a_file_waits_until_there_is_a_library() {
     wait_for(&mut window, "Back to library");
     window.get_by_label("window");
 }
+
+#[test]
+fn models_that_appear_in_a_folder_are_imported() {
+    let (folder, mut window, picked) = new_window();
+    let downloads = tempfile::tempdir().unwrap();
+    let save = |name: &str| {
+        std::fs::copy(model(name), downloads.path().join(name)).unwrap();
+    };
+    save("cube.glb");
+    click(&mut window, "Settings");
+    let choice = "Import models that appear in a folder";
+    *picked.lock().unwrap() = Some(folder.path().join("assets"));
+    click_there(&mut window, choice);
+    window.get_by_label("That's the library itself. Pick another folder.");
+    *picked.lock().unwrap() = Some(downloads.path().to_owned());
+    click_there(&mut window, choice);
+    let name = downloads.path().file_name().unwrap().to_str().unwrap();
+    assert!(says(&window, name));
+    shot(&mut window, "settings-watched");
+    // Two that are new, and nobody asks for their unit.
+    save("two-cubes.stl");
+    save("window.step");
+    for name in ["two-cubes.stl", "window.step"] {
+        wait_for(&mut window, &format!("{name} is in your library."));
+    }
+    click(&mut window, "Library");
+    for title in ["Open two-cubes", "Open window"] {
+        window.get_by_label(title);
+    }
+    // This one was there before.
+    assert!(window.query_by_label("Open cube").is_none());
+    click(&mut window, "Settings");
+    click_there(&mut window, choice);
+    assert!(!says(&window, name));
+}
